@@ -6580,9 +6580,11 @@ function testerConfort(){
     const pb = R3D.solVersEcran(bord.x, bord.y, 0), pv = surEcran(voisin), mb = versMonde(pb.x, pb.y);
     const dEcran = Math.hypot(pv.x - pb.x, pv.y - pb.y), vise = entiteSousEcran(pb.x, pb.y);
     V('clic : au bord d’un bâtiment, une unité voisine à moins de ' + RAYON_CLIC_SOL + ' px à l’écran ne passe pas devant lui', dEcran < RAYON_CLIC_SOL && entiteSous(mb.x, mb.y) === bat && vise === bat, {dEcran:Math.round(dEcran), sousLePoint:entiteSous(mb.x, mb.y) && entiteSous(mb.x, mb.y).type, vise:vise && vise.type});
-    voisin.mort = true; u.mort = true;
-    centrerSur((u.x + e.x)/2, u.y); R3D.majCamera();
-    V('clic : une unité morte n’est plus désignée', entiteSousEcran(p.x - 12, p.y) !== u, {});
+    voisin.mort = true;
+    centrerSur(u.x, u.y); R3D.majCamera();
+    const p3 = surEcran(u), vivante = entiteSousEcran(p3.x - 12, p3.y) === u;
+    u.mort = true;
+    V('clic : une unité désignée à 12 px de son image ne l’est plus une fois morte', vivante && entiteSousEcran(p3.x - 12, p3.y) !== u, {vivante});
   }
 
   // ---- 5. Réserves de départ et charge des collecteurs en ligne ----

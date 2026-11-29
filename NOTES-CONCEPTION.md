@@ -1073,7 +1073,8 @@ Cahier des charges : `travaux/multijoueur/CAHIER-GALERIES-EN-LIGNE.md`. Rien du
   dernière valeur tant que la page n'est pas rechargée.
 - **Choix faits sans le propriétaire, à valider** : case décochée par défaut ;
   l'invité n'est prévenu qu'au lancement ; marge de 0,35 s ; la charge des
-  collecteurs à 100 reste réservée au jeu contre l'ordinateur. (Le changement
+  collecteurs à 100 reste réservée au jeu contre l'ordinateur (plus depuis le
+  29 novembre 2026, `?v=53` : au choix de l'hôte dans le salon). (Le changement
   de difficulté en cours de partie, d'abord réservé au solo, est possible
   pour l'hôte depuis le 21 novembre 2026 : décision du propriétaire, voir
   « Choix faits sans le propriétaire, à valider », `?v=42`.)
@@ -1548,7 +1549,8 @@ encore publié** : le propriétaire joue en ligne avec des amis, chacun devra re
   au sol est désignée quand le pointeur est à moins de 26 pixels d'écran de son image (`RAYON_CLIC_SOL`,
   `entiteSousEcran`), comme les appareils en vol l'étaient déjà à 22. La tolérance ne joue qu'en dernier, là où
   il n'y avait rien avant : un modèle touché exactement, puis un bâtiment sous le pointeur, gardent la priorité.
-  Mesuré : avant, la zone faisait environ 8 pixels autour de l'unité en vue éloignée et 17 en vue habituelle.
+  Mesuré dans une fenêtre de 1280 × 800, pour un ouvrier : avant, la zone faisait 9 pixels autour de l'unité en
+  vue la plus éloignée, 19 en vue habituelle et 40 en vue la plus proche (où l'ancienne règle joue toujours).
 - **Avions avec plusieurs aéroports** (« je dois pouvoir construire autant d'avions qu'il n'y a de places
   disponibles ») : le moteur comptait déjà trois avions par aéroport. Le défaut, reproduit sur la version 52,
   était sur la fiche de l'aéroport sélectionné : son bouton se grisait dès que CET aéroport était plein, et le
@@ -1581,7 +1583,7 @@ encore publié** : le propriétaire joue en ligne avec des amis, chacun devra re
   depuis la fiche ; charge forcée à 50 chez l'hôte en ligne, puis chez l'invité, réglage non envoyé, valeur reçue
   non contrôlée ; tolérance de clic à zéro, unité morte désignée, visée exacte de l'attaque-déplacement,
   priorité du bâtiment ; appui long jamais enregistré, appui court sans rappel, touches du pavé non écoutées,
-  unité ennemie ou morte dans un groupe ; viseur rouge absent, ouvrier seul, cible que personne ne peut viser ;
+  unité ennemie ou morte dans un groupe ; viseur rouge absent, cible que personne ne peut viser (ouvrier seul compris) ;
   « prêt » des invités non retiré. Non prouvé par mutation : le bouton « Lancer la partie » appelle bien la
   fonction essayée (`donneesLancementSalon`, lu dans le code) ; la republication immédiate de la description
   (elle finit par partir de toute façon).
@@ -1619,7 +1621,8 @@ encore publié** : le propriétaire joue en ligne avec des amis, chacun devra re
   cible (plus pour un ouvrier seul) ; l'allure du viseur ; un dixième groupe sur la touche 0 ; le rappel au
   relâchement de la touche ; le pavé numérique pris même verrouillage éteint ; l'appareil commandé d'office dans
   l'aéroport le moins chargé, avec un message ; hélicoptères traités comme les avions ; réglages montrés aux
-  invités dans le salon ; « prêt » retiré à chaque changement de réglage ; le texte de l'avertissement.
+  invités dans le salon ; « prêt » retiré à chaque changement de réglage ; le texte de l'avertissement ; les listes du salon règlent les mêmes valeurs que l'écran d'escarmouche (un
+  hôte qui avait choisi 100 pour ses parties en solo retrouve 100 dans son salon, et l'inverse).
 
 ### Ordinateur Difficile et Ultra : tous les bâtiments, plus de demi-tour (27 novembre 2026, `?v=51`)
 
