@@ -1481,23 +1481,28 @@ de Varenne (champ `immeubles` de la carte). Cahier des charges : `travaux/carte8
   occupant) ; octets inchangés pour tout autre bâtiment. Chez l'invité, une unité entrée disparaît sans effet de
   mort et revient à la sortie (`occupantsInvite`) ; ordres `occuper` et `sortir` validés par l'hôte. `PROTO`
   reste 2.
-- **Vu passer par l'orchestrateur**, code final, pages neuves, premier appel : duel `7d442efb`, quatre camps
-  `2f6c871f`, Normale contre Facile `4864d7fc`, inchangés ; `avecGraine(7, () => testerGaleries())` 72 sur 72 ;
+- **Vu passer par l'orchestrateur**, pages neuves, premier appel (avant l'agrandissement du fanion et le passage à
+  `?v=52` ; `testerImmeubles()` et l'empreinte à quatre camps rejoués après, sur le code commité) : duel `7d442efb`,
+  quatre camps `2f6c871f`, Normale contre Facile `4864d7fc`, inchangés ; `avecGraine(7, () => testerGaleries())` 72 sur 72 ;
   `testerExtracteurs()` 29 sur 29 ; `testerImmeubles()` 46 sur 46 sur la grande carte, 2 sur 2 sur Port-Calmes
   (aucun immeuble créé) ; `testerImmeubles('partie', 900, graine)`, huit ordinateurs, pas irrégulier, graines 12,
   808 et 31 : aucune erreur, écart de réserves 0, 12, 11 et 13 entrées dans des immeubles, 4, 3 et 2 immeubles
   tenus au plus (parties arrêtées à 617, 503 et 644 s, quand le camp J tombe) ; en ligne :
-  `testerImmeublesEnLigne()` 17 sur 17, `testerGrandeCarteEnLigne()` 19 sur 19 ; images regardées : immeuble
-  occupé, ruine.
+  `testerImmeublesEnLigne()` 17 sur 17, `testerGrandeCarteEnLigne()` 19 sur 19 (sur page neuve ; 17 sur 19 quand
+  il est lancé à la suite de l'essai des immeubles sur la même page, ses compteurs de messages étant alors
+  faussés) ; `essai-codec.html?essai=codec` 28 sur 28 ; les deux verdicts « pas de rafale » échouent bien quand
+  la correction est retirée (81 et 250 tirs en 4 s) ; nouvelle référence sur la Couronne, appel n° 4 de
+  `travaux/ia-ultra/EMPREINTES-FACILE-NORMALE.md` : `7eed3271` (avant : `af5d81c4`, la carte a changé) ; images
+  regardées : immeubles occupés par le bleu et le rouge, ruine.
 - **Trois échecs isolés d'essais anciens, non reproduits** : `testerDefense()` 83 sur 84 une fois (« le second
-  radar (Difficile) arrive après la Zénith »), puis 84 sur 84 sept fois : ce verdict de la version 51 dépend du
+  radar (Difficile) arrive après la Zénith »), puis 84 sur 84 six fois (deux pages neuves, puis quatre appels à la suite) : ce verdict de la version 51 dépend du
   hasard de la scène, l'essai n'a pas de graine. `testerGaleriesEnLigne()` 18 sur 19 une fois (« hôte payé 800 » :
   750 mesurés), puis 19 sur 19 : le verdict compare les réserves avant et après, un collecteur a déchargé 50
   entre les deux. `testerDefenseEnLigne()` 17 sur 18 une fois (« chantier de la Zénith jamais ouvert », la forme
   déjà décrite pour la version 51 et attribuée à l'essai), puis 21 sur 21 ; il avait donné 21 sur 21 sur la
   version 51 juste avant le lot. La forme « proposition lourde jamais reçue » n'a pas été revue. Aucun des trois
   ne passe par le code du lot (cartes sans immeuble) ; leurs causes n'ont pas été cherchées plus loin.
-- **Rapporté par l'agent qui a programmé, non rejoué** : `essai-codec.html?essai=codec` 28 sur 28 ; même partie
+- **Rapporté par l'agent qui a programmé, non rejoué** : même partie
   rejouée deux fois à l'identique (graine 12, avant les corrections de relecture) ; duels Difficile contre Ultra :
   28 et 48 entrées, 4 et 7 immeubles sur 10 en ruine en un quart d'heure (rayon de 320 px) ; instantané complet à
   huit camps : 1 627 octets avec trois immeubles occupés, 1 465 sans immeuble.
@@ -1511,7 +1516,8 @@ de Varenne (champ `immeubles` de la carte). Cahier des charges : `travaux/carte8
   fenêtres) ; un vrai salon entre deux ordinateurs ; le fanion dans une autre couleur que le bleu ; les avions et
   le mode Surprises face aux immeubles ; un soigneur qui répare un immeuble ; une partie de plus de 15 min ; la
   force de l'ordinateur avec et sans immeubles (aucun miroir joué) ; `testerUltra()` pas rejoué.
-- **Limites connues** : l'hôte accepte un ordre « occuper » de plus de cinq fantassins, les derniers restent
+- **Limites connues** : deux immeubles voisins tenus par des ennemis se tirent dessus d'office jusqu'à
+  l'effondrement de l'un (160 à 200 px de mur à mur sur une rangée, portées de 165 à 340 px) ; l'hôte accepte un ordre « occuper » de plus de cinq fantassins, les derniers restent
   dehors sans message ; un camp repris par l'ordinateur en Facile ou Normale laisse ses occupants dedans ; les
   occupants ne transmettent pas leur grade à un invité qui arrive ; la galerie de tir de l'ordinateur évite la
   ville (immeubles neutres et ruines comptés comme neutres) ; le rayon du vaisseau du mode Surprises peut tomber
