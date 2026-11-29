@@ -1538,8 +1538,8 @@ de Varenne (champ `immeubles` de la carte). Cahier des charges : `travaux/carte8
 ### Lot « confort » (29 novembre 2026, `?v=53`) : pointeur rouge, clic plus large, avions, groupes, réglages en ligne
 
 Cinq des onze demandes du propriétaire du 28 novembre 2026 (ses mots entre guillemets), premier des quatre lots
-qu'il a approuvés ce jour-là. Rien ici ne change le déroulement d'une partie aux réglages habituels. Commité, **pas
-encore publié** : le propriétaire joue en ligne avec des amis, chacun devra recharger la page.
+qu'il a approuvés ce jour-là. Rien ici ne change le déroulement d'une partie aux réglages habituels. Publié le
+29 novembre 2026 sur l'accord du propriétaire ; il joue en ligne avec des amis, chacun doit recharger la page.
 
 - **Pointeur rouge** (« quand on vise un ennemi le pointeur devient rouge pour marquer l'attaque ») : un viseur
   rouge remplace la croix fine du navigateur quand un clic donnerait un ordre d'attaque, c'est-à-dire quand au
