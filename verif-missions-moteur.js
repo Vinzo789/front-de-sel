@@ -1546,6 +1546,12 @@ function empreinteEtat(){
   for(const id of Object.keys(camps).sort()){ const C = camps[id]; aj(id + ':' + C.reserves + ':' + C.points + ':' + !!C.elimine); }
   const n = {};
   for(const e of ents){ aj(e.id + e.type + e.camp + ':' + e.x + ',' + e.y + ':' + e.pv + (e.mort ? 'm' : '')); n[e.camp] = (n[e.camp] || 0) + 1; }
+  // Immeubles (28 novembre 2026, lot 4) : occupants (hors de ents) et ruines, SEULEMENT sur une carte qui en porte (les
+  // empreintes des autres cartes restent celles d'avant).
+  if(immeublesCarte(CARTE).length) for(const e of ents) if(e.def && e.def.immeuble){
+    aj('imm' + e.id + (e.ruine ? 'r' : ''));
+    for(const u of e.occupants){ aj('o' + u.id + u.type + u.camp + ':' + u.pv); n[u.camp] = (n[u.camp] || 0) + 1; }
+  }
   return {empreinte:h.toString(16), temps:+temps.toFixed(2), entites:n, reserves:Object.fromEntries(Object.keys(camps).sort().map(id => [id, Math.round(camps[id].reserves)]))};
 }
 window.empreinteEtat = empreinteEtat;
@@ -2612,6 +2618,243 @@ function testerGrandeCarteEnLigne(cle){
   });
 }
 window.testerGrandeCarteEnLigne = testerGrandeCarteEnLigne;
+
+// ---------------------------------------------------------------------
+//  Immeubles en ligne (29 novembre 2026, lot 4, phase 2 ; cahier travaux/carte8/CAHIER-LOT4.md § 5 et 6), mode ?echo.
+//  Page : front-de-sel.html?echo&carte=couronneVarenne&camps=8&perte=0&verif, attendre echo.pret, puis
+//    testerImmeublesEnLigne('imm')   → le rapport arrive dans RESULTATS.imm (environ une minute plus tard)
+//  Mené en temps réel par le minuteur du Worker, comme testerGrandeCarteEnLigne. Mise en place dans le monde de l'hôte
+//  par les seules données du moteur : cinq fantassins de I au pied d'un immeuble A, un sixième et un ouvrier ; un
+//  immeuble R occupé par deux fantassins de J (effondré ensuite chez l'hôte) ; un immeuble K occupé par K, rendu allié
+//  de I le temps de l'essai ; une cible de L (immortelle) à portée de A. Les ordres de l'invité passent par
+//  executerOrdre → réseau simulé → hôte ; les ordres forgés par envoyerOrdre de reseau.js, sans contrôle local.
+//  Effets de mort comptés par identifiant (enveloppe de effetsDeMort, remise en place à la fin) ; octets des instantanés
+//  relevés avant et pendant l'occupation.
+// ---------------------------------------------------------------------
+function testerImmeublesEnLigne(cle){
+  if(modeReseau !== 'echo' || !echo.pret || !mondes || !CARTE || CARTE.id !== 'couronneVarenne')
+    return Promise.resolve([{nom:'page ?echo&carte=couronneVarenne&camps=8&perte=0&verif prête', ok:false, detail:{modeReseau, pret:echo.pret, carte:CARTE && CARTE.id}}]);
+  const H = mondes.hote, V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail});
+  if(cle) RESULTATS[cle] = 'en cours';
+  echo.piloteExterne = true;
+  window.enregistrerVictoire = () => {};
+  const effetsMort0 = window.effetsDeMort, morts = new Set();
+  window.effetsDeMort = function(e){ if(e && e.id != null) morts.add(e.id); return effetsMort0.apply(this, arguments); };
+  const M = {erreurs:[], messages:[], octetsAvant:[], octetsPendant:[], completsAvant:[], completsPendant:[], eclairs:0, traits:0, popComp:0, popEcart:0};
+  const histo = [];
+  echo.apresPasHote = () => { histo.push({T:temps, popI:population.I || 0}); if(histo.length > 120) histo.shift(); };
+  let mesure = 'avant';
+  const ids = {}, info = {};
+  const surEtat = s => {
+    if(!s || s.erreur) return;
+    if(mesure === 'avant'){ (s.complet ? M.completsAvant : M.octetsAvant).push(s.octets); }
+    else if(mesure === 'pendant'){ (s.complet ? M.completsPendant : M.octetsPendant).push(s.octets); }
+    // Éclairs de tir partis d'une fenêtre de A (à moins de 80 px de son centre), au-dessus du sol.
+    if(ids.A && Array.isArray(s.effets)) for(const e of s.effets){
+      if(Math.hypot(e.x - ids.Ax, e.y - ids.Ay) > 80) continue;
+      if(e.type === 'eclair') M.eclairs++; else if(e.type === 'trait') M.traits++;
+    }
+  };
+  const surEvt = ev => { if(ev && ev.t === 'message' && ev.camp === 'I') M.messages.push(ev.texte); };
+  echo.salonInvite.on('etat', surEtat); echo.salonInvite.on('evenement', surEvt);
+  echo.apresPasInvite = () => {
+    const s0 = invite.courant; if(!s0) return;
+    const h = histo.find(x => Math.abs(x.T - s0.T) < 0.0015); if(!h) return;
+    const c = s0.camps.find(k => k.camp === 'I');
+    if(c){ M.popComp++; M.popEcart = Math.max(M.popEcart, Math.abs(c.population - h.popI)); }
+  };
+  const tempsHote = () => dansMonde(H, () => temps);
+  let phase = 0, phaseT = tempsHote(), pas = 0;
+  const debut = performance.now();
+  const suite = () => { phase++; phaseT = tempsHote(); };
+  const delaiDepasse = s => tempsHote() - phaseT > s;
+  const hEnt = id => dansMonde(H, () => entiteParId(id) || ents.find(b => b.occupants && b.occupants.some(u => u.id === id)) && {dedans:true});
+  const occH = id => dansMonde(H, () => { const b = entiteParId(id); return b ? b.occupants.map(u => u.id) : null; });
+  const iI = id => invite.index.get(id);
+  const med = l => { const s = l.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length/2)] : null; };
+  return new Promise(fin => {
+    let arret = null, fini = false;
+    const terminer = raison => {
+      if(fini) return; fini = true;
+      if(arret) arret();
+      echo.apresPasHote = echo.apresPasInvite = null; echo.piloteExterne = false;
+      echo.salonInvite.off('etat', surEtat); echo.salonInvite.off('evenement', surEvt);
+      window.effetsDeMort = effetsMort0;
+      dansMonde(H, () => { if(camps.K) camps.K.equipe = 'C'; }); if(camps.K) camps.K.equipe = 'C';
+      if(raison) verdict('déroulé complet (' + raison + ')', false, {phase, info});
+      verdict('effectif (population) de I : égal chez l’invité et chez l’hôte au même instant, occupants compris', M.popComp > 100 && M.popEcart === 0, {comparaisons:M.popComp, ecartMax:M.popEcart});
+      const suivis = (ids.cinq || []).concat(ids.J2 || [], ids.retour || []);
+      verdict('aucun effet de mort pour une unité entrée ou sortie (hôte et invité)', suivis.length >= 7 && !suivis.some(id => morts.has(id)), {suivis, morts:suivis.filter(id => morts.has(id))});
+      verdict('aucune erreur pendant l’essai', !M.erreurs.length, M.erreurs);
+      const debit = {differenceAvant:med(M.octetsAvant), differencePendant:med(M.octetsPendant), completAvant:med(M.completsAvant), completPendant:med(M.completsPendant),
+        n:[M.octetsAvant.length, M.octetsPendant.length, M.completsAvant.length, M.completsPendant.length]};
+      const res = {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, dureeReelle:Math.round((performance.now() - debut)/100)/10, info, debit,
+        messages:M.messages.slice(-12), ordres:hoteReseau.ordres};
+      if(cle) RESULTATS[cle] = res;
+      fin(res);
+    };
+    const etape = () => {
+      if(phase === 0){
+        const vus = [...invite.index.values()].filter(e => e.def.immeuble);
+        if(vus.length < 10){ if(delaiDepasse(8)) terminer('immeubles jamais vus chez l’invité (' + vus.length + ')'); return; }
+        const iH = dansMonde(H, () => ents.filter(e => e.def.immeuble).map(e => ({id:e.id, c:e.c, r:e.r, camp:e.camp, q:e.quartier})));
+        verdict('immeubles vus par l’invité : les dix, mêmes cases, neutres, intacts, nom du quartier (relu dans la carte), aucun occupant',
+          iH.length === 10 && iH.every(h => { const b = iI(h.id); return b && b.c === h.c && b.r === h.r && b.camp === 'N' && h.camp === 'N' && b.quartier === h.q && !b.ruine && !b.occupants.length && b.pv === b.pvMax; }),
+          iH.map(h => h.id + '@' + h.c + ',' + h.r).join(' '));
+        // Mise en place chez l'hôte.
+        Object.assign(ids, dansMonde(H, () => {
+          const imm = ents.filter(e => e.def.immeuble).sort((a, b) => a.x - b.x || a.y - b.y);
+          const A = imm[9], R = imm[0], KB = imm[4];   // A : est de la ville (côté de I), R : ouest, KB : milieu
+          const pose = (type, camp, b, dx, dy) => { const p = pointLibre(b.x + dx, b.y + dy); const u = creerUnite(type, camp, p.x, p.y); u.ordre = null; return u; };
+          const cinq = [0, 1, 2, 3, 4].map(k => pose('conscrit', 'I', A, (k - 2)*22, A.rayon + 50));
+          const sixieme = pose('conscrit', 'I', A, 0, A.rayon + 90), ouv = pose('sapeur', 'I', A, 40, A.rayon + 90);
+          const j2 = [0, 1].map(k => pose('operateur', 'J', R, k*22, R.rayon + 40)); for(const u of j2){ u.pv = 80; entrerImmeuble(u, R); }
+          const k1 = pose('conscrit', 'K', KB, 0, KB.rayon + 40); entrerImmeuble(k1, KB);
+          camps.K.equipe = camps.I.equipe;
+          const jDehors = ents.find(u => !u.mort && u.camp === 'J' && u.est === 'unite' && !u.def.ouvrier && !u.def.avion);
+          return {A:A.id, Ax:A.x, Ay:A.y, R:R.id, KB:KB.id, cinq:cinq.map(u => u.id), sixieme:sixieme.id, ouv:ouv.id, J2:j2.map(u => u.id), k1:k1.id, jDehors:jDehors && jDehors.id};
+        }));
+        camps.K.equipe = camps.I.equipe;
+        info.ids = ids;
+        suite();
+      } else if(phase === 1){
+        // L'invité voit les cinq fantassins dehors, R occupé par J (2), KB par K ; il les sélectionne et en fait un groupe.
+        const us = ids.cinq.map(iI), R = iI(ids.R), KB = iI(ids.KB);
+        if(us.every(u => u && !u.mort) && R && R.camp === 'J' && R.occupants.length === 2 && KB && KB.camp === 'K' && KB.occupants.length === 1){
+          verdict('occupants vus par l’invité : immeuble de J (2, hors de ents), immeuble de K (1) ; fiche « Occupants : 2 / 5 »',
+            !ids.J2.some(id => iI(id)) && ids.J2.every(id => invite.dedans.has(id)) && /^Occupants : 2 \/ 5/.test(ligneOccupantsImmeuble(R)), ligneOccupantsImmeuble(R));
+          info.objets = us; selectionner(us.slice()); groupes['2'] = us.slice();
+          const r = executerOrdre('I', {type:'occuper', ids:ids.cinq, cibleId:ids.A});
+          verdict('invité : ordre « occuper » accepté sur l’état affiché et envoyé', r.ok && r.envoye, r);
+          mesure = 'neutre';
+          suite();
+        } else if(delaiDepasse(8)) terminer('mise en place jamais vue chez l’invité');
+      } else if(phase === 2){
+        const occ = occH(ids.A) || [];
+        const A = iI(ids.A);
+        if(occ.length === 5 && A && A.camp === 'I' && A.occupants.length === 5){
+          const memes = A.occupants.every(u => info.objets.includes(u));
+          verdict('entrée vue des deux côtés : 5 occupants chez l’hôte et chez l’invité, mêmes objets (hors de ents et de l’index), immeuble au camp I',
+            ids.cinq.every(id => !iI(id) && invite.dedans.has(id) && !ents.some(e => e.id === id)) && memes, {hote:occ, invite:A.occupants.map(u => u.id), memes});
+          verdict('sélection et groupe de l’invité : sans fantôme (sélection vidée, rappel du groupe sans les occupants)',
+            !selection.some(e => ids.cinq.includes(e.id)) && groupes['2'].filter(u => !u.mort && !u.dans).length === 0, {selection:selection.map(e => e.id)});
+          selectionner([A]); construirePanneau(); rafraichirPanneau();
+          const btnA = el('actions').innerText, infosA = el('infos').innerText;
+          // Débit (codec réel) : instantané complet de l'hôte avec ses dix immeubles, dont trois occupés (8 occupants),
+          // comparé au même état sans les états d'immeuble (bit 7 éteint) et sans aucun immeuble.
+          info.debit = dansMonde(H, () => {
+            const sauve = {hr:Object.assign({}, hoteReseau, {nouveautes:hoteReseau.nouveautes.slice()}), j:journalReseau};
+            try {
+              const e = fabriquerInstantane(); delete e.nouveautes; e.n = 1;
+              const sansEtat = Object.assign({}, e, {batiments:e.batiments.map(b => { const c = Object.assign({}, b); delete c.imm; return c; })});
+              const sansImm = Object.assign({}, e, {batiments:e.batiments.filter(b => b.type !== 'immeuble')});
+              const vides = Object.assign({}, e, {batiments:e.batiments.map(b => b.imm ? Object.assign({}, b, {imm:{ruine:false, occupants:[]}}) : b)});
+              const C = Reseau.Codec;
+              return {complet:C.encoder(e, null).length, sansOccupant:C.encoder(vides, null).length, sansEtatImmeuble:C.encoder(sansEtat, null).length, sansImmeuble:C.encoder(sansImm, null).length,
+                occupes:e.batiments.filter(b => b.imm && b.imm.occupants.length).length, occupants:e.batiments.reduce((s, b) => s + (b.imm ? b.imm.occupants.length : 0), 0)};
+            } finally { Object.assign(hoteReseau, sauve.hr); journalReseau = sauve.j; }
+          });
+          selectionner([iI(ids.KB)]); construirePanneau();
+          const btnK = el('actions').innerText; selectionner([]);
+          try { dessiner(0.05); } catch(e){ M.erreurs.push('dessin : ' + e.message); }
+          verdict('fiche chez l’invité : « vous », « Occupants : 5 / 5 » avec types et PV, bouton « Faire sortir » ; immeuble de K : pas de bouton ; minicarte et modèle dessinés',
+            /Propriétaire : vous/.test(infosA) && /Occupants : 5 \/ 5 — Conscrit/.test(infosA) && /Faire sortir/.test(btnA) && !/Faire sortir/.test(btnK), {infosA, btnA, btnK});
+          // Une cible immortelle de L au sud de A, à portée de tir.
+          dansMonde(H, () => { const A2 = entiteParId(ids.A), p = pointLibre(A2.x, A2.y + A2.rayon + 120); const c = creerUnite('ours', 'L', p.x, p.y); c.pv = c.pvMax = 1e6; c.ordre = null; ids.cible = c.id; });
+          mesure = 'pendant'; M.eclairs = 0; M.traits = 0;
+          suite();
+        } else if(delaiDepasse(15)) terminer('entrée jamais vue (' + JSON.stringify({hote:occ.length, invite:A && A.occupants.length}) + ')');
+      } else if(phase === 3){
+        if(M.eclairs >= 3 && M.traits >= 3){
+          const pvC = dansMonde(H, () => { const c = entiteParId(ids.cible); return c ? 1e6 - c.pv : null; });
+          verdict('tir des occupants : éclairs et traits partis de l’immeuble reçus par l’invité (journal d’effets), dégâts chez l’hôte', pvC > 0, {eclairs:M.eclairs, traits:M.traits, degats:pvC});
+          // Ordres forgés (sans contrôle local), refusés par l'hôte.
+          info.refusAvant = hoteReseau.ordres.refuses;
+          const E = m => echo.salonInvite.envoyerOrdre(m);
+          E({o:'occuper', ids:[ids.sixieme], cibleId:ids.A});            // sixième occupant
+          E({o:'occuper', ids:[ids.sixieme], cibleId:ids.KB});           // immeuble d'un allié
+          E({o:'occuper', ids:[ids.sixieme], cibleId:ids.R});            // R : encore occupé par J (ennemi)
+          E({o:'occuper', ids:[ids.ouv], cibleId:ids.A});                // unité non admise
+          if(ids.jDehors) E({o:'occuper', ids:[ids.jDehors], cibleId:ids.A});   // unité d'un autre camp
+          E({o:'sortir', cibleId:ids.KB});                               // sortir de l'immeuble d'un autre
+          info.forges = ids.jDehors ? 6 : 5;
+          suite();
+        } else if(delaiDepasse(12)) terminer('éclairs jamais vus chez l’invité (' + M.eclairs + ', ' + M.traits + ')');
+      } else if(phase === 4){
+        const n = hoteReseau.ordres.refuses - info.refusAvant;
+        if(n >= info.forges || delaiDepasse(5)){
+          const etat = dansMonde(H, () => ({A:entiteParId(ids.A).occupants.length, K:entiteParId(ids.KB).camp + entiteParId(ids.KB).occupants.length,
+            six:(entiteParId(ids.sixieme) || {}).ordre, ouv:(entiteParId(ids.ouv) || {}).ordre}));
+          verdict('ordres forgés refusés par l’hôte : sixième occupant, immeuble allié, immeuble ennemi, unité non admise, unité d’un autre camp, sortie de l’immeuble d’un autre ; rien n’a changé',
+            n === info.forges && etat.A === 5 && etat.K === 'K1' && !(etat.six && etat.six.type === 'occuper') && !(etat.ouv && etat.ouv.type === 'occuper'), {refus:n, attendus:info.forges, etat, motifs:hoteReseau.ordres.motifs});
+          // La cible de L disparaît (sinon elle tirerait sur les fantassins de I à leur sortie) ; effondrement de R chez
+          // l'hôte (2 occupants de J à 80 PV).
+          dansMonde(H, () => { const c = entiteParId(ids.cible); if(c) tuer(c, null); const R = entiteParId(ids.R); effondrerImmeuble(R, null); });
+          suite();
+        }
+      } else if(phase === 5){
+        const R = iI(ids.R), js = ids.J2.map(iI);
+        if(R && R.ruine && js.every(u => u && !u.mort)){
+          try { dessiner(0.05); } catch(e){ M.erreurs.push('dessin : ' + e.message); }
+          verdict('effondrement vu par l’invité : ruine neutre, les 2 occupants de J ressortis vivants (mêmes objets), à la moitié de leurs PV, sans effet de mort',
+            R.camp === 'N' && !R.occupants.length && js.every(u => Math.abs(u.pv - 40) < 0.5 && !invite.dedans.has(u.id)) && !ids.J2.some(id => morts.has(id)), {pv:js.map(u => u.pv)});
+          const E = m => echo.salonInvite.envoyerOrdre(m);
+          info.refusAvant2 = hoteReseau.ordres.refuses;
+          E({o:'occuper', ids:[ids.sixieme], cibleId:ids.R});            // ruine
+          suite();
+        } else if(delaiDepasse(8)) terminer('ruine jamais vue chez l’invité');
+      } else if(phase === 6){
+        if(hoteReseau.ordres.refuses > info.refusAvant2 || delaiDepasse(4)){
+          verdict('ordre forgé sur une ruine : refusé par l’hôte', hoteReseau.ordres.refuses === info.refusAvant2 + 1 && dansMonde(H, () => !entiteParId(ids.R).occupants.length), {refus:hoteReseau.ordres.refuses - info.refusAvant2});
+          const r = executerOrdre('I', {type:'sortir', cibleId:ids.A});
+          verdict('invité : ordre « sortir » accepté et envoyé', r.ok && r.envoye, r);
+          suite();
+        }
+      } else if(phase === 7){
+        const A = iI(ids.A), us = ids.cinq.map(iI);
+        if(A && A.camp === 'N' && us.every(u => u && !u.dans)){
+          verdict('sortie vue par l’invité : les 5 réapparaissent (mêmes objets qu’avant l’entrée), immeuble neutre, rappel du groupe les retrouve',
+            us.every((u, k) => u === info.objets[k] && ents.includes(u)) && groupes['2'].filter(u => !u.mort && !u.dans).length === 5,
+            {ids:us.map(u => u.id)});
+          // Retour d'un invité avec un immeuble occupé (2 de I dans A, chez l'hôte) et une ruine (R).
+          ids.retour = dansMonde(H, () => ids.cinq.slice(0, 2).map(id => { const u = entiteParId(id); entrerImmeuble(u, entiteParId(ids.A)); return id; }));
+          info.retourT = tempsHote();
+          suite();
+        } else if(delaiDepasse(8)) terminer('sortie jamais vue chez l’invité');
+      } else if(phase === 8){
+        if(tempsHote() - info.retourT < 1) return;
+        const publics = campsEnJeu().map(id => ({id, faction:camps[id].faction, equipe:camps[id].equipe, ia:camps[id].ia, emplacement:camps[id].emplacement}));
+        preparerMondeInvite(publics, 'I'); definirCampLocal('I');
+        suite();
+      } else if(phase === 9){
+        const A = iI(ids.A), R = iI(ids.R);
+        if(A && R && invite.appliques > 5 && A.occupants.length === 2){
+          try { dessiner(0.05); } catch(e){ M.erreurs.push('dessin : ' + e.message); }
+          verdict('retour d’un invité (monde refait à neuf) : immeuble occupé (2 occupants hors de ents), ruine, mêmes camps que chez l’hôte',
+            A.camp === 'I' && ids.retour.every(id => invite.dedans.has(id) && !iI(id)) && R.ruine && R.camp === 'N' && dansMonde(H, () => entiteParId(ids.A).occupants.length) === 2,
+            {A:A.occupants.map(u => u.id), ruine:R.ruine});
+          // Camp de I confié à l'ordinateur (départ d'un humain, deux minutes plus tard en vrai) : rien ne casse.
+          dansMonde(H, () => confierCampAOrdinateur('I', 'difficile'));
+          info.confieT = tempsHote();
+          suite();
+        } else if(delaiDepasse(8)) terminer('immeuble occupé jamais revu après le retour');
+      } else if(phase === 10){
+        if(tempsHote() - info.confieT < 6) return;
+        const h = dansMonde(H, () => entiteParId(ids.A).occupants.length), A = iI(ids.A);
+        verdict('camp de I confié à l’ordinateur pendant l’occupation : 6 s de jeu sans erreur, occupants égaux chez l’hôte et l’invité', A && A.occupants.length === h && !M.erreurs.length, {hote:h, invite:A && A.occupants.length});
+        terminer();
+      }
+    };
+    const tic = () => {
+      if(fini) return;
+      const du = Math.min(4, Math.floor((performance.now() - debut)/50) - pas);
+      for(let k = 0; k < du && !fini; k++){ pasEcho(0.05); pas++; }
+      if(!fini) etape();
+    };
+    arret = Reseau.minuteur(50, () => { try { tic(); } catch(e){ M.erreurs.push(e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); terminer('erreur'); } });
+  });
+}
+window.testerImmeublesEnLigne = testerImmeublesEnLigne;
 
 // ---------------------------------------------------------------------
 //  Mesure du débit du jeu en ligne (26 novembre 2026), mode ?echo (boucle locale : retard et pertes de l'adresse).
@@ -5620,6 +5863,492 @@ function testerExtracteurs(quoi, duree){
   }
 }
 window.testerExtracteurs = testerExtracteurs;
+
+// ---------------------------------------------------------------------
+//  Immeubles à occuper (28 novembre 2026, lot 4 de la grande carte, cahier travaux/carte8/CAHIER-LOT4.md § 6). À lancer
+//  depuis la page de l'escarmouche, sur une carte qui en porte : front-de-sel.html?verif&carte=couronneVarenne
+//    testerImmeubles()                    → carte, entrée, refus, effectif, tir (pas fixe et irrégulier), dégâts,
+//                                           riposte, effondrement, sortie, réparation, élimination
+//    testerImmeubles('partie', 900, g)    → partie de 8 ordinateurs (Difficile, Ultra et quelques Normale), graine g
+//                                           (808 par défaut), pas irrégulier : erreurs, écart de réserves, immeubles
+//                                           occupés par l'ordinateur au fil du temps, dégâts, ruines, extracteurs
+//  Renvoie une liste de verdicts {nom, ok, detail}. Sur une carte sans champ « immeubles », dit qu'il n'y en a pas et
+//  vérifie qu'aucun immeuble n'existe après le départ d'une partie.
+// ---------------------------------------------------------------------
+function testerImmeubles(quoi, duree, graine, niveauxVoulus){
+  if(MISSION) return [{nom:'page', ok:false, detail:'testerImmeubles se lance depuis la page d’escarmouche (?verif), pas depuis une mission'}];
+  window.enregistrerVictoire = () => {};
+  const verdicts = [];
+  const V = (nom, ok, detail) => { verdicts.push({nom, ok:!!ok, detail:typeof detail === 'string' ? detail : JSON.stringify(detail)}); };
+  const liste3 = [{id:'J', faction:'halden', equipe:'A', ia:false}, {id:'I', faction:'karsk', equipe:'B', ia:true}, {id:'K', faction:'halden', equipe:'A', ia:true}];
+  const immeublesEnJeu = () => ents.filter(e => estImmeuble(e) && !e.mort);
+  if(!immeublesCarte(CARTE).length){
+    reinitialiserPartie(); demarrer('halden', liste3.slice(0, 2));
+    V('carte sans champ « immeubles » (' + CARTE.id + ') : aucun immeuble à tester', true, 'lancer sur ?verif&carte=couronneVarenne pour les règles');
+    V('carte sans champ « immeubles » : aucun immeuble créé au départ', immeublesEnJeu().length === 0, {n:immeublesEnJeu().length});
+    return verdicts;
+  }
+  if(quoi === 'partie') return partie8();
+  const ecouteurAvant = ecouteurNotifications;
+  let messages = [];
+  try {
+    ecouteurNotifications = (camp, texte) => messages.push({camp, texte});
+    essaisCarte(); essaisEntree(); essaisTir(); essaisEffondrement(); essaisSortieReparation(); essaisElimination(); essaisIA();
+  } catch(err){
+    V('exécution de l’essai', false, 'ERREUR t=' + (typeof temps === 'number' ? temps.toFixed(2) : '?') + ' ' + err.message + ' | ' + String(err.stack || '').split('\n').slice(1, 3).join(' | '));
+  } finally {
+    ecouteurNotifications = ecouteurAvant;
+  }
+  return verdicts;
+
+  // Scène : J (joueur) et K alliés (équipe A), I ennemi (équipe B) ; ordinateurs arrêtés, plus aucune unité.
+  function scene(){
+    reinitialiserPartie();
+    demarrer('halden', liste3);
+    for(const id in etatsIA) etatsIA[id].active = false;
+    for(const e of ents) if(e.est === 'unite') e.mort = true;
+    miseAJour(0.05);
+    projectiles.length = 0; messages = [];
+    for(const id of campsEnJeu()) camps[id].reserves = 5000;
+  }
+  function qg(id){ return ents.find(e => e.camp === id && e.type === 'qg' && !e.mort); }
+  // Immeuble le plus proche de la base de J (ouest de la ville) ; n : rang (0 le plus proche).
+  function immeuble(n){ return immeublesEnJeu().sort((a, b) => dist(a, qg('J')) - dist(b, qg('J')))[n || 0]; }
+  // Unité posée au point libre le plus proche de (dx, dy) relatif au centre de l'immeuble (par défaut : 150 px au sud).
+  function pres(type, camp, b, dx, dy){ const p = pointLibre(b.x + (dx || 0), b.y + (dy === undefined ? b.rayon + 90 : dy)); return creerUnite(type, camp, p.x, p.y); }
+  function occuper(camp, us, b){ return executerOrdre(camp, {type:'occuper', ids:us.map(u => u.id), cibleId:b.id}); }
+  function jusqua(cond, max, dt){
+    const pas = typeof dt === 'function' ? dt : () => dt || 0.05, t0 = temps;
+    while(temps - t0 < max){ miseAJour(pas()); if(cond()) return temps - t0; }
+    return null;
+  }
+  function avancer(s, dt){ jusqua(() => false, s, dt); }
+  // Scène avec n fantassins de J déjà entrés dans l'immeuble b (type : 'operateur' par défaut).
+  function garnison(b, n, type){
+    const us = []; for(let k = 0; k < n; k++) us.push(pres(type || 'operateur', 'J', b, (k - 2)*24));
+    occuper('J', us, b);
+    jusqua(() => us.every(u => u.dans === b), 40);
+    return us;
+  }
+  function dedansOk(us, b){ return us.every(u => u.dans === b && !ents.includes(u) && b.occupants.includes(u)); }
+  function caseDe(u){ return Math.floor(u.x/TUILE) + ',' + Math.floor(u.y/TUILE); }
+  // Case libre injoignable depuis la première base (parcours en largeur, 8 voisins sans couper les coins, comme
+  // trouverChemin), ou null.
+  function caseIsolee(){
+    const vu = new Uint8Array(COLS*LIGNES), b0 = emplacementsCarte(CARTE)[0], d = plusProcheLibre(b0.c + 1, b0.r + 4), file = [d[1]*COLS + d[0]];
+    vu[file[0]] = 1;
+    for(let i = 0; i < file.length; i++){
+      const k = file[i], c = k % COLS, r = (k/COLS)|0;
+      for(let v = 0; v < 8; v++){
+        const dc = VOISIN_C[v], dr = VOISIN_R[v], nc = c + dc, nr = r + dr, nk = nr*COLS + nc;
+        if(nc < 0 || nr < 0 || nc >= COLS || nr >= LIGNES || vu[nk] || grille[nk] !== 0) continue;
+        if(dc && dr && (grille[r*COLS + c + dc] !== 0 || grille[(r + dr)*COLS + c] !== 0)) continue;
+        vu[nk] = 1; file.push(nk);
+      }
+    }
+    for(let k = 0; k < COLS*LIGNES; k++) if(grille[k] === 0 && !vu[k]) return [k % COLS, (k/COLS)|0];
+    return null;
+  }
+
+  // ----------------------------------------------------------------- carte
+  function essaisCarte(){
+    scene();
+    const E = immeublesEnJeu(), voulus = immeublesCarte(CARTE);
+    V('carte : ' + voulus.length + ' immeubles posés au départ, neutres, intacts, aux cases et aux noms de la carte',
+      E.length === 10 && voulus.length === 10 && E.every(b => b.camp === 'N' && b.pv === 1500 && b.pvMax === 1500 && !b.ruine && !b.occupants.length)
+      && voulus.every(v => E.some(b => b.c === v.c && b.r === v.r && b.quartier === v.nom)), {poses:E.length, voulus:voulus.length});
+    V('carte : les dix pâtés de maisons ne sont plus des décors (huit faubourgs et fermes restent)',
+      STRUCTURES.length === 8 && !STRUCTURES.some(s => /^Quartier/.test(s.nom || '')), {structures:STRUCTURES.length});
+    V('carte : grille bloquée sous chaque immeuble (3 × 3 cases)', E.every(b => { for(let r = b.r; r < b.r + 3; r++) for(let c = b.c; c < b.c + 3; c++) if(grille[r*COLS + c] !== 3) return false; return true; }), '');
+    V('carte : l’immeuble ne figure ni dans la barre de construction, ni dans Object.keys(BATIMENTS), ni dans la table du jeu en ligne',
+      ['halden', 'karsk'].every(f => !batimentsConstructibles(FACTIONS[f]).includes('immeuble')) && !Object.keys(BATIMENTS).includes('immeuble') && !tablesReseau().batiments.includes('immeuble') && BATIMENTS.immeuble.pv === 1500, '');
+    // Accès à pied depuis la base la plus proche : fin du chemin au pied du mur (moins de 30 px du carré de l'emprise).
+    const bases = emplacementsCarte(CARTE).map(e => ({x:(e.c + 1.5)*TUILE, y:(e.r + 1.5)*TUILE + 90}));
+    const acces = E.map(b => {
+      const depart = bases.slice().sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y))[0];
+      const p = pointLibre(depart.x, depart.y), ch = trouverChemin(p.x, p.y, b.x, b.y), f = ch && ch.length ? ch[ch.length - 1] : null;
+      return {c:b.c, r:b.r, fin:f ? Math.round(distBordCarre(f, b)) : null};
+    });
+    V('carte : chaque immeuble accessible à pied depuis la base la plus proche (fin du chemin à moins de 30 px du mur)',
+      acces.every(a => a.fin !== null && a.fin < 30), acces.map(a => a.c + ',' + a.r + ' ' + a.fin).join(' ; '));
+    // Cases libres toujours reliées : les cases libres injoignables depuis une base sont les mêmes avec et sans les
+    // immeubles (aucune poche nouvelle). Parcours en largeur, 4 voisins.
+    const injoignables = () => {
+      const vu = new Uint8Array(COLS*LIGNES), b0 = emplacementsCarte(CARTE)[0], file = [];
+      const d = plusProcheLibre(b0.c + 1, b0.r + 4); file.push(d[1]*COLS + d[0]); vu[file[0]] = 1;
+      for(let i = 0; i < file.length; i++){
+        const k = file[i], c = k % COLS, r = (k/COLS)|0;
+        for(const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){
+          const nc = c + dc, nr = r + dr, nk = nr*COLS + nc;
+          if(nc < 0 || nr < 0 || nc >= COLS || nr >= LIGNES || vu[nk] || grille[nk] !== 0) continue;
+          vu[nk] = 1; file.push(nk);
+        }
+      }
+      const l = []; for(let k = 0; k < COLS*LIGNES; k++) if(grille[k] === 0 && !vu[k]) l.push(k);
+      return l;
+    };
+    const avec = injoignables();
+    const sauve = []; for(const b of E) for(let r = b.r; r < b.r + 3; r++) for(let c = b.c; c < b.c + 3; c++){ sauve.push(r*COLS + c); grille[r*COLS + c] = 0; }
+    const sans = injoignables();
+    for(const k of sauve) grille[k] = 3;
+    const nouvelles = avec.filter(k => !sans.includes(k));
+    V('carte : toutes les cases libres restent reliées (aucune poche créée par les immeubles ; ' + avec.length + ' cases déjà isolées sans eux : ' + sans.length + ')',
+      nouvelles.length === 0, {nouvelles:nouvelles.length, avec:avec.length, sans:sans.length});
+  }
+
+  // ----------------------------------------------------------------- entrée et refus
+  function essaisEntree(){
+    scene();
+    const b = immeuble(0);
+    const u = pres('operateur', 'J', b);
+    selectionner([u]); groupes['1'] = [u];
+    const r = occuper('J', [u], b);
+    const t = jusqua(() => u.dans === b, 30);
+    miseAJour(0.05);
+    // Rappel du groupe 1 (touche « 1 ») : l'occupant y reste mais n'est pas sélectionné.
+    const compagnon = pres('operateur', 'J', b, 0, b.rayon + 200); groupes['1'].push(compagnon);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key:'1', bubbles:true}));
+    const rappel = selection.slice();
+    V('entrée : ordre accepté, l’unité va au pied du mur et entre (' + (t === null ? '—' : t.toFixed(2)) + ' s) ; hors de ents et de la sélection ; gardée dans son groupe, ignorée au rappel',
+      r.ok && t !== null && dedansOk([u], b) && !u.selectionne && groupes['1'].includes(u) && !rappel.includes(u) && rappel.includes(compagnon), {r:r.ok, t, rappel:rappel.map(e => e.id)});
+    selectionner([]); compagnon.mort = true; miseAJour(0.05);
+    V('entrée : l’immeuble passe au camp du premier entré, message au camp ; fiche « vous », « Occupants : 1 / 5 »',
+      b.camp === 'J' && messages.some(m => m.camp === 'J' && /Immeuble occupé/.test(m.texte)) && ligneProprioExtracteur(b, 'J') === 'Propriétaire : vous'
+      && /^Occupants : 1 \/ 5 — Opérateur 95\/95$/.test(ligneOccupantsImmeuble(b)) && couleurCamp(b.camp) === camps.J.couleur,
+      [ligneProprioExtracteur(b, 'J'), ligneOccupantsImmeuble(b), ligneProprioExtracteur(b, 'I')]);
+    V('entrée : un occupant n’est plus ciblable (unité ennemie à côté)', !peutCibler(pres('conscrit', 'I', b, 0, -b.rayon - 60), u), '');
+    // Quatre de plus : cinq dedans ; le sixième est refusé (ordre) ; ils comptent dans l'effectif.
+    const autres = [0, 1, 2, 3].map(k => pres('operateur', 'J', b, (k - 1.5)*24));
+    occuper('J', autres, b);
+    jusqua(() => b.occupants.length === 5, 40);
+    for(const e of ents) if(e.camp === 'I' && e.est === 'unite') e.mort = true;
+    miseAJour(0.05);
+    const dehors = ents.filter(e => e.camp === 'J' && e.est === 'unite' && !e.mort).length;
+    V('effectif : les 5 occupants comptent dans l’effectif du camp (population ' + population.J + ' = ' + dehors + ' dehors + 5)', b.occupants.length === 5 && population.J === dehors + 5, {pop:population.J, dehors});
+    const sixieme = pres('operateur', 'J', b), r6 = occuper('J', [sixieme], b);
+    V('refus : sixième occupant (plein)', !r6.ok && /plein/.test(r6.motif), r6);
+    const ouv = pres('technicien', 'J', b), soi = pres('mecano', 'J', b), veh = pres('lynx', 'J', b);
+    const b2 = immeuble(1);
+    const ro = occuper('J', [ouv], b2), rs = occuper('J', [soi], b2), rv = occuper('J', [veh], b2);
+    V('refus : ouvrier, soigneur, véhicule (« infanterie de combat »)', !ro.ok && !rs.ok && !rv.ok && [ro, rs, rv].every(x => /infanterie de combat/.test(x.motif)), [ro.motif, rs.motif, rv.motif]);
+    // Allié : K occupe b2 ; J refusé.
+    const k1 = pres('operateur', 'K', b2, 0, -b2.rayon - 40); occuper('K', [k1], b2); jusqua(() => k1.dans === b2, 30);
+    const ra = occuper('J', [sixieme], b2);
+    V('refus : immeuble d’un allié (pas chez un coéquipier)', b2.camp === 'K' && !ra.ok && /allié/.test(ra.motif), ra);
+    // Ennemi : I occupe b3 ; J refusé à l'ordre « occuper » ; le clic droit de fantassins devient une attaque.
+    const b3 = immeuble(9), i1 = pres('conscrit', 'I', b3, 0, -b3.rayon - 40);   // le plus loin de la garnison de J
+    occuper('I', [i1], b3); jusqua(() => i1.dans === b3, 30);
+    const re = occuper('J', [sixieme], b3);
+    executerOrdre('J', {type:'droit', ids:[sixieme.id], x:b3.x, y:b3.y, cibleId:b3.id});
+    V('refus : immeuble ennemi (ordre refusé) ; clic droit dessus = attaque', b3.camp === 'I' && !re.ok && /ennemi/.test(re.motif) && sixieme.ordre && sixieme.ordre.type === 'attaquer' && sixieme.ordre.cible === b3,
+      {re:re.motif, ordre:sixieme.ordre && sixieme.ordre.type});
+    // Clic droit mêlé sur un immeuble neutre : le fantassin entre, l'ouvrier se déplace.
+    const b4 = immeuble(3), f = pres('operateur', 'J', b4), o = pres('technicien', 'J', b4, 30);
+    executerOrdre('J', {type:'droit', ids:[f.id, o.id], x:b4.x, y:b4.y, cibleId:b4.id});
+    V('clic droit mêlé sur un immeuble neutre : le fantassin y va pour entrer, l’ouvrier se déplace', f.ordre && f.ordre.type === 'occuper' && o.ordre && o.ordre.type === 'aller',
+      {f:f.ordre && f.ordre.type, o:o.ordre && o.ordre.type});
+    // Ruine : refus.
+    infliger(b3, 5000, pres('operateur', 'J', b3, 0, b3.rayon + 150));
+    const rr = occuper('J', [f], b3);
+    V('refus : ruine', b3.ruine && !rr.ok && /ruine/.test(rr.motif), rr);
+    // Ordre « occuper » qui arrive trop tard (plein entre-temps) : l'ordre tombe, l'unité reste dehors.
+    scene();
+    const c = immeuble(0), quatre = garnison(c, 4), tard = pres('operateur', 'J', c, 0, -c.rayon - 200), vite = pres('operateur', 'J', c, 0, c.rayon + 30);
+    occuper('J', [tard], c); occuper('J', [vite], c);
+    jusqua(() => c.occupants.length === 5, 20); avancer(10);
+    V('ordre tombé : immeuble plein à l’arrivée, l’unité reste dehors sans ordre', quatre.length === 4 && c.occupants.length === 5 && ents.includes(tard) && !tard.dans && !tard.ordre, {n:c.occupants.length, ordre:tard.ordre && tard.ordre.type});
+    // Ordre qui n'aboutit jamais (29 novembre 2026) : 30 s de jeu cumulées sans entrer (pas irrégulier), ou aucun chemin.
+    scene();
+    // (l'immeuble le plus à l'est : plus de 40 s de marche depuis le QG de J)
+    const e = immeuble(9), qj = qg('J'), pj =pointLibre(qj.x, qj.y + 160), loinU = creerUnite('operateur', 'J', pj.x, pj.y);
+    occuper('J', [loinU], e);
+    const pasL = pasIrreguliers(17); let tChute = null; const t0 = temps;
+    // (Relecture du 29 novembre 2026 : le délai ne court qu'au pied de l'immeuble. Une longue marche ne fait plus tomber
+    // l'ordre ; une unité retenue à 100 px du mur, remise en place à chaque pas, le voit tomber après 30 s.)
+    while(temps - t0 < 40){ miseAJour(pasL()); if(!loinU.ordre) break; }
+    V('ordre « occuper » donné de loin (QG de J, immeuble le plus à l’est) : toujours en marche après 40 s de jeu, l’ordre ne tombe pas en route',
+      !!loinU.ordre && loinU.ordre.type === 'occuper' && !loinU.dans && distBordCarre(loinU, e) > IMMEUBLE.pied, {ordre:loinU.ordre && loinU.ordre.type, d:Math.round(distBordCarre(loinU, e))});
+    scene();
+    const e2 = immeuble(0), retenu = pres('operateur', 'J', e2, 0, e2.rayon + 100), xr = retenu.x, yr = retenu.y, t1 = temps;
+    occuper('J', [retenu], e2);
+    while(temps - t1 < 40){ miseAJour(pasL()); if(!retenu.ordre){ tChute = temps - t1; break; } retenu.x = xr; retenu.y = yr; }
+    V('ordre « occuper » qui n’aboutit pas (unité retenue à 100 px du mur) : il tombe après ' + IMMEUBLE.delaiEntree + ' s de jeu au pied de l’immeuble (pas irrégulier : ' + (tChute === null ? '—' : tChute.toFixed(3)) + ' s), l’unité reste dehors',
+      tChute !== null && tChute > IMMEUBLE.delaiEntree - 1e-9 && tChute <= IMMEUBLE.delaiEntree + PAS_MAX_IRREGULIER + 1e-9 && !retenu.dans && ents.includes(retenu), {tChute, d:Math.round(distBordCarre(retenu, e2))});
+    const poche = caseIsolee();
+    if(poche){
+      const pu = creerUnite('operateur', 'J', (poche[0] + .5)*TUILE, (poche[1] + .5)*TUILE);
+      const ro = occuper('J', [pu], e2); miseAJour(0.05);
+      V('ordre « occuper » sans chemin (unité dans une case isolée ' + poche.join(',') + ') : accepté, puis tombe au premier pas', ro.ok && !pu.ordre && !pu.dans, {ok:ro.ok, ordre:pu.ordre && pu.ordre.type});
+    } else V('ordre « occuper » sans chemin : aucune case isolée sur la carte pour l’essayer', false, '');
+  }
+
+  // ----------------------------------------------------------------- tir
+  function essaisTir(){
+    // Cible immortelle d'I posée au sud, à 190 px du mur (portée de l'opérateur : 200).
+    const compterTirs = (pas, s) => {
+      scene();
+      const b = immeuble(0), us = garnison(b, 1);
+      const c = pres('conscrit', 'I', b, 0, b.rayon + 190 + 7);
+      c.pv = c.pvMax = 1e9;
+      const tirer0 = window.tirer; let n = 0;
+      window.tirer = function(u){ if(u.dans) n++; return tirer0.apply(this, arguments); };
+      try { avancer(2, pas); n = 0; const t0 = temps; avancer(s, pas); return {n, duree:temps - t0, d:Math.round(distBord(us[0], c) - b.rayon), pv:us[0].pv, cible:c.cible === b}; }
+      finally { window.tirer = tirer0; }
+    };
+    const f = compterTirs(0.05, 30), i = compterTirs(pasIrreguliers(5), 30);
+    const attendu = Math.floor(30/UNITES.operateur.cadence);
+    V('tir de l’intérieur à la portée de l’unité (bord à ' + f.d + ' px) : pas fixe ' + f.n + ' tirs, pas irrégulier ' + i.n + ' tirs en 30 s (cadence 0,9 : ' + attendu + ')',
+      f.n >= attendu - 1 && f.n <= attendu + 1 && Math.abs(f.n - i.n) <= 1, {fixe:f, irregulier:i});
+    // Pas de rafale à l'entrée (relecture du 29 novembre 2026) : une unité restée longtemps sans tirer (recharge et délai
+    // de recherche très négatifs, comme majUnite les laisse) entre avec un ennemi à portée ; elle tire à sa cadence.
+    for(const pasR of [0.05, 0.016]){
+      scene();
+      const br = immeuble(0), ur = pres('operateur', 'J', br, 0, br.rayon + 30);
+      ur.recharge = -300; ur.scan = -300;
+      const cr = pres('conscrit', 'I', br, 0, br.rayon + 150); cr.pv = cr.pvMax = 1e9;
+      const tirer0 = window.tirer; let nr = 0;
+      window.tirer = function(u){ if(u === ur && u.dans) nr++; return tirer0.apply(this, arguments); };
+      let dedans = false, t0r = 0;
+      try {
+        occuper('J', [ur], br);
+        jusqua(() => !!ur.dans, 10);
+        dedans = !!ur.dans; t0r = temps;
+        ur.recharge = Math.min(ur.recharge, 0);
+        while(temps - t0r < 4) miseAJour(pasR);
+      } finally { window.tirer = tirer0; }
+      const maxi = Math.floor(4/UNITES.operateur.cadence) + 1;
+      V('pas de rafale à l’entrée (unité au repos depuis 300 s, pas de ' + pasR + ' s) : ' + nr + ' tirs dans les 4 premières secondes (' + maxi + ' au plus)',
+        dedans && nr >= 2 && nr <= maxi, {nr, maxi, dedans});
+    }
+    // Hors de portée (bord à 215 px) : aucun tir.
+    scene();
+    let b = immeuble(0); const us = garnison(b, 1);
+    const loin = pres('conscrit', 'I', b, 0, b.rayon + 215 + 7); loin.pv = loin.pvMax = 1e9;
+    const pv0 = loin.pv; avancer(6);
+    V('hors de portée (bord à 215 px) : aucun tir', loin.pv === pv0, {pv:loin.pv});
+    // Immeuble occupé : visé d'office par une unité au repos à portée ; occupants intacts, armes de zone comprises.
+    scene();
+    b = immeuble(0); const g = garnison(b, 3, 'operateur');
+    const ch = pres('ours', 'I', b, 0, b.rayon + 150); ch.pv = ch.pvMax = 1e9;
+    avancer(8);
+    const vise = ch.cible === b;
+    explosionZone(b.x, b.y, 160, 600, 'obus', ch);
+    avancer(10);
+    V('immeuble occupé : visé d’office par une unité au repos à portée ; il encaisse, les occupants ne perdent rien (explosion de zone comprise)',
+      vise && b.pv < b.pvMax && g.every(u => u.pv === u.pvMax && u.dans === b), {vise, pv:Math.round(b.pv), occupants:g.map(u => u.pv)});
+    // Riposte : une unité d'I sans ordre touchée par un occupant riposte contre l'immeuble.
+    const r = pres('grenadier', 'I', b, 0, -b.rayon - 300); r.pv = r.pvMax = 1e9; r.cible = null; r.ordre = null;
+    infliger(r, 1, g[0]);
+    V('riposte : l’unité touchée par un occupant vise l’immeuble (pas l’occupant)', r.cible === b, {cible:r.cible && r.cible.id, b:b.id});
+    // Neutre : aucun dégât (tir, ordre, zone).
+    const n = immeuble(5), s1 = pres('ours', 'I', n, 0, n.rayon + 60);
+    executerOrdre('I', {type:'droit', ids:[s1.id], x:n.x, y:n.y, cibleId:n.id});
+    explosionZone(n.x, n.y, 160, 900, 'obus', s1); infliger(n, 500, s1);
+    avancer(4);
+    V('immeuble neutre : ni visé (le clic droit d’un char devient un déplacement), ni touché par une explosion ni un coup direct',
+      n.camp === 'N' && n.pv === n.pvMax && !peutCibler(s1, n) && !(s1.ordre && s1.ordre.type === 'attaquer'), {pv:n.pv, ordre:s1.ordre && s1.ordre.type});
+  }
+
+  // ----------------------------------------------------------------- effondrement
+  function essaisEffondrement(){
+    scene();
+    const b = immeuble(0), g = garnison(b, 5);
+    g.forEach((u, k) => { u.pv = 95 - k*13; });
+    const avant = g.map(u => u.pv), pts0 = camps.I.points, a = pres('ours', 'I', b, 0, b.rayon + 150), k0 = a.kills;
+    messages = [];
+    infliger(b, 5000, a);
+    const cases = new Set(g.map(caseDe));
+    V('effondrement : 5 occupants sortis, à la moitié de leurs PV du moment, aucun mort, sur des cases libres distinctes hors de l’emprise',
+      g.every((u, k) => !u.dans && ents.includes(u) && !u.mort && Math.abs(u.pv - avant[k]/2) < 1e-9 && libre(u.x, u.y) && distBordCarre(u, b) > 0 && !u.ordre) && cases.size === 5 && !b.occupants.length,
+      {avant, apres:g.map(u => u.pv), cases:[...cases]});
+    V('effondrement : ruine vivante, neutre, 0 PV, grille toujours bloquée ; points de commandement et victoire à l’auteur ; messages aux deux camps',
+      b.ruine && !b.mort && b.camp === 'N' && b.pv === 0 && ents.includes(b) && grille[(b.r + 1)*COLS + b.c + 1] === 3
+      && Math.abs(camps.I.points - pts0 - IMMEUBLE.valeur/180) < 1e-9 && a.kills === k0 + 1
+      && messages.some(m => m.camp === 'J' && /effondré/.test(m.texte)) && messages.some(m => m.camp === 'I' && /effondré/.test(m.texte)), {points:camps.I.points - pts0, kills:a.kills, messages});
+    avancer(5);
+    const o = pres('technicien', 'J', b, 0, b.rayon + 40), m = pres('mecano', 'J', b, 30, b.rayon + 40);
+    executerOrdre('J', {type:'droit', ids:[o.id], x:b.x, y:b.y, cibleId:b.id});
+    avancer(5);
+    V('ruine : ni ciblée, ni endommagée, ni occupable, ni réparable (ouvrier, soigneur)',
+      !peutCibler(a, b) && (infliger(b, 100, a), b.pv === 0) && !!refusOccuper('J', b) && !(o.ordre && o.ordre.type === 'reparer') && !peutSoigner(m, b) && batimentAReparer(o, 2000) !== b && b.ruine,
+      {ordre:o.ordre && o.ordre.type, pv:b.pv});
+    V('ruine : aucun tir automatique ne la vise (char ennemi au repos à côté)', a.cible !== b, {cible:a.cible && a.cible.id});
+    // Effondrement par une arme de zone : la même explosion ne frappe pas les occupants qui viennent de sortir.
+    scene();
+    const z = immeuble(0), gz = garnison(z, 5);
+    gz.forEach((u, k) => { u.pv = 90 - k*10; });
+    const avz = gz.map(u => u.pv), az = pres('ours', 'I', z, 0, z.rayon + 150);
+    explosionZone(z.x, z.y, 160, 5000, 'obus', az);
+    V('effondrement par une explosion de zone : 5 sortis vivants, exactement à la moitié de leurs PV (la même explosion ne les touche pas)',
+      z.ruine && gz.every((u, k) => !u.mort && ents.includes(u) && Math.abs(u.pv - avz[k]/2) < 1e-9), {avant:avz, apres:gz.map(u => u.pv)});
+    miseAJour(0.05); explosionZone(z.x, z.y, 160, 100, 'obus', az);
+    V('au pas suivant, les anciens occupants redeviennent vulnérables (explosion de 100)', gz.some(u => u.pv < avz[gz.indexOf(u)]/2 - 1e-9), gz.map(u => u.pv));
+  }
+
+  // ----------------------------------------------------------------- sortie et réparation
+  function essaisSortieReparation(){
+    scene();
+    const b = immeuble(0), g = garnison(b, 4);
+    b.pv = 900;
+    const refusI = executerOrdre('I', {type:'sortir', cibleId:b.id});
+    const r = executerOrdre('J', {type:'sortir', cibleId:b.id});
+    V('bouton « Faire sortir » (ordre sortir) : tous dehors, sans ordre, sur des cases libres ; immeuble neutre, PV conservés ; refusé à un autre camp',
+      r.ok && !refusI.ok && g.every(u => !u.dans && ents.includes(u) && !u.ordre && libre(u.x, u.y)) && b.camp === 'N' && b.pv === 900 && !b.occupants.length,
+      {r:r.ok, refusI:refusI.motif, camp:b.camp, pv:b.pv});
+    // Neutre : pas réparé (clic droit d'un ouvrier : pas d'ordre « réparer »).
+    const o = pres('technicien', 'J', b, 0, b.rayon + 40);
+    executerOrdre('J', {type:'droit', ids:[o.id], x:b.x, y:b.y, cibleId:b.id});
+    avancer(6);
+    V('immeuble neutre entamé : pas réparé (ouvrier), PV gardés', b.pv === 900 && !(o.ordre && o.ordre.type === 'reparer'), {pv:b.pv, ordre:o.ordre && o.ordre.type});
+    // Occupé : réparé par un ouvrier (clic droit) ; vidé pendant la réparation, l'ordre tombe.
+    occuper('J', [g[0]], b); jusqua(() => g[0].dans === b, 30);
+    executerOrdre('J', {type:'droit', ids:[o.id], x:b.x, y:b.y, cibleId:b.id});
+    const ordre = o.ordre && o.ordre.type;
+    avancer(10);
+    const pvRep = b.pv;
+    executerOrdre('J', {type:'sortir', cibleId:b.id});
+    avancer(0.2); const pvVide = b.pv; avancer(5);
+    V('immeuble occupé : réparé par un ouvrier (clic droit) ; vidé, la réparation s’arrête', ordre === 'reparer' && pvRep > 900 && b.pv === pvVide && b.camp === 'N' && !(o.ordre && o.ordre.type === 'reparer'),
+      {ordre, pvRep:Math.round(pvRep), pvVide:Math.round(pvVide), pvFin:Math.round(b.pv)});
+  }
+
+  // ----------------------------------------------------------------- élimination
+  function essaisElimination(){
+    scene();
+    const b = immeuble(4), us = [0, 1].map(k => pres('conscrit', 'I', b, k*24 - 12, -b.rayon - 40));
+    occuper('I', us, b); jusqua(() => us.every(u => u.dans === b), 30);
+    for(const e of ents) if(e.camp === 'I' && e.est === 'batiment' && !estAnnexe(e)) tuer(e, null);
+    avancer(2.5);
+    V('ne compte pas pour rester en vie : I, qui n’a plus qu’un immeuble occupé, est éliminé', camps.I.elimine, {elimine:camps.I.elimine});
+    V('camp éliminé : ses occupants sortent sans dégât, l’immeuble redevient neutre (PV gardés)',
+      b.camp === 'N' && !b.occupants.length && us.every(u => !u.dans && ents.includes(u) && u.pv === u.pvMax) && b.pv === b.pvMax, {camp:b.camp, pv:us.map(u => u.pv)});
+  }
+
+  // ----------------------------------------------------------------- ordinateur (immeublesIA appelé directement)
+  // I (ennemi de J) est un ordinateur dont la réflexion est arrêtée : immeublesIA est appelé à la main, toutes les 0,8 s
+  // de jeu comme dans majIA. Ses fantassins sont « en vague » (enVague, ordre attaqueDeplacement vers l'est lointain).
+  function essaisIA(){
+    const batsDe = id => ents.filter(e => e.camp === id && e.est === 'batiment' && !e.mort && !estAnnexe(e));
+    const vague = (b, n, dx, dy) => { const l = []; for(let k = 0; k < n; k++){ const u = pres('conscrit', 'I', b, (dx || 0) + (k - n/2)*20, dy); u.enVague = true; u.ordre = {type:'attaqueDeplacement', x:LARG - 300, y:b.y}; l.push(u); } return l; };
+    let ia8 = 0;
+    const reflechir = (s, pas) => { let t = 0; const p = typeof pas === 'function' ? pas : () => pas || 0.05; while(t < s){ const h = p(); miseAJour(h); t += h; ia8 += h; if(ia8 >= 0.8){ ia8 -= 0.8; immeublesIA('I', batsDe('I')); } } };
+    const niveau = (n, ancien) => { etatsIA.I.niveau = n; etatsIA.I.lotAncien = !!ancien; };
+    // Plafonds : 3 par immeuble (en route compris), 2 immeubles par camp.
+    scene(); niveau('difficile');
+    const A = immeuble(4), us = vague(A, 8, 0, A.rayon + 150);
+    immeublesIA('I', batsDe('I'));
+    const vers = {}; for(const u of us) if(u.ordre && u.ordre.type === 'occuper') vers[u.ordre.bat.id] = (vers[u.ordre.bat.id] || 0) + 1;
+    V('ordinateur Difficile : fantassins de vague à moins de ' + LOT_IA.immeubles.chemin + ' px envoyés dans les immeubles ; 3 au plus par immeuble, 2 immeubles au plus',
+      Object.keys(vers).length === 2 && Object.values(vers).every(n => n === 3) && !!etatsIA.I.immeubles, vers);
+    // Entrée puis sortie après 90 s sans ennemi à moins de 600 px (pas irrégulier), puis 120 s sans y revenir.
+    const t0 = temps, pasA = pasIrreguliers(3); reflechir(30, pasA);
+    const tenusAvant = ents.filter(x => estImmeuble(x) && x.camp === 'I').length;
+    const dedans = us.filter(u => u.dans), b = dedans.length ? dedans[0].dans : null;
+    const tCalme = b && etatsIA.I.immeubles.calme[b.id];
+    let tSortie = null;
+    if(b){ const t1 = temps; while(temps - t1 < 150 && b.camp === 'I') reflechir(0.2, pasA); tSortie = b.camp === 'N' ? temps : null; }
+    V('ordinateur : entrée (' + tenusAvant + ' immeubles tenus), puis sortie après 90 s sans ennemi à moins de 600 px, pas irrégulier (' + (tSortie === null || tCalme == null ? '—' : (tSortie - tCalme).toFixed(2)) + ' s)',
+      tenusAvant === 2 && tSortie !== null && tSortie - tCalme >= 90 - 1e-9 && tSortie - tCalme < 90 + 0.8 + PAS_MAX_IRREGULIER && !b.occupants.length,
+      {depuisCalme:tSortie && tCalme != null ? +(tSortie - tCalme).toFixed(3) : null, depuisOrdre:tSortie && +(tSortie - t0).toFixed(2)});
+    // Interdiction de retour : un fantassin de vague devant cet immeuble n'y est pas renvoyé pendant 120 s.
+    if(b){
+      // Fantassins que l'ordinateur a fait sortir (délai par unité, 29 novembre 2026) ; nouveaux fantassins devant b.
+      const sortis = us.filter(u => !u.dans && ents.includes(u) && u.immeubleT > temps);
+      for(const x of ents) if(estImmeuble(x) && x.camp === 'I') viderImmeuble(x);
+      for(const u of ents) if(u.camp === 'I' && u.est === 'unite'){ u.ordre = {type:'attaqueDeplacement', x:LARG - 300, y:u.y}; u.enVague = true; }
+      const frais = vague(b, 2, 0, b.rayon + 40);
+      immeublesIA('I', batsDe('I'));
+      const occ = u => u.ordre && u.ordre.type === 'occuper';
+      const versB = ents.filter(u => u.camp === 'I' && occ(u) && u.ordre.bat === b).length;
+      V('ordinateur : pas de retour dans l’immeuble quitté avant 120 s (de nouveaux fantassins vont dans un autre)', versB === 0 && etatsIA.I.immeubles.interdit[b.id] > temps && frais.some(occ),
+        {versB, frais:frais.map(u => occ(u) ? u.ordre.bat.id : null), reste:+(etatsIA.I.immeubles.interdit[b.id] - temps).toFixed(1)});
+      // Délai par unité : les sortis ne sont renvoyés dans AUCUN immeuble avant 120 s de jeu, ensuite si.
+      const aucun = sortis.length > 0 && !sortis.some(occ);
+      for(const u of frais){ u.ordre = null; u.mort = true; }
+      const fin = Math.max(...sortis.map(u => u.immeubleT));
+      jusqua(() => temps >= fin, 200, pasIrreguliers(21));
+      const loin = immeuble(9);
+      sortis.forEach((u, k) => { const p = pointLibre(loin.x + (k - 2)*20, loin.y + loin.rayon + 120); u.x = p.x; u.y = p.y; u.ordre = {type:'attaqueDeplacement', x:LARG - 300, y:u.y}; u.enVague = true; u.chemin = null; });
+      etatsIA.I.immeubles.interdit = {};
+      immeublesIA('I', batsDe('I'));
+      V('ordinateur : délai par unité, un fantassin sorti n’est renvoyé dans aucun immeuble avant 120 s de jeu (pas irrégulier), puis l’est de nouveau',
+        aucun && sortis.some(occ), {sortis:sortis.length, apres:sortis.map(u => occ(u) ? u.ordre.bat.id : null)});
+    }
+    // Base menacée : il sort de ses immeubles, n'en occupe aucun, rappelle ceux qui étaient en route.
+    scene(); niveau('difficile');
+    const C = immeuble(4), g2 = vague(C, 2, 0, C.rayon + 60);
+    immeublesIA('I', batsDe('I')); jusqua(() => g2.every(u => u.dans), 20);
+    const enRoute = vague(C, 1, 0, -C.rayon - 250);
+    immeublesIA('I', batsDe('I'));
+    const avant = {dedans:C.occupants.length, route:enRoute[0].ordre && enRoute[0].ordre.type};
+    pres('ours', 'J', qg('I'), 0, 200);
+    immeublesIA('I', batsDe('I'));
+    V('ordinateur : base menacée → sortie et rappel de ceux en route', avant.dedans === 2 && avant.route === 'occuper' && C.camp === 'N' && !C.occupants.length && !(enRoute[0].ordre && enRoute[0].ordre.type === 'occuper'), {avant, camp:C.camp});
+    // Normale, Facile et interrupteur lotAncien : rien.
+    for(const [n, anc] of [['normal', false], ['difficile', true], ['facile', false]]){
+      scene(); niveau(n, anc);
+      const D2 = immeuble(4), v2 = vague(D2, 3, 0, D2.rayon + 120);
+      immeublesIA('I', batsDe('I'));
+      V('ordinateur ' + n + (anc ? ' (lotAncien)' : '') + ' : aucun ordre « occuper », aucun état créé', !v2.some(u => u.ordre && u.ordre.type === 'occuper') && !etatsIA.I.immeubles, '');
+    }
+  }
+
+  // ----------------------------------------------------------------- partie de 8 ordinateurs
+  function partie8(){
+    // niveauxVoulus (4e argument, facultatif) : niveaux des camps, dans l'ordre des emplacements (2 : duel ouest contre
+    // est, par la grand-rue ; 4 ; 8 par défaut).
+    const niveaux = Array.isArray(niveauxVoulus) ? niveauxVoulus : ['difficile', 'ultra', 'difficile', 'normal', 'ultra', 'difficile', 'normal', 'ultra'];
+    const ids = CAMPS_JOUEURS.slice(0, Math.min(niveaux.length, emplacementsCarte(CARTE).length));
+    const liste = ids.map((id, i) => ({id, faction:i % 2 ? 'karsk' : 'halden', equipe:'ABCDEFGH'[i], niveau:niveaux[i]}));
+    const g = graine || 808, D = duree || 900;
+    // Instruments (sans tirage au hasard, remis en place à la fin).
+    const orig = {infliger:window.infliger, entrerImmeuble:window.entrerImmeuble, viderImmeuble:window.viderImmeuble, effondrerImmeuble:window.effondrerImmeuble};
+    const M = {degatsDonnes:0, degatsRecus:0, recusParIA:0, entrees:{}, sorties:0, effondrements:0, releves:[], ripostes:0};
+    window.infliger = function(c, deg, auteur){
+      const pv0 = c.pv;
+      const res = orig.infliger.apply(this, arguments);
+      const perte = Math.max(0, pv0 - Math.max(0, c.pv));
+      if(auteur && auteur.dans) M.degatsDonnes += perte;
+      if(c.def && c.def.immeuble){ M.degatsRecus += perte; if(auteur && camps[auteur.camp] && camps[auteur.camp].ia) M.recusParIA += perte; }
+      return res;
+    };
+    M.parUnite = {};   // id d'unité -> immeubles où elle est entrée, dans l'ordre (sauts d'un immeuble à l'autre)
+    window.entrerImmeuble = function(u, b){
+      const ok = orig.entrerImmeuble.apply(this, arguments);
+      if(ok){ M.entrees[u.camp] = (M.entrees[u.camp] || 0) + 1; (M.parUnite[u.id] || (M.parUnite[u.id] = [])).push(b.id + '@' + Math.round(temps)); }
+      return ok;
+    };
+    window.viderImmeuble = function(){ M.sorties++; return orig.viderImmeuble.apply(this, arguments); };
+    window.effondrerImmeuble = function(b){ if(!b.ruine) M.effondrements++; return orig.effondrerImmeuble.apply(this, arguments); };
+    let prochain = 0;
+    const relever = () => {
+      if(temps < prochain) return false;
+      prochain += 60;
+      const occ = ents.filter(b => estImmeuble(b) && !b.ruine && b.camp !== 'N');
+      M.releves.push({t:Math.round(temps), tenus:occ.length, occupants:occ.reduce((s, b) => s + b.occupants.length, 0), camps:occ.map(b => b.camp).join(''), ruines:ents.filter(b => estImmeuble(b) && b.ruine).length});
+      return false;
+    };
+    let r;
+    try { r = avecGraine(g, () => partieOrdinateurs(liste, D, {pas:pasIrreguliers(g), arret:relever, sansFin:false})); }
+    finally { Object.assign(window, orig); }
+    relever();
+    const triche = Object.entries(r.camps).filter(([id, c]) => c.inexplique !== 0).map(([id, c]) => id + ' ' + c.inexplique);
+    const totalEntrees = Object.values(M.entrees).reduce((s, n) => s + n, 0);
+    const maxTenus = Math.max(0, ...M.releves.map(x => x.tenus));
+    V('partie de ' + ids.length + ' ordinateurs (' + r.temps + ' s, graine ' + g + ', pas irrégulier) : aucune erreur', !r.erreur, r.erreur || '');
+    V('partie : écart « inexpliqué » des réserves nul pour chaque camp', !triche.length, {triche});
+    V('partie : des immeubles occupés par les ordinateurs (' + totalEntrees + ' entrées ; au plus ' + maxTenus + ' tenus à la fois)', totalEntrees > 0 && maxTenus > 0,
+      {entrees:M.entrees, parNiveau:Object.fromEntries(liste.map(k => [k.id, k.niveau]))});
+    V('partie : immeubles occupés au fil du temps (relevé chaque minute)', true, M.releves.map(x => x.t + ' s : ' + x.tenus + ' tenus (' + x.occupants + ' occ., ' + (x.camps || '-') + '), ' + x.ruines + ' ruines').join(' ; '));
+    V('partie : dégâts infligés depuis les immeubles et reçus par eux ; sorties, effondrements', true,
+      {donnes:Math.round(M.degatsDonnes), recus:Math.round(M.degatsRecus), recusParIA:Math.round(M.recusParIA), sorties:M.sorties, effondrements:M.effondrements,
+        unitesEntrees:Object.keys(M.parUnite).length, plusieursEntrees:Object.entries(M.parUnite).filter(([id, l]) => l.length > 1).map(([id, l]) => id + ':' + l.join('>'))});
+    V('partie : état à la fin (immeubles, extracteurs)', true, 'immeubles ' + immeublesEnJeu().map(b => b.ruine ? 'r' : b.camp).join(' ') + ' ; extracteurs restants ' + ents.filter(e => estExtracteur(e) && !e.mort).length
+      + ' ; éliminés ' + Object.entries(r.camps).filter(([id, c]) => c.elimine).map(([id]) => id).join(',') + ' ; issue ' + r.issue);
+    return verdicts;
+  }
+}
+window.testerImmeubles = testerImmeubles;
 // =====================================================================
 //  Bâtiments et retraites de l'ordinateur Difficile et Ultra (26 novembre 2026, travaux/ia-ultra/MESURES-BATIMENTS.md
 //  et MESURES-RETRAITES.md). Outil de mesure seulement : les enveloppes ne font que lire l'état (aucun appel à

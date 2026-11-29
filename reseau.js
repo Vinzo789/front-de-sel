@@ -84,7 +84,8 @@ const REGLAGES = {
   // (20 novembre 2026, galeries de tir et défense antimissile en ligne : fabMissile, tirGalerie, fabMunition, repInter.)
   // (22 novembre 2026, lot B de la défense antimissile : fabLourd, commande d'un missile lourd.)
   // (26 novembre 2026, grande carte en ligne : capturer, capture d'un extracteur par des ouvriers.)
-  typesOrdres:['aller', 'droit', 'attaqueDep', 'arreter', 'rally', 'batir', 'produire', 'retirer', 'pouvoir', 'fabMissile', 'tirGalerie', 'fabMunition', 'repInter', 'fabLourd', 'capturer'],
+  // (29 novembre 2026, lot 4 de la grande carte en ligne : occuper et sortir, immeubles de la ville.)
+  typesOrdres:['aller', 'droit', 'attaqueDep', 'arreter', 'rally', 'batir', 'produire', 'retirer', 'pouvoir', 'fabMissile', 'tirGalerie', 'fabMunition', 'repInter', 'fabLourd', 'capturer', 'occuper', 'sortir'],
   // --- Défense contre les messages forgés (serveur public : n'importe qui peut publier) ---
   tailleRattrapageMax:262144,  // réponse de rattrapage (jusqu'à 200 événements)
   confirmationWillMs:2500,     // « parti » sans preuve (dernière volonté) : confirmé si aucun battement valable pendant ce délai
@@ -1051,11 +1052,23 @@ function qExtracteur(b){
   if(ic > 63) throw new Error('Codec : indice de camp trop grand pour un extracteur.');
   return {cap:K ? 128 | (K.conteste === true ? 64 : 0) | ic : 0, k:K ? u8r((+K.t || 0)*20) : 0, rev:horloge(e.versementT)};
 }
+// Immeuble (29 novembre 2026, lot 4 en ligne ; CAHIER-LOT4.md § 5) : l'octet d'extension x est plein ; le bit 7 de
+// l'octet de drapeaux dr du bâtiment (libre jusque-là) annonce l'état d'immeuble, écrit après tout le reste : un octet
+// (bit 7 ruine, bits 0-2 nombre d'occupants, 7 au plus), puis par occupant u16 id, u8 type (table des unités), u8 PV
+// (fraction des PV de son type, comme qFrac). Données prises dans b.imm = {ruine, occupants:[{id, type, pv, pvMax}]}.
+// Sans b.imm (tout autre bâtiment) : bit à 0, rien d'écrit, octets d'avant. La signature `is` sert à memeBat :
+// l'état n'est renvoyé que quand il change.
+function qImmeuble(b){
+  const e = b.imm && typeof b.imm === 'object' ? b.imm : null;
+  if(!e) return null;
+  const occ = (Array.isArray(e.occupants) ? e.occupants : []).slice(0, 7).map(o => [(o.id | 0) & 0xFFFF, indexDe('unites', o.type), qFrac(o.pv, o.pvMax)]);
+  return {t:(e.ruine === true ? 128 : 0) | occ.length, o:occ};
+}
 const nib = v => borne(Math.round(+v || 0), 0, 15);
 const secHaut = t => borne(Math.ceil((+t || 0) - 1e-6), 0, 255);   // (1e-6 : comme l'affichage de la fiche, ligneEtatGalerie)
 function qBatiment(b){
   const g = b.gal && typeof b.gal === 'object' ? b.gal : null, p = b.para && typeof b.para === 'object' ? b.para : null;
-  const g0 = g ? horloge(g.t0) : -1, it = p ? horloge(b.intT) : -1, ex = qExtracteur(b);
+  const g0 = g ? horloge(g.t0) : -1, it = p ? horloge(b.intT) : -1, ex = qExtracteur(b), im = qImmeuble(b);
   return {
     id:b.id & 0xFFFF, pvMax:u16r(b.pvMax), pv:qFrac(b.pv, b.pvMax), pr:qFrac01(b.progres), at:qAng(b.angleT),
     enC:!!b.enCours, bl:!!b.bloque,
@@ -1067,6 +1080,7 @@ function qBatiment(b){
     gs:g ? nib(g.stock) | (nib(g.fab) << 4) : 0, gf:g ? secHaut(g.fabT) : 0, g0,
     gn:g && g0 >= 0 ? nib(g.n) | (nib(g.tires) << 4) : 0,
     ps:p ? nib(p.stock) | (nib(p.fab) << 4) : 0, pf:p ? secHaut(p.fabT) : 0, it,
+    im, is:im ? im.t + ':' + im.o.map(o => o.join('.')).join(',') : '',   // immeuble (29 novembre 2026)
   };
 }
 function quantifierEtat(etat){
@@ -1085,6 +1099,7 @@ function memeBat(a, b){
   // Extension (galerie, batterie : 20 novembre 2026)
   if(a.x !== b.x || a.gs !== b.gs || a.gf !== b.gf || a.g0 !== b.g0 || a.gn !== b.gn || a.ps !== b.ps || a.pf !== b.pf || a.it !== b.it) return false;
   if(a.ec !== b.ec || a.ek !== b.ek || a.er !== b.er) return false;   // extracteur (26 novembre 2026)
+  if(a.is !== b.is) return false;                                    // immeuble (29 novembre 2026)
   if(a.file.length !== b.file.length) return false;
   for(let i = 0; i < a.file.length; i++) if(a.file[i] !== b.file[i]) return false;
   if(!a.rally !== !b.rally) return false;
@@ -1111,7 +1126,7 @@ function ecrireBatiment(w, q, nouveau, tq){
   const at = age(q.tir, tq);
   const ag = (q.x & 1) ? age16(q.g0, tq) : -1, ai = (q.x & 2) ? age(q.it, tq) : -1;
   const x = q.x | (ag >= 0 ? 4 : 0) | (ai >= 0 ? 8 : 0);
-  const dr = (q.enC ? 1 : 0) | (q.file.length ? 2 : 0) | (q.rally ? 4 : 0) | (at >= 0 ? 8 : 0) | (q.bl ? 16 : 0) | (nouveau ? 32 : 0) | (x ? 64 : 0);
+  const dr = (q.enC ? 1 : 0) | (q.file.length ? 2 : 0) | (q.rally ? 4 : 0) | (at >= 0 ? 8 : 0) | (q.bl ? 16 : 0) | (nouveau ? 32 : 0) | (x ? 64 : 0) | (q.im ? 128 : 0);
   w.u16(q.id); w.u8(q.pv); w.u8(q.pr); w.u8(q.at); w.u8(dr);
   if(nouveau){ w.u8(q.type); w.u8(q.camp); w.u8(q.c); w.u8(q.r); w.u16(q.pvMax); }
   if(q.file.length){ w.u8(q.file.length); for(const t of q.file) w.u8(t); w.u8(q.av); }
@@ -1124,6 +1139,8 @@ function ecrireBatiment(w, q, nouveau, tq){
     if(x & 2){ w.u8(q.ps); w.u8(q.pf); if(x & 8) w.u8(ai); }
     if(x & 128){ const av = age(q.er, tq); w.u8(q.ec); if(q.ec & 128) w.u8(q.ek); w.u8(av >= 0 && av < 255 ? av : 255); }   // extracteur (26 novembre 2026)
   }
+  // Immeuble (29 novembre 2026), après l'extension : voir qImmeuble.
+  if(q.im){ w.u8(q.im.t); for(const [id, t, f] of q.im.o){ w.u16(id); w.u8(t); w.u8(f); } }
 }
 
 // Cœur de l'encodeur : `q` = état quantifié, `baseQ` = base quantifiée (null → complet).
@@ -1290,6 +1307,12 @@ function decoder(octets, base){
           const cap = L.u8(), k = cap & 128 ? L.u8() : 0, rev = L.u8(), ic = cap & 63;
           b.extr = {capture:cap & 128 ? {camp:ic ? nomDe('camps', ic - 1) : null, t:k/20, conteste:(cap & 64) !== 0} : null, versementT:rev === 255 ? null : ageVers(rev)};
         }
+      }
+      // Immeuble (29 novembre 2026) : voir qImmeuble. PV rendus en fraction (0 à 1) ; jeu.js les remet à l'échelle du type.
+      if(dr & 128){
+        const t = L.u8(), occupants = [];
+        for(let k = 0; k < (t & 7); k++){ const oid = L.u16(), ot = nomDe('unites', L.u8()), f = L.u8(); occupants.push({id:oid, type:ot, pv:f/255, pvMax:1}); }
+        b.imm = {ruine:(t & 128) !== 0, occupants};
       }
       if(!(bi && bi.bats.has(id))) nouveauxB.push(id);
       bats.set(id, b);

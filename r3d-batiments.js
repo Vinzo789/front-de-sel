@@ -1642,6 +1642,137 @@
     m.points = [[22, 15, -18], [-8, 19, 0], [7, 8, 0]];
   }
 
+  // --------------------------------------------------- IMMEUBLE DE VILLE (28 novembre 2026, lot 4 de la grande carte)
+  // Maison de ville méditerranéenne de trois étages (modèle original) sur une parcelle pavée de 120 × 120 px : enduit
+  // ocre, soubassement de pierre, bandeaux clairs entre les étages, fenêtres à volets verts sur les quatre façades,
+  // balcons à garde-corps de fer au sud, porte cintrée sous un auvent, toit-terrasse à acrotère avec édicule
+  // d'escalier, citerne et pergola ; cour au sud avec fontaine, cyprès, banc et lampadaire. Marque de camp : l'auvent et
+  // le liseré de l'acrotère, GRIS quand il est neutre ; occupé, un FANION à la couleur du camp sur le toit (le modèle
+  // est refait au changement de camp, comme l'extracteur). Ruine : modèle à part (immeubleRuine, variante « ruine »).
+  // Pas de préchauffage ni de vignette : l'immeuble est non énumérable dans BATIMENTS.
+  const PAVES_VILLE = ['#cdbb9c', '#c3b192', '#d6c6a8', '#bba98b'];
+  function parcellePavee(B, d, h0, teintes, talus){
+    const D = d + 3.2;
+    B.piece('opaque', gPyr(d/D), talus || '#9c9284', 0, (h0 - 0.25 - 0.6)/2, 0, 2*D, h0 - 0.25 + 0.6, 2*D, 0, 0, 0, {ao:0.5});
+    B.boite('opaque', '#857b6c', -d, h0 - 0.6, -d, d, h0 - 0.25, d, {ao:0});
+    const n = 10, l = 2*d/n;
+    for(let i = 0; i < n; i++) for(let j = 0; j < n; j++)
+      B.boite('opaque', teintes[Math.floor(B.h()*teintes.length)], -d + i*l + 0.25, h0 - 0.3, -d + j*l + 0.25, -d + (i + 1)*l - 0.25, h0, -d + (j + 1)*l - 0.25, {ao:0});
+  }
+  function immeubleVille(m, P0){
+    const B = m.statique, h0 = 1.2, neutre = P0.style === 'neutre';
+    const accent = neutre ? GRIS_NEUTRE.accent : P0.accent;
+    const mur = '#e0c49a', mur2 = '#d4b68a', pierre = '#b39674', clair = '#f0e5ce', volet = '#5b7d5c', vitre = '#2f3e45', fer = '#2f3336';
+    parcellePavee(B, 58, h0, PAVES_VILLE);
+    const x0 = -36, x1 = 36, z0 = -32, z1 = 24, H = 11, toit = h0 + 3*H;
+    // Volume, soubassement, bandeaux, corniche et acrotère
+    B.boite('opaque', mur, x0, h0, z0, x1, toit, z1, {ao:0.15});
+    B.boite('opaque', mur2, x0 + 0.05, h0 + H, z0 - 0.05, x1 - 0.05, h0 + H + 0.3, z1 + 0.05, {ao:0});
+    B.boite('opaque', pierre, x0 - 0.4, h0, z0 - 0.4, x1 + 0.4, h0 + 2.6, z1 + 0.4, {ao:0.3});
+    for(const y of [h0 + H, h0 + 2*H]) B.boite('opaque', clair, x0 - 0.6, y - 0.4, z0 - 0.6, x1 + 0.6, y + 0.5, z1 + 0.6, {ao:0});
+    B.boite('opaque', clair, x0 - 1, toit, z0 - 1, x1 + 1, toit + 1, z1 + 1, {ao:0});
+    for(const [a, b, c, d] of [[x0 - 0.6, z0 - 0.6, x1 + 0.6, z0 + 0.6], [x0 - 0.6, z1 - 0.6, x1 + 0.6, z1 + 0.6], [x0 - 0.6, z0, x0 + 0.6, z1], [x1 - 0.6, z0, x1 + 0.6, z1]]){
+      B.boite('opaque', mur, a, toit + 1, b, c, toit + 3, d, {ao:0});
+      B.boite('opaque', accent, a - 0.05, toit + 3, b - 0.05, c + 0.05, toit + 3.5, d + 0.05, {ao:0});   // liseré du camp
+    }
+    B.boite('opaque', '#b9ad9b', x0 + 0.6, toit + 0.6, z0 + 0.6, x1 - 0.6, toit + 1.05, z1 - 0.6, {ao:0});   // sol de la terrasse
+    // Fenêtres à volets : façades nord et sud (axe x), est et ouest (axe z) ; s : côté (+1 / -1).
+    const fenetreZ = (x, y, z, s) => {
+      B.boite('vitre', vitre, x - 2.1, y, z, x + 2.1, y + 6, z + s*0.25);
+      B.boite('opaque', clair, x - 2.8, y - 0.6, z, x + 2.8, y, z + s*0.9, {ao:0});
+      for(const k of [-1, 1]) B.boite('opaque', volet, x + k*2.3, y - 0.1, z, x + k*4.4, y + 6.1, z + s*0.45, {ao:0});
+    };
+    const fenetreX = (x, y, z, s) => {
+      B.boite('vitre', vitre, x, y, z - 2.1, x + s*0.25, y + 6, z + 2.1);
+      B.boite('opaque', clair, x, y - 0.6, z - 2.8, x + s*0.9, y, z + 2.8, {ao:0});
+      for(const k of [-1, 1]) B.boite('opaque', volet, x, y - 0.1, z + k*2.3, x + s*0.45, y + 6.1, z + k*4.4, {ao:0});
+    };
+    for(let f = 0; f < 3; f++){
+      const y = h0 + f*H + 3;
+      for(const x of [-26, -13, 13, 26]){ fenetreZ(x, y, z1, 1); fenetreZ(x, y, z0, -1); }
+      if(f > 0) fenetreZ(0, y, z0, -1);
+      if(f > 0) fenetreZ(0, y, z1, 1);
+      for(const z of [-21, -4, 13]){ fenetreX(x1, y, z, 1); fenetreX(x0, y, z, -1); }
+      // Balcons au sud (premier et deuxième étages) : dalle, garde-corps de fer
+      if(f > 0) for(const x of [-19.5, 19.5]){
+        const yb = h0 + f*H + 0.4;
+        B.boite('opaque', clair, x - 5, yb, z1, x + 5, yb + 0.8, z1 + 3.6, {ao:0});
+        B.boite('metal', fer, x - 5, yb + 3.6, z1 + 3.3, x + 5, yb + 4, z1 + 3.6, {ao:0});
+        for(let k = 0; k <= 8; k++) B.boite('metal', fer, x - 5 + k*1.25 - 0.12, yb + 0.8, z1 + 3.3, x - 5 + k*1.25 + 0.12, yb + 3.6, z1 + 3.6, {ao:0});
+        for(const s of [-1, 1]) B.boite('metal', fer, x + s*5 - 0.15, yb + 0.8, z1, x + s*5 + 0.15, yb + 4, z1 + 3.6, {ao:0});
+      }
+    }
+    // Porte cintrée, encadrement de pierre, auvent à la couleur du camp
+    B.boite('opaque', clair, -4, h0, z1, 4, h0 + 8.6, z1 + 0.5, {ao:0});
+    B.boite('opaque', '#5b3b26', -3, h0, z1 + 0.3, 3, h0 + 7.6, z1 + 0.7, {ao:0});
+    B.cylH('opaque', '#5b3b26', 0, h0 + 7.6, z1 + 0.5, 3, 0.4, 'z', 12);
+    B.boite('opaque', accent, -6, h0 + 9.6, z1, 6, h0 + 10.2, z1 + 4.2, {ao:0});
+    for(const s of [-1, 1]) B.boite('metal', fer, s*5.6 - 0.15, h0 + 8.6, z1 + 3.8, s*5.6 + 0.15, h0 + 9.6, z1 + 4.1, {ao:0});
+    // Toit-terrasse : édicule d'escalier, citerne, pergola et jardinières
+    B.boite('opaque', mur2, 16, toit + 1, -28, 30, toit + 8, -15, {ao:0.15});
+    B.boite('opaque', clair, 15.5, toit + 8, -28.5, 30.5, toit + 8.8, -14.5, {ao:0});
+    B.boite('opaque', '#5b3b26', 21, toit + 1, -14.9, 25, toit + 6.4, -14.6, {ao:0});
+    B.cyl('metal', '#9aa3a6', -25, toit + 1, -21, 4.2, 5.5, 14);
+    B.cyl('metal', '#7e878a', -25, toit + 6.5, -21, 4.4, 0.5, 14, {ao:0});
+    for(const [x, z] of [[-30, 4], [-12, 4], [-30, 18], [-12, 18]]) B.boite('opaque', '#8a6a44', x - 0.5, toit + 1, z - 0.5, x + 0.5, toit + 7, z + 0.5, {ao:0});
+    for(let k = 0; k < 7; k++) B.boite('opaque', '#8a6a44', -31, toit + 7, 3 + k*2.5, -11, toit + 7.5, 3.6 + k*2.5, {ao:0});
+    for(const x of [-6, 4]) { B.boite('opaque', '#a8603c', x, toit + 1, 18, x + 6, toit + 2.6, 21, {ao:0}); B.boiteC('opaque', '#5f7d45', x + 3, toit + 3.4, 19.5, 5.4, 1.8, 2.6, 0, {ao:0}); }
+    // Fanion du camp occupant (absent quand il est neutre)
+    if(!neutre){
+      // (29 novembre 2026 : mât et fanion agrandis, le premier fanion ne se voyait pas à la hauteur de vue du jeu.)
+      B.cyl('metal', '#c9ccce', 27, toit + 1, 18, 0.7, 36, 6);
+      B.boite('opaque', accent, 27.7, toit + 23, 17.2, 49.7, toit + 36.5, 18.8, {ao:0});
+      B.boite('opaque', clair, 27.7, toit + 28.8, 17.1, 49.7, toit + 30.4, 18.9, {ao:0});   // bande claire : lisible sur toutes les teintes
+    }
+    // Cour du sud : fontaine, cyprès, banc, lampadaire ; deux cyprès au nord
+    B.cyl('opaque', clair, 0, h0, 42, 6.5, 1.6, 18);
+    B.cyl('opaque', '#3f7f95', 0, h0 + 1.2, 42, 5.6, 0.5, 18, {ao:0});
+    B.cyl('opaque', clair, 0, h0, 42, 1, 4.4, 8);
+    for(const [x, z] of [[-48, 40], [48, 40], [-48, -46], [48, -46], [-44, 52], [44, 52]]){
+      B.cyl('opaque', '#6b5235', x, h0, z, 0.7, 2.5, 6);
+      B.piece('opaque', gCone(10), '#3f5e34', x, h0 + 9.5, z, 6, 14, 6, 0, 0, 0, {ao:0.25, varia:0.15});
+    }
+    B.boite('opaque', '#8a6a44', 14, h0 + 1.6, 44, 24, h0 + 2.2, 47, {ao:0});
+    for(const x of [15, 23]) B.boite('metal', fer, x - 0.3, h0, 44.5, x + 0.3, h0 + 1.6, 46.5, {ao:0});
+    lampadaire(B, -20, 46, 9, P0.lumiere, '#3a3f43', h0);
+    m.corps = [x0, z0, x1, z1, toit + 3];
+    m.points = [[0, toit, -4], [-20, h0 + 2*H, z1], [20, h0 + H, z1], [-25, toit + 6, -21]];
+  }
+  // Ruine d'immeuble (lot 4) : pans de murs brisés à hauteurs inégales, angles encore debout, planchers effondrés en
+  // biais, gravats et traces noires de feu sur la parcelle pavée (un seul modèle, gris : la ruine n'est à personne).
+  function immeubleRuine(m, P0){
+    const B = m.statique, h0 = 1.2, mur = '#c9b18d', brule = '#3b3632', gris = ['#8f877c', '#a39887', '#6f6860', '#b9a988'];
+    parcellePavee(B, 58, h0, ['#b6a78d', '#a99a80', '#bfb196', '#9d8f77'], '#857d72');
+    const x0 = -36, x1 = 36, z0 = -32, z1 = 24;
+    const pan = (xa, za, xb, zb, n, hmin, hmax) => {
+      for(let i = 0; i < n; i++){
+        const a = i/n, b = (i + 1)/n, h = hmin + B.h()*(hmax - hmin);
+        const xs = xa + (xb - xa)*a, zs = za + (zb - za)*a, xe = xa + (xb - xa)*b, ze = za + (zb - za)*b;
+        const ex = xa === xb ? 0.8 : 0, ez = za === zb ? 0.8 : 0;
+        B.boite('opaque', mur, Math.min(xs, xe) - ex, h0, Math.min(zs, ze) - ez, Math.max(xs, xe) + ex, h0 + h, Math.max(zs, ze) + ez, {ao:0.25});
+        B.boite('opaque', brule, Math.min(xs, xe) - ex - 0.05, h0 + h - 0.8, Math.min(zs, ze) - ez - 0.05, Math.max(xs, xe) + ex + 0.05, h0 + h, Math.max(zs, ze) + ez + 0.05, {ao:0});
+      }
+    };
+    pan(x0, z1, x1, z1, 6, 2, 12); pan(x0, z0, x1, z0, 6, 3, 16); pan(x0, z0, x0, z1, 5, 2, 14); pan(x1, z0, x1, z1, 5, 2, 10);
+    // Deux angles encore debout (jusqu'au deuxième étage) et leurs encadrements de fenêtres vides
+    B.boite('opaque', mur, x0 - 0.8, h0, z0 - 0.8, x0 + 9, h0 + 24, z0 + 0.8, {ao:0.2});
+    B.boite('opaque', mur, x0 - 0.8, h0, z0 - 0.8, x0 + 0.8, h0 + 21, z0 + 10, {ao:0.2});
+    B.boite('opaque', brule, x0 + 2.6, h0 + 15, z0 + 0.85, x0 + 6.6, h0 + 20, z0 + 0.95, {ao:0});
+    B.boite('opaque', mur, x1 - 7, h0, z1 - 0.8, x1 + 0.8, h0 + 17, z1 + 0.8, {ao:0.2});
+    B.boite('opaque', brule, x1 - 5.5, h0 + 6, z1 + 0.85, x1 - 2.5, h0 + 11, z1 + 0.95, {ao:0});
+    // Planchers effondrés en biais
+    B.piece('opaque', gBoite(), '#b7aa96', -12, h0 + 5, -10, 30, 0.9, 20, 0.32, 0.2, 0.12, {ao:0.3});
+    B.piece('opaque', gBoite(), '#a99c88', 14, h0 + 3.5, 6, 24, 0.9, 18, -0.28, -0.35, 0.1, {ao:0.3});
+    // Gravats
+    for(let i = 0; i < 46; i++){
+      const x = x0 + 2 + B.h()*(x1 - x0 - 4), z = z0 + 2 + B.h()*(z1 - z0 + 8), s = 1.5 + B.h()*4;
+      B.piece('opaque', gBoite(), gris[Math.floor(B.h()*gris.length)], x, h0 + s*0.3, z, s, s*0.6, s*(0.6 + B.h()*0.6), B.h()*0.6, B.h()*3.14, B.h()*0.6, {ao:0.3, varia:0.2});
+    }
+    for(const [x, z, r] of [[-6, -6, 14], [12, 10, 10], [-24, 14, 8]]) B.cyl('opaque', brule, x, h0 + 0.02, z, r, 0.06, 14, {ao:0});
+    m.corps = [x0, z0, x1, z1, 14];
+    m.points = [[-4, 8, -4], [14, 6, 8], [-30, 20, -28]];
+  }
+
   // --------------------------------------------------- ENTREPÔT (Régie des eaux)
   // Hangar à voûte en tôle ondulée, quai de chargement couvert à l'est avec camion-citerne,
   // palettes de bidons d'eau dans la cour, bureau et mât de drapeau au sud-est.
@@ -2988,6 +3119,9 @@
     station:{neutre:stationRegie}, entrepot:{neutre:entrepotRegie},
     // Extracteur (25 novembre 2026) : un seul modèle, accents du camp propriétaire (gris quand il est neutre).
     extracteur:{neutre:extracteurPompage},
+    // Immeuble de ville (28 novembre 2026, lot 4) : un seul modèle (fanion et accents du camp occupant, gris neutre) ;
+    // variante « ruine » pour l'immeuble effondré (voir varianteBatiment).
+    immeuble:{neutre:immeubleVille, ruine:immeubleRuine},
     // Défenses fixes : modèle du camp qui les construit, repris tel quel par les autres camps.
     tourelle:{halden:tourelleHalden}, bunker:{karsk:bunkerKarsk},
     // Batterie mixte sol-air : un modèle par camp.
@@ -3022,7 +3156,7 @@
       m.statique.boite('opaque', P.accent, -d*0.72, 10, -d*0.72, d*0.72, 11, d*0.72, {ao:0});
       m.corps = [-d*0.7, -d*0.7, d*0.7, d*0.7, 12]; m.points = [[0, 12, 0]];
     }
-    if(couleurVar(fac) && base === 'halden' && f && type !== 'aeroport' && !BATIMENTS[type].galerie && !BATIMENTS[type].extracteur) cadreCamp(m, palette(fac));
+    if(couleurVar(fac) && base === 'halden' && f && type !== 'aeroport' && !BATIMENTS[type].galerie && !BATIMENTS[type].extracteur && !BATIMENTS[type].immeuble) cadreCamp(m, palette(fac));
     m.geos = m.statique.construire();
     for(const a of m.anims){
       if(a.bati) a.geos = a.bati.construire();
@@ -3196,8 +3330,10 @@
   //  9. ÉTAT DES BÂTIMENTS
   // =================================================================
   const etats = new Map();   // id -> état visuel
+  // Variante de modèle d'un bâtiment : celle de son camp ; un immeuble en ruine (lot 4) a son propre modèle.
+  function varianteBatiment(b){ return b.ruine ? 'ruine' : variante(b.camp); }
   function creer(b){
-    const fac = variante(b.camp), m = modele(b.type, fac), t = m.taille*TUILE;
+    const fac = varianteBatiment(b), m = modele(b.type, fac), t = m.taille*TUILE;
     degagerEmprise(b.x, b.y, m.taille);   // un nouveau bâtiment ne s'affiche jamais mêlé à des décombres
     const racine = new THREE.Group(); racine.userData.entId = b.id;
     const inst = instancier(m, canal => materiau(canal, fac, 'normal'));
@@ -3223,7 +3359,7 @@
     const sel = new THREE.Mesh(geoSelection(m.taille), b.camp === local ? matSelJ : b.camp === 'N' ? matSelN : matSelI);
     sel.position.y = 1.9; sel.visible = false; racine.add(sel);
     groupe.add(racine);
-    return {b, camp:b.camp, fac, m, racine, inst, proxy, sel, etat:'normal', chantier:null, porte:0,
+    return {b, camp:b.camp, ruine:!!b.ruine, fac, m, racine, inst, proxy, sel, etat:'normal', chantier:null, porte:0,
       activite:(!b.enCours && b.file && b.file.length) ? 1 : 0,
       phase:(b.id*0.618) % 1, tFumee:Math.random()*0.3, tFeu:0, tChem:0, rally:null,
       feux:inst.meshes.filter(me => me.userData.canal === 'feux' || me.userData.canal === 'nuitF'),
@@ -3313,7 +3449,8 @@
     const ref = b.pvMax * (b.enCours ? 0.1 + 0.9*Math.min(1, b.progres) : 1);
     const k = b.pv / Math.max(1, ref);
     // Un chantier ne prend pas feu (il n'y a encore rien à brûler) : au pire il fume.
-    const etat = k < 0.25 && !b.enCours ? 'critique' : k < 0.5 ? 'abime' : 'normal';
+    // (Ruine d'immeuble, lot 4 : 0 PV pour toujours ; son modèle montre déjà les dégâts, sans feu permanent.)
+    const etat = b.ruine ? 'normal' : k < 0.25 && !b.enCours ? 'critique' : k < 0.5 ? 'abime' : 'normal';
     if(etat !== s.etat){ s.etat = etat; if(!s.chantier) appliquerEtat(s); }
     if(dt > 0 && etat !== 'normal' && m.points.length){
       s.tFumee -= dt;
@@ -3884,7 +4021,8 @@
         let s = etats.get(b.id);
         // Bâtiment passé à un autre camp (extracteur capturé, ou redevenu neutre, 25 novembre 2026) : refait avec le
         // modèle et les crochets de sélection de son nouveau camp, sans décombres. Aucun autre bâtiment ne change de camp.
-        if(s && s.camp !== b.camp){ retirer(s); etats.delete(b.id); s = null; }
+        // (Immeuble effondré, lot 4 : refait aussi quand il passe en ruine.)
+        if(s && (s.camp !== b.camp || s.ruine !== !!b.ruine)){ retirer(s); etats.delete(b.id); s = null; }
         if(!s){ s = creer(b); etats.set(b.id, s); }
         majBatiment(s, b, temps, dt);
       }

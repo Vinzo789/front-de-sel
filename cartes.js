@@ -413,21 +413,25 @@ CARTES.couronneVarenne = {
     { type: 'ferme', x: 3514, y: 2212, l: 150, h: 100, nom: 'Mas des Genets' },
     { type: 'village', x: 3326, y: 1317, l: 160, h: 110, nom: 'Roquebrune' },
     { type: 'ferme', x: 2119, y: 2498, l: 150, h: 100, nom: 'Mas du Couchant' },
-    { type: 'village', x: 2260, y: 1660, l: 180, h: 120, nom: 'Quartier des Tanneurs' },
-    { type: 'village', x: 2560, y: 1660, l: 180, h: 120, nom: 'Quartier de la Halle' },
-    { type: 'village', x: 2860, y: 1660, l: 180, h: 120, nom: 'Quartier du Beffroi' },
-    { type: 'village', x: 3160, y: 1660, l: 180, h: 120, nom: 'Quartier des Sauniers' },
-    { type: 'village', x: 2260, y: 1900, l: 180, h: 120, nom: 'Quartier du Lavoir' },
-    { type: 'village', x: 3160, y: 1900, l: 180, h: 120, nom: 'Quartier de la Gare' },
-    { type: 'village', x: 2260, y: 2140, l: 180, h: 120, nom: 'Quartier des Citernes' },
-    { type: 'village', x: 2560, y: 2140, l: 180, h: 120, nom: 'Quartier du Marche' },
-    { type: 'village', x: 2860, y: 2140, l: 180, h: 120, nom: 'Quartier des Remparts' },
-    { type: 'village', x: 3160, y: 2140, l: 180, h: 120, nom: 'Quartier du Canal' },
   ],
   // 0 ouest contre 1 est, 2 nord contre 3 sud, 4 nord-ouest contre 5 sud-est, 6 nord-est contre 7 sud-ouest
   bases: [ { c: 10, r: 48 }, { c: 127, r: 48 }, { c: 68, r: 10 }, { c: 68, r: 85 }, { c: 27, r: 21 }, { c: 110, r: 74 }, { c: 110, r: 21 }, { c: 27, r: 74 } ],
   // Lot 3 (25 novembre 2026) : extracteurs neutres à capturer (escarmouche hors ligne seulement), coin haut-gauche
   // en cases ; un près de chaque base (dans l'ordre des bases), puis deux près de la ville.
   extracteurs: [ { c: 23, r: 40 }, { c: 115, r: 57 }, { c: 78, r: 23 }, { c: 60, r: 73 }, { c: 43, r: 21 }, { c: 95, r: 75 }, { c: 105, r: 36 }, { c: 33, r: 60 }, { c: 49, r: 45 }, { c: 89, r: 51 } ],
+  // Lot 4 (28 novembre 2026) : immeubles de la ville à occuper (3 × 3 cases, coin haut-gauche en cases), à la place
+  // des dix pâtés de maisons ; noms des quartiers, dans l'ordre (rangée du haut, milieu, rangée du bas).
+  immeubles: [
+    { c: 57, r: 42, nom: 'Quartier des Tanneurs' },
+    { c: 65, r: 42, nom: 'Quartier de la Halle' },
+    { c: 72, r: 42, nom: 'Quartier du Beffroi' },
+    { c: 80, r: 42, nom: 'Quartier des Sauniers' },
+    { c: 57, r: 47, nom: 'Quartier du Lavoir' },
+    { c: 80, r: 48, nom: 'Quartier de la Gare' },
+    { c: 57, r: 53, nom: 'Quartier des Citernes' },
+    { c: 65, r: 53, nom: 'Quartier du Marche' },
+    { c: 72, r: 53, nom: 'Quartier des Remparts' },
+    { c: 80, r: 53, nom: 'Quartier du Canal' },
+  ],
 };
 // <<< Couronne de Varenne

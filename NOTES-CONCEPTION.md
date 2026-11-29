@@ -1443,6 +1443,91 @@ cartes gardent le jeu en ligne à quatre camps.
   grande carte par défaut en chacun pour soi à huit, places 3 à 8 en « ordinateur aléatoire » ; raccourcis à
   huit dans le salon ; pas de baisse d'effectif en ligne à huit camps.
 
+#### Lot 4 (29 novembre 2026, `?v=52`) : immeubles de la ville à occuper, hors ligne et en ligne
+
+Demande du propriétaire : l'infanterie entre dans les bâtiments de la ville, tire de l'intérieur, cinq au plus, un
+bouton pour sortir ; bâtiment détruit, les occupants sortent blessés et il reste en ruine. Décidé par lui : fait
+d'emblée pour le solo et le jeu en ligne ; les règles 1 à 6 ci-dessous (28 novembre 2026) ; puis « Oui, tes
+choix » (29 novembre 2026) pour les choix complémentaires présentés ce jour-là. Présents seulement sur la Couronne
+de Varenne (champ `immeubles` de la carte). Cahier des charges : `travaux/carte8/CAHIER-LOT4.md` (non publié).
+
+- **Règles décidées par le propriétaire** (`IMMEUBLE`, `jeu.js`) : les dix pâtés de maisons de la ville
+  deviennent dix immeubles de 1 500 PV (les huit faubourgs restent des décors) ; vide, l'immeuble est neutre et ne
+  reçoit aucun dégât ; occupé, il est visé d'office ; il peut être réparé ; tant qu'il tient, les occupants ne
+  perdent rien ; détruit, chaque occupant sort avec la moitié de ses PV du moment, personne ne meurt, et il reste
+  une ruine (obstacle, plus jamais occupable) ; n'entre que l'infanterie de combat (mitraillette, bazooka, tireur
+  d'élite ; ni ouvrier, ni soigneur), par clic droit sur un immeuble vide ou déjà à soi, jamais chez un
+  coéquipier ; cinq occupants au plus ; un bouton « Faire sortir » vide l'immeuble d'un coup ; vidé, il redevient
+  neutre ; fanion et liseré à la couleur du camp.
+- **Choix complémentaires approuvés par lui le 29 novembre** : réparation par les moyens habituels (ouvriers,
+  soigneurs), seulement tant que l'immeuble est occupé ; vide, il garde ses dégâts ; une ruine ne se relève pas ;
+  portée comptée depuis le bord du bâtiment ; à l'élimination d'un camp, ses occupants sortent sans dégât et ses
+  immeubles redeviennent neutres ; seuls Difficile et Ultra occupent, 3 fantassins par immeuble et 2 immeubles par
+  camp au plus, sortie après 90 s sans ennemi ; les pâtés de maisons (180 × 120 px) sont remplacés par des
+  immeubles de 120 × 120 px.
+- **Moteur** : `BATIMENTS.immeuble` non énumérable, comme l'extracteur. Les occupants sont retirés de `ents` et
+  rangés dans `b.occupants` (`u.dans`) ; ils comptent dans l'effectif ; ils tirent par `tirOccupants` (leur arme,
+  leur cadence, leurs règles de cible) ; la riposte vise l'immeuble. La ruine est une entité vivante, neutre, à
+  0 PV (`effondrerImmeuble` ; `tuer` y renvoie). Ordres `occuper` et `sortir`, les mêmes pour le joueur, l'invité
+  et l'ordinateur. Comme l'extracteur, l'immeuble ne compte pas pour rester en vie, n'est jamais un objectif
+  d'attaque de l'ordinateur et ne reçoit pas de ralliement (`estAnnexe`).
+- **Ordinateur** (`immeublesIA`, `LOT_IA.immeubles`, derrière `lotIA` : Difficile et Ultra) : un fantassin de
+  vague ou d'assaut qui passe à moins de 800 px d'un immeuble occupable y entre ; sortie après 90 s sans unité
+  ennemie à moins de 600 px ni coup reçu, ou dès que la base est menacée ; 120 s avant de revenir dans le même
+  immeuble, et 120 s avant qu'un fantassin sorti rentre où que ce soit. Facile et Normale ne font rien des
+  immeubles. Les unités de l'ordinateur ripostent d'elles-mêmes contre un immeuble qui les touche.
+- **En ligne** (`reseau.js`, `INTERFACE-RESEAU.md` § 5.6) : `immeuble` en fin de table des bâtiments ; bit 7 de
+  l'octet de drapeaux du bâtiment = état d'immeuble (un octet : ruine et nombre d'occupants, puis 4 octets par
+  occupant) ; octets inchangés pour tout autre bâtiment. Chez l'invité, une unité entrée disparaît sans effet de
+  mort et revient à la sortie (`occupantsInvite`) ; ordres `occuper` et `sortir` validés par l'hôte. `PROTO`
+  reste 2.
+- **Vu passer par l'orchestrateur**, code final, pages neuves, premier appel : duel `7d442efb`, quatre camps
+  `2f6c871f`, Normale contre Facile `4864d7fc`, inchangés ; `avecGraine(7, () => testerGaleries())` 72 sur 72 ;
+  `testerExtracteurs()` 29 sur 29 ; `testerImmeubles()` 46 sur 46 sur la grande carte, 2 sur 2 sur Port-Calmes
+  (aucun immeuble créé) ; `testerImmeubles('partie', 900, graine)`, huit ordinateurs, pas irrégulier, graines 12,
+  808 et 31 : aucune erreur, écart de réserves 0, 12, 11 et 13 entrées dans des immeubles, 4, 3 et 2 immeubles
+  tenus au plus (parties arrêtées à 617, 503 et 644 s, quand le camp J tombe) ; en ligne :
+  `testerImmeublesEnLigne()` 17 sur 17, `testerGrandeCarteEnLigne()` 19 sur 19 ; images regardées : immeuble
+  occupé, ruine.
+- **Trois échecs isolés d'essais anciens, non reproduits** : `testerDefense()` 83 sur 84 une fois (« le second
+  radar (Difficile) arrive après la Zénith »), puis 84 sur 84 sept fois : ce verdict de la version 51 dépend du
+  hasard de la scène, l'essai n'a pas de graine. `testerGaleriesEnLigne()` 18 sur 19 une fois (« hôte payé 800 » :
+  750 mesurés), puis 19 sur 19 : le verdict compare les réserves avant et après, un collecteur a déchargé 50
+  entre les deux. `testerDefenseEnLigne()` 17 sur 18 une fois (« chantier de la Zénith jamais ouvert », la forme
+  déjà décrite pour la version 51 et attribuée à l'essai), puis 21 sur 21 ; il avait donné 21 sur 21 sur la
+  version 51 juste avant le lot. La forme « proposition lourde jamais reçue » n'a pas été revue. Aucun des trois
+  ne passe par le code du lot (cartes sans immeuble) ; leurs causes n'ont pas été cherchées plus loin.
+- **Rapporté par l'agent qui a programmé, non rejoué** : `essai-codec.html?essai=codec` 28 sur 28 ; même partie
+  rejouée deux fois à l'identique (graine 12, avant les corrections de relecture) ; duels Difficile contre Ultra :
+  28 et 48 entrées, 4 et 7 immeubles sur 10 en ruine en un quart d'heure (rayon de 320 px) ; instantané complet à
+  huit camps : 1 627 octets avec trois immeubles occupés, 1 465 sans immeuble.
+- **Relecture indépendante** (lecture seule) : un défaut bloquant et deux importants, corrigés ensuite par
+  l'orchestrateur, non relus par un tiers : rafale de tirs à l'entrée (une unité restée longtemps sans tirer
+  tirait à chaque pas ; deux verdicts ajoutés) ; ordre « occuper » qui tombait après 30 s de marche, donc toujours
+  depuis les bases ouest et est (le délai ne court plus qu'à moins de 150 px du mur) ; garnisons de l'ordinateur
+  bloquées par un extracteur ennemi proche (le calme n'est plus rompu que par une unité ennemie ou un coup
+  reçu) ; effondrement sans effet visible chez l'invité.
+- **Non vérifié** : le jeu à la souris (clic droit, curseur, bouton cliqué à la main, éclairs de tir aux
+  fenêtres) ; un vrai salon entre deux ordinateurs ; le fanion dans une autre couleur que le bleu ; les avions et
+  le mode Surprises face aux immeubles ; un soigneur qui répare un immeuble ; une partie de plus de 15 min ; la
+  force de l'ordinateur avec et sans immeubles (aucun miroir joué) ; `testerUltra()` pas rejoué.
+- **Limites connues** : l'hôte accepte un ordre « occuper » de plus de cinq fantassins, les derniers restent
+  dehors sans message ; un camp repris par l'ordinateur en Facile ou Normale laisse ses occupants dedans ; les
+  occupants ne transmettent pas leur grade à un invité qui arrive ; la galerie de tir de l'ordinateur évite la
+  ville (immeubles neutres et ruines comptés comme neutres) ; le rayon du vaisseau du mode Surprises peut tomber
+  sur un immeuble occupé ; les verdicts de `testerImmeubles('partie')` sur les relevés sont toujours vrais (ils
+  rapportent des chiffres) ; le verdict « effectif égal chez l'invité » de l'essai en ligne ne prouve pas que les
+  occupants sont comptés (le verdict solo le prouve) ; la ville n'a plus de décor entre les immeubles ; en
+  vitrine (`?demo`) la ville de cette carte est vide.
+- **À savoir pour la suite** : le propriétaire prévoit des missiles de galerie à 1 700 et 2 500 de dégâts : un
+  seul détruirait un immeuble occupé (1 500 PV). Il prévoit aussi que les unités d'un joueur éliminé meurent :
+  à l'élimination, les occupants sont déjà ressortis dans `ents`, rien de spécial à faire.
+- **Choix faits sans le propriétaire, à valider** : rayon de 800 px pour l'ordinateur (320 au cahier : à huit
+  camps il n'entrait presque jamais) ; 120 s avant qu'un fantassin sorti rentre ; ordre « occuper » qui tombe
+  après 30 s au pied du mur sans pouvoir entrer ; base menacée = unité armée ennemie à moins de 600 px d'un
+  bâtiment ; 800 points de valeur pour la destruction ; le nom « Immeuble » et son allure ; deux immeubles posés
+  sur la grand-rue, comme l'étaient les pâtés ; les occupants gardent le bonus d'aura.
+
 ### Ordinateur Difficile et Ultra : tous les bâtiments, plus de demi-tour (27 novembre 2026, `?v=51`)
 
 Demande du propriétaire (26 novembre 2026) : « À partir de difficile et ultra, il faut que l'ennemi utilise tous

@@ -22,6 +22,9 @@ la bibliothèque 3D three.js est chargée au démarrage.
   des ordinateurs pour les autres camps.
   Dix extracteurs neutres s'y capturent : clic droit d'un ouvrier, dix secondes à côté ;
   chacun rapporte ensuite des réserves à son propriétaire.
+  Les dix immeubles de la ville s'occupent : clic droit de l'infanterie de combat sur un immeuble vide
+  (cinq fantassins au plus) ; ils tirent de l'intérieur sans rien risquer tant que l'immeuble tient. Détruit,
+  il reste en ruine et ses occupants sortent blessés. Le bouton « Faire sortir » le rend neutre.
 - Réglages de l'escarmouche : réserves de départ (de 0 à 2 500) et charge des
   collecteurs (50 ou 100 par voyage).
 - Mode « Surprises », à cocher sur l'écran de l'escarmouche.

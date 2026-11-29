@@ -327,6 +327,28 @@ const EXTRACTEUR = {duree:10, revenu:10, periode:5, approche:30, portee:60, vale
 // Une entité est-elle un extracteur ? (fonction pure ; toujours fausse sans extracteur, ce qui laisse sans effet
 // tous les filtres qui l'emploient sur les cartes, missions et parties en ligne qui n'en ont pas)
 function estExtracteur(e){ return !!(e && e.def && e.def.extracteur); }
+// Immeuble de la ville (28 novembre 2026, lot 4 de la grande carte, cahier travaux/carte8/CAHIER-LOT4.md) : bâtiment
+// neutre que l'infanterie de combat occupe et d'où elle tire. Posé au départ d'une escarmouche hors ligne sur une carte
+// qui porte un champ « immeubles » (voir poserImmeubles). Déclaré NON ÉNUMÉRABLE, comme l'extracteur : ni barre de
+// construction, ni tables du jeu en ligne, ni préchauffage, ni vignette. Réglages : objet IMMEUBLE ci-dessous.
+Object.defineProperty(BATIMENTS, 'immeuble', {enumerable:false, value:{nom:'Immeuble', taille:3, pv:1500, cout:0, temps:0, immeuble:true,
+  desc:'Immeuble de ville à occuper : cinq fantassins de combat au plus y entrent et tirent des fenêtres ; tant qu’il tient, il encaisse à leur place. Vide, il est neutre et intouchable.'}});
+// Réglages des immeubles (lot 4) : places (occupants au plus), partPV (part de leurs PV du moment gardée par les
+// occupants à l'effondrement), valeur (points de commandement de qui l'effondre : comme un bâtiment sans prix),
+// entree (px entre le bord de l'unité et le bord du bâtiment, compté sur le carré de l'emprise, en deçà duquel une unité
+// en route entre), etage (hauteur d'un étage, pour les éclairs de tir aux fenêtres), sortieMax (rayon, en cases autour
+// de l'emprise, où chercher les cases libres de sortie).
+// delaiEntree (29 novembre 2026) : s de jeu cumulées après lesquelles un ordre « occuper » qui n'a pas abouti tombe.
+const IMMEUBLE = {places:5, partPV:0.5, valeur:800, entree:16, etage:11, sortieMax:6, delaiEntree:30, pied:150};
+// Une entité est-elle un immeuble ? (fonction pure ; toujours fausse sans immeuble)
+function estImmeuble(e){ return !!(e && e.def && e.def.immeuble); }
+// Bâtiment « hors base » (lot 4) : extracteur ou immeuble. Mêmes exclusions pour les deux (règle 12 du cahier) : ne
+// compte pas pour rester en vie, n'est jamais un objectif d'attaque de l'ordinateur, n'entre pas dans ses « bats »,
+// ne reçoit pas de point de ralliement. Fonction pure ; sans extracteur ni immeuble, toujours fausse.
+function estAnnexe(e){ return estExtracteur(e) || estImmeuble(e); }
+// Infanterie de combat admise dans un immeuble (règle 5) : fantassin armé (mitraillette, bazooka, tireur d'élite) ; ni
+// ouvrier, ni soigneur, ni véhicule. Fonction pure.
+function admisImmeuble(u){ return !!(u && u.est === 'unite' && u.def.forme === 'infanterie' && u.def.arme && !u.def.repare && !u.def.ouvrier); }
 // Une entité est-elle une galerie de tir ? (fonction pure ; faux pour tout ce qui n'est pas un bâtiment galerie)
 function estGalerie(e){ return !!(e && e.def && e.def.galerie); }
 // Galerie fermée (novembre 2026) : terminée et hors cycle de tir. Règle « porte close, rien ne passe » :
@@ -526,6 +548,8 @@ function enVol(e){ return !!(e && e.def && e.def.aerien) && altitudeDe(e) >= 6; 
 // Hauteur (en 3D) du point de visée d'une entité : sert aux tracés de tir et aux explosions.
 function hauteurVisee(e){
   if(!e || !e.def) return 8;
+  // Occupant d'un immeuble (lot 4) : tire de la fenêtre de son étage (champ absent sans immeuble).
+  if(e.dans) return 7 + IMMEUBLE.etage*(e.etage || 0);
   if(e.est === 'batiment') return 18;
   if(e.def.aerien) return Math.max(6, altitudeDe(e));
   return {infanterie:8, ouvrier:8, vehicule:10, char:12, artillerie:11, antiair:11, camion:11, atelier:12}[e.def.forme] || 8;
@@ -591,6 +615,12 @@ function emplacementsCarte(carte){
 function extracteursCarte(carte){
   const l = carte && carte.extracteurs;
   return Array.isArray(l) ? l.filter(e => e && Number.isInteger(e.c) && Number.isInteger(e.r) && e.c >= 0 && e.r >= 0 && e.c + 2 <= COLS && e.r + 2 <= LIGNES) : [];
+}
+// Immeubles d'une carte (28 novembre 2026, lot 4) : champ facultatif « immeubles » [{c, r, nom}, ...] (coin haut-gauche
+// en cases, bâtiment de 3 × 3 cases), entrées invalides écartées. Fonction pure ; liste vide sans ce champ.
+function immeublesCarte(carte){
+  const l = carte && carte.immeubles;
+  return Array.isArray(l) ? l.filter(e => e && Number.isInteger(e.c) && Number.isInteger(e.r) && e.c >= 0 && e.r >= 0 && e.c + 3 <= COLS && e.r + 3 <= LIGNES) : [];
 }
 // Charge une carte (objet de données) : remplit les globales et la grille.
 // « evitements » : cercles {x, y, r} où ne pas poser de rochers (départ d'une mission).
@@ -803,6 +833,8 @@ function creerBatiment(type, camp, c, r, fini){
   if(D.defense && (D.defense.genre === 'parasol' || D.defense.genre === 'zenith')) b.para = {stock:0, fab:0, fabT:0, autorise:{}};
   // Extracteur (25 novembre 2026, lot 3) : capture en cours et horloge du revenu (voir majExtracteurs).
   if(D.extracteur) Object.assign(b, {capture:null, revenuT:0});
+  // Immeuble (28 novembre 2026, lot 4) : occupants (unités retirées de ents, voir entrerImmeuble) et ruine.
+  if(D.immeuble) Object.assign(b, {occupants:[], ruine:false});
   for(let rr=Math.max(0,r); rr<Math.min(LIGNES,r+t); rr++) for(let cc=Math.max(0,c); cc<Math.min(COLS,c+t); cc++) grille[rr*COLS+cc] = 3;
   ents.push(b);
   return b;
@@ -972,6 +1004,9 @@ function dansAura(u){
 function peutCibler(u, e){
   // e.demo : figurant de la vitrine ; galerie de tir fermée : intouchable (novembre 2026, galerieFermee).
   if(e.mort || e.demo || galerieFermee(e) || !hostile(u.camp, e.camp)) return false;
+  // Immeubles (28 novembre 2026, lot 4) : un occupant (e.dans, hors de ents) n'est plus ciblable, ni une ruine.
+  // Champs absents ailleurs : sans effet sans immeuble.
+  if(e.dans || e.ruine) return false;
   if(e.est === 'batiment') return !!u.def.sol;
   if(!enVol(e)) return !!u.def.sol;       // unité terrestre, ou avion posé
   // Appareil furtif : en vol, il n'est repéré (donc visé) qu'à courte distance.
@@ -993,14 +1028,17 @@ function repere(camp, e){
   return false;
 }
 // auRepos : unité sans ordre — les bâtiments ne sont retenus qu'à portée réelle.
-function chercherCible(u, rayon, auRepos){
+// marge (28 novembre 2026, lot 4, facultatif) : px retranchés de chaque distance ; un occupant d'immeuble, placé au
+// centre du bâtiment, compte ainsi sa portée depuis le bord (rayon du bâtiment). Sans marge : distances d'avant.
+function chercherCible(u, rayon, auRepos, marge){
   let best = null, bs = Infinity;
   for(const e of ents){
     if(!peutCibler(u,e)) continue;
     // Extracteur (25 novembre 2026) : jamais pris pour cible de lui-même ; on ne le détruit que sur ordre (clic droit
     // d'unités armées) ou par une arme de zone. Sans cela, les unités de passage les rasaient tous en un quart d'heure.
+    // (Immeuble occupé, lot 4 : visé d'office, voulu ; neutre ou ruine, peutCibler l'écarte déjà.)
     if(estExtracteur(e)) continue;
-    const d = distBord(u,e);
+    const d = marge ? distBord(u,e) - marge : distBord(u,e);
     if(d > rayon) continue;
     if(auRepos && e.est === 'batiment' && d > u.def.portee) continue;
     if(u.def.porteeMin && d < u.def.porteeMin) continue;
@@ -1080,6 +1118,9 @@ function majUnite(u, dt){
   // Point de repos : position prise quand l'unité se retrouve sans ordre (oublié dès qu'elle en reçoit un).
   if(o) u.repos = null;
   else if(!u.repos){ u.repos = {x:u.x, y:u.y}; u.retourRepos = false; }
+  // Ordre « occuper » (28 novembre 2026, lot 4) : comme un déplacement (aucune cible en route), vers le bord de
+  // l'immeuble ; arrivée, l'unité entre (voir marcherVersImmeuble). Ce type d'ordre n'existe pas sans immeuble.
+  if(o && o.type === 'occuper'){ u.cible = null; u.angleT = tournerVers(u.angleT, u.angle, dt*3); marcherVersImmeuble(u, dt); return; }
   if(o && o.type === 'attaquer'){
     // Cible détruite, ou qui ne peut plus être visée (avion qui s'est posé ou qui a décollé,
     // appareil furtif hors de vue) : l'ordre est terminé.
@@ -1165,6 +1206,8 @@ function batimentAReparer(u, rayon){
   for(const b of ents){
     if(b.est !== 'batiment' || b.mort || b.enCours || b.camp !== u.camp || b.pv >= b.pvMax*0.9) continue;
     if(b.def.galerie || b.def.extracteur) continue;   // galerie de tir (novembre 2026), extracteur (25 novembre 2026) : jamais réparés
+    // Immeuble (lot 4) : réparé par le joueur seulement ; l'ordinateur n'envoie personne le réparer (règle 9).
+    if(b.def.immeuble && camps[u.camp] && camps[u.camp].ia) continue;
     const d = dist(u, b); if(d < bd){ bd = d; best = b; }
   }
   return best;
@@ -1205,6 +1248,9 @@ function majOuvrier(u, dt){
     // Galerie de tir (novembre 2026) : jamais réparée, ordre manuel compris (l'ordre tombe).
     // (Extracteur, 25 novembre 2026 : jamais réparé non plus.)
     if(!b || b.mort || b.enCours || b.pv >= b.pvMax || estGalerie(b) || estExtracteur(b)){ u.ordre = null; return; }
+    // Immeuble (28 novembre 2026, lot 4) : réparé seulement tant qu'il est à ce camp (occupé) ; redevenu neutre, ou
+    // en ruine, l'ordre tombe (sans cela l'ouvrier relevait une ruine ou réparait un immeuble vidé).
+    if(estImmeuble(b) && (b.ruine || b.camp !== u.camp)){ u.ordre = null; return; }
     if(distBord(u,b) > 30){ allerVers(u, b.x, b.y, dt); return; }
     u.chemin = null; u.travaille = true;
     u.angle = Math.atan2(b.y-u.y, b.x-u.x);
@@ -1318,6 +1364,218 @@ function rendreExtracteursNeutres(camp){
   for(const u of ents) if(!u.mort && u.camp === camp && u.ordre && u.ordre.type === 'capturer'){ u.ordre = null; u.chemin = null; }
 }
 
+// ---------- Immeubles à occuper (28 novembre 2026, lot 4 de la grande carte, cahier travaux/carte8/CAHIER-LOT4.md) ----
+// Règles (propriétaire, 28 novembre 2026) : dix immeubles de 1 500 PV à la place des pâtés de maisons de la ville.
+// Vide, un immeuble est neutre et ne reçoit aucun dégât ; l'infanterie de combat y entre (5 au plus) par l'ordre
+// « occuper » ; il passe au camp du premier entré et redevient neutre une fois vidé (PV gardés). Les occupants sont
+// RETIRÉS de ents et rangés dans b.occupants (u.dans = b) : ils ne sont plus ciblables, ne perdent rien (le bâtiment
+// encaisse), comptent dans l'effectif, et tirent de l'intérieur à leur portée comptée depuis le bord (tirOccupants).
+// Occupé, l'immeuble est visé d'office par les ennemis. À 0 PV il s'effondre (effondrerImmeuble) : les occupants
+// sortent avec la moitié de leurs PV, l'immeuble reste une ruine (vivante, neutre, bloquante, intouchable) pour toute
+// la partie. Rien de tout cela n'existe sur une carte sans champ « immeubles » (ni état, ni tirage au hasard).
+// Unités arrivées au bord pendant le pas, en attente d'entrer : l'entrée retire l'unité de ents, ce qui ne se fait pas
+// au milieu de la boucle des entités de miseAJour (l'unité suivante serait sautée) ; traiterEntreesImmeubles le fait
+// juste après. Toujours vide d'un pas à l'autre.
+const ENTREES_IMMEUBLES = [];
+// Pose des immeubles d'une carte, neutres et intacts (départ d'escarmouche hors ligne : voir demarrer).
+function poserImmeubles(carte){
+  const l = [];
+  for(const e of immeublesCarte(carte)){
+    const b = creerBatiment('immeuble', 'N', e.c, e.r, true);
+    b.quartier = typeof e.nom === 'string' ? e.nom : null;
+    l.push(b);
+  }
+  return l;
+}
+// Raison pour laquelle ce camp (et cette unité, facultative) ne peut pas entrer dans ce bâtiment, ou null (fonction
+// pure). Occupable : immeuble neutre non ruiné, ou déjà à ce camp et pas plein.
+function refusOccuper(camp, b, u){
+  if(!estImmeuble(b)) return 'Seul un immeuble peut être occupé.';
+  if(!camps[camp] || camps[camp].elimine) return 'Un camp éliminé n’occupe plus rien.';
+  if(b.mort || b.ruine) return 'Cet immeuble est en ruine : on n’y entre plus.';
+  if(b.camp !== 'N' && b.camp !== camp)
+    return allies(camp, b.camp) ? 'Cet immeuble est tenu par un allié : on n’entre pas chez un coéquipier.'
+      : hostile(camp, b.camp) ? 'Cet immeuble est tenu par l’ennemi : attaquez-le.' : 'Cet immeuble est tenu par un autre camp.';
+  if(b.occupants.length >= IMMEUBLE.places) return 'Cet immeuble est plein (' + IMMEUBLE.places + ' occupants au plus).';
+  if(u && !admisImmeuble(u)) return 'Seule l’infanterie de combat entre dans un immeuble (ni ouvrier, ni soigneur, ni véhicule).';
+  return null;
+}
+// Distance du centre de l'unité au bord du bâtiment, comptée sur le carré de son emprise (pas sur un cercle : au milieu
+// d'un côté, la case voisine est à 20 px du mur ; elle en serait à 45 px aux coins avec distBord). Fonction pure.
+function distBordCarre(u, b){
+  const d = b.def.taille*TUILE/2;
+  return Math.hypot(Math.max(0, Math.abs(u.x - b.x) - d), Math.max(0, Math.abs(u.y - b.y) - d));
+}
+// Point d'arrivée au pied de l'immeuble : sur le côté qui fait face à l'unité, en face d'elle, à une demi-case du mur
+// (chacun vise son propre point : les cinq ne se pressent pas sur une seule case). Fonction pure.
+function pointEntreeImmeuble(u, b){
+  const d = b.def.taille*TUILE/2, m = TUILE/2, dx = u.x - b.x, dy = u.y - b.y;
+  const bx = v => Math.max(-d + m, Math.min(d - m, v));
+  const p = Math.abs(dx) >= Math.abs(dy) ? {x:b.x + Math.sign(dx || 1)*(d + m), y:b.y + bx(dy)} : {x:b.x + bx(dx), y:b.y + Math.sign(dy || 1)*(d + m)};
+  return pointLibre(p.x, p.y);
+}
+// Ordre « occuper » (majUnite) : l'unité va au pied de l'immeuble ; arrivée à IMMEUBLE.entree px du mur (bord de
+// l'unité), elle entre s'il est encore occupable par son camp et pas plein (vérifié à l'entrée) ; sinon l'ordre tombe
+// et elle reste dehors.
+function marcherVersImmeuble(u, dt){
+  const o = u.ordre, b = o.bat;
+  if(!b || refusOccuper(u.camp, b, u)){ u.ordre = null; u.chemin = null; return; }
+  const d = distBordCarre(u, b) - u.rayon;
+  if(d <= IMMEUBLE.entree){ u.chemin = null; if(!ENTREES_IMMEUBLES.includes(u)) ENTREES_IMMEUBLES.push(u); return; }
+  // Ordre qui n'aboutit pas (29 novembre 2026) : il tombe après IMMEUBLE.delaiEntree s de jeu cumulées sans être entré
+  // (cumul de dt : juste à pas irrégulier), ou tout de suite si aucun chemin ne mène au pied du mur. Joueur et ordinateur.
+  // (Relecture du 29 novembre 2026 : le délai ne court qu'à moins de IMMEUBLE.pied px du mur ; compté depuis l'ordre, il
+  // faisait tomber sans rien dire tout ordre donné à plus de 30 s de marche, donc depuis les bases ouest et est.)
+  if(d < IMMEUBLE.pied) o.t = (o.t || 0) + dt;
+  if(o.t > IMMEUBLE.delaiEntree){ u.ordre = null; u.chemin = null; notifier(u.camp, 'Entrée impossible : un fantassin n’a pas pu atteindre l’immeuble.', 'alerte'); return; }
+  if(o.x === undefined){
+    const p = pointEntreeImmeuble(u, b);
+    if(!trouverChemin(u.x, u.y, p.x, p.y)){ u.ordre = null; u.chemin = null; return; }
+    o.x = p.x; o.y = p.y;
+  }
+  // Arrivé au point sans être assez près (case libre déplacée, poussée entre unités) : nouveau point depuis ici.
+  if(allerVers(u, o.x, o.y, dt) && distBordCarre(u, b) - u.rayon > IMMEUBLE.entree){ o.x = undefined; u.chemin = null; }
+}
+// Appelé par miseAJour après la boucle des entités : entrées en attente (vides sans immeuble).
+function traiterEntreesImmeubles(){
+  const l = ENTREES_IMMEUBLES.splice(0);
+  for(const u of l){
+    if(u.mort || u.dans || !u.ordre || u.ordre.type !== 'occuper') continue;
+    const b = u.ordre.bat;
+    if(refusOccuper(u.camp, b, u)){ u.ordre = null; u.chemin = null; continue; }
+    entrerImmeuble(u, b);
+  }
+}
+// Entrée d'une unité (contrôles déjà faits) : retirée de ents et de la sélection (ignorée au rappel d'un groupe) ; l'objet est gardé (id,
+// PV, grades). Placée au centre du bâtiment (aura, distances) ; le bâtiment passe à son camp s'il était neutre.
+function entrerImmeuble(u, b){
+  const i = ents.indexOf(u);
+  if(i < 0) return false;
+  ents.splice(i, 1);
+  if(b.camp === 'N'){
+    b.camp = u.camp; b.cible = null; b.rally = null;
+    notifier(u.camp, 'Immeuble occupé' + (b.quartier ? ' (' + b.quartier + ')' : '') + ' : nos fantassins tirent des fenêtres.', 'succes');
+  }
+  u.dans = b; u.etage = b.occupants.length % 3; b.occupants.push(u);
+  u.ordre = null; u.cible = null; u.chemin = null; u.dest = null; u.repos = null; u.retourRepos = false;
+  u.x = b.x; u.y = b.y; u.dansAura = false; u.auraT = 0;
+  // (Relecture du 29 novembre 2026 : majUnite laisse la recharge et le délai de recherche descendre sans plancher
+  // tant que l'unité ne tire pas ; sans cette remise à zéro, l'occupant tirait à chaque pas jusqu'à éponger ce retard.)
+  if(u.recharge < 0) u.recharge = 0;
+  if(u.scan < 0) u.scan = 0;
+  if(u.selectionne){ u.selectionne = false; selectionner(selection.filter(s => s !== u)); }
+  // (Groupes Ctrl + chiffre : l'occupant y reste ; le rappel l'ignore tant qu'il est dedans, il en refait partie à la sortie.)
+  return true;
+}
+// Cases libres de sortie autour de l'emprise, de l'anneau le plus proche au plus lointain (IMMEUBLE.sortieMax), au milieu
+// des côtés d'abord ; une case par unité tant qu'il y en a. Ordre fixe (aucun tirage au hasard). Fonction pure.
+function casesSortie(b, n){
+  const t = b.def.taille, l = [];
+  for(let d = 1; d <= IMMEUBLE.sortieMax && l.length < n; d++){
+    const cand = [];
+    for(let r = b.r - d; r < b.r + t + d; r++) for(let c = b.c - d; c < b.c + t + d; c++){
+      if(Math.max(b.c - c, c - (b.c + t - 1), b.r - r, r - (b.r + t - 1)) !== d || !libreC(c, r)) continue;
+      const x = (c + .5)*TUILE, y = (r + .5)*TUILE;
+      cand.push({x, y, k:Math.hypot(x - b.x, y - b.y)});
+    }
+    cand.sort((a, c) => a.k - c.k || a.y - c.y || a.x - c.x);
+    for(const q of cand){ if(l.length >= n) break; l.push({x:q.x, y:q.y}); }
+  }
+  return l;
+}
+// Sortie de tous les occupants (bouton, ordinateur, élimination, effondrement) : chacun revient dans ents sur une case
+// libre proche, sans ordre ; part (facultative) : part de ses PV du moment qu'il garde (effondrement). Rend la liste.
+// Le bâtiment n'est pas changé ici (voir viderImmeuble et effondrerImmeuble).
+function faireSortir(b, part){
+  const l = b.occupants.splice(0), cases = casesSortie(b, l.length);
+  l.forEach((u, k) => {
+    const p = cases[k] || cases[cases.length - 1] || pointLibre(b.x, b.y + b.rayon + 20);
+    u.dans = null;
+    // Intouchable jusqu'à la fin de ce pas : l'effondrement arrive souvent au milieu d'une boucle sur ents (explosion de
+    // zone) ; sans cela, la même explosion frappait les occupants à peine sortis (« personne ne meurt »).
+    u.sortieT = temps;
+    if(typeof part === 'number') u.pv = u.pv*part;
+    u.x = p.x; u.y = p.y; u.angle = u.angleT = Math.atan2(p.y - b.y, p.x - b.x);
+    u.ordre = null; u.cible = null; u.chemin = null; u.dest = null; u.repos = null; u.retourRepos = false;
+    if(u.recharge < 0) u.recharge = 0;
+    ents.push(u);
+  });
+  return l;
+}
+// Bouton « Faire sortir » (ordre « sortir ») et départs de l'ordinateur : l'immeuble vidé redevient neutre, PV gardés.
+function viderImmeuble(b){
+  const l = faireSortir(b);
+  if(!b.ruine){ b.camp = 'N'; b.cible = null; b.rally = null; }
+  return l;
+}
+// Camp éliminé (verifierEliminations) : ses occupants sortent sans dégât, ses immeubles redeviennent neutres.
+function rendreImmeublesNeutres(camp){
+  for(const b of ents) if(!b.mort && estImmeuble(b) && b.camp === camp && !b.ruine) viderImmeuble(b);
+  // Ses unités en route pour entrer ne le feront pas (refusOccuper : camp éliminé) ; leur ordre tombe au pas suivant.
+}
+// Tir des occupants, à chaque pas (majBatiment) : pour chacun, la logique d'une unité à l'arrêt (recharge, recherche
+// de cible, tirer) avec sa propre arme, sa cadence et ses règles de cible (air / sol, portée minimale, préférences de
+// rôle), la portée comptée depuis le bord du bâtiment (marge b.rayon). Recharge juste à pas irrégulier : le dépassement
+// d'un pas est reporté sur le tir suivant (u.recharge += cadence) ; sans cible, la recharge s'arrête à 0 (pas de rafale
+// accumulée pendant l'attente). Le coup part d'une fenêtre (bord du bâtiment, côté de la cible, à hauteur de l'étage de
+// l'occupant : voir hauteurVisee), et l'auteur reste l'occupant (points, grades ; la riposte vise le bâtiment).
+function tirOccupants(b, dt){
+  for(let i = 0; i < b.occupants.length; i++){
+    const u = b.occupants[i], D = u.def;
+    u.recharge -= dt; u.scan -= dt; u.auraT -= dt;
+    if(u.auraT <= 0){ u.auraT = 0.5; u.dansAura = dansAura(u); }
+    if(u.cible){
+      const d = distBord(u, u.cible) - b.rayon;
+      if(!peutCibler(u, u.cible) || d > D.portee || (D.porteeMin && d < D.porteeMin)) u.cible = null;
+    }
+    if(!u.cible && u.scan <= 0){ u.scan = 0.3 + Math.random()*0.2; u.cible = chercherCible(u, D.portee, true, b.rayon); }
+    if(!u.cible){ if(u.recharge < 0) u.recharge = 0; continue; }
+    if(u.recharge > 0) continue;
+    let cad = D.cadence;
+    if(u.dansAura && camps[u.camp] && camps[u.camp].faction === 'karsk') cad *= 0.75;
+    u.recharge += cad;
+    const c = u.cible, ang = Math.atan2(c.y - b.y, c.x - b.x), r = b.rayon - 8;
+    u.angle = u.angleT = ang;
+    u.x = b.x + Math.cos(ang)*r; u.y = b.y + Math.sin(ang)*r;
+    try { tirer(u, c); } finally { u.x = b.x; u.y = b.y; }
+    b.tirT = temps; b.angleT = ang;   // rendu : dernier tir depuis l'immeuble
+  }
+}
+// Effondrement (infliger, à 0 PV) : jamais par tuer, qui libérerait la grille. L'immeuble devient une ruine vivante,
+// neutre, à 0 PV, bloquante ; ses occupants sortent à la moitié de leurs PV du moment (personne ne meurt) ; l'auteur est
+// crédité comme pour une destruction (points de commandement IMMEUBLE.valeur, victoire et grade de l'unité, statistiques).
+function effondrerImmeuble(b, auteur){
+  if(b.ruine || b.mort) return;
+  const ancien = b.camp;
+  b.pv = 0; b.ruine = true; b.camp = 'N'; b.cible = null; b.rally = null;
+  const sortis = faireSortir(b, IMMEUBLE.partPV);
+  effetsDeMort(b);   // explosion, fumées, brûlure (mêmes effets qu'un bâtiment détruit)
+  if(auteur && auteur.camp && auteur.camp !== ancien && camps[auteur.camp]){
+    if(!auteur.galerie) camps[auteur.camp].points += IMMEUBLE.valeur/180;
+    if(auteur.est === 'unite' && !auteur.mort){
+      auteur.kills++;
+      const r = auteur.kills >= 6 ? 2 : auteur.kills >= 2 ? 1 : 0;
+      if(r > auteur.rang){ auteur.rang = r; notifier(auteur.camp, auteur.def.nom + ' promu(e) ' + (r === 1 ? 'vétéran.' : 'élite.'), 'succes'); }
+    }
+  }
+  for(const v of CAMPS_JOUEURS){
+    if(!camps[v] && v !== campJoueur) continue;
+    if(ancien === v) statsDe(v).perdues++;
+    else if(CAMPS_JOUEURS.includes(ancien) && equipeDe(ancien) !== equipeDe(v)) statsDe(v).detruites++;
+  }
+  const q = b.quartier ? ' (' + b.quartier + ')' : '';
+  if(CAMPS_JOUEURS.includes(ancien))
+    notifier(ancien, 'Notre immeuble s’est effondré' + q + ' : ' + sortis.length + ' occupant' + (sortis.length > 1 ? 's en sont sortis' : ' en est sorti') + ', blessé' + (sortis.length > 1 ? 's' : '') + '.', 'alerte');
+  if(auteur && auteur.camp && auteur.camp !== ancien && CAMPS_JOUEURS.includes(auteur.camp))
+    notifier(auteur.camp, 'Immeuble ennemi effondré' + q + ' : ses occupants sont dehors.', 'succes');
+}
+// Ligne d'occupants de la fiche (fonction pure) : « Occupants : n / 5 » puis leur type et leurs PV.
+function ligneOccupantsImmeuble(b){
+  if(b.ruine) return 'En ruine : plus jamais occupable';
+  const l = b.occupants.map(u => u.def.nom + ' ' + Math.ceil(u.pv) + '/' + u.pvMax);
+  return 'Occupants : ' + b.occupants.length + ' / ' + IMMEUBLE.places + (l.length ? ' — ' + l.join(', ') : '');
+}
+
 // ---------- Réparateurs (mécano, infirmier, atelier mobile, dépanneuse) ----------
 // Jamais d'arme. Le fantassin (soigne 'infanterie') soigne l'infanterie et répare les bâtiments ; le
 // véhicule (soigne 'vehicules') répare les véhicules, les drones, les hélicoptères et les bâtiments.
@@ -1330,6 +1588,10 @@ const SOIN_CONTACT = 40, SOIN_AUTO = 320, SOIN_EN_ROUTE = 200;
 function peutSoigner(u, e){
   if(!e || e === u || e.mort || e.demo || e.pv >= e.pvMax - 0.5) return false;
   if(e.camp !== u.camp && !allies(u.camp, e.camp)) return false;
+  // Immeubles (lot 4) : un occupant n'est plus soignable (hors de ents) ; une ruine jamais réparée ; l'ordinateur
+  // n'envoie personne réparer un immeuble (règle 9). Champs absents ailleurs : sans effet sans immeuble.
+  if(e.dans || e.ruine) return false;
+  if(e.def.immeuble && camps[u.camp] && camps[u.camp].ia) return false;
   if(e.est === 'batiment') return !e.enCours && !e.def.neutre && !e.def.galerie && !e.def.extracteur;   // galerie de tir, extracteur : jamais réparés
   const D = e.def;
   if(D.avion || D.forme === 'vaisseauMere') return false;
@@ -1492,6 +1754,7 @@ function majBatiment(b, dt){
   if(b.gal) majGalerie(b, dt);   // galerie de tir (novembre 2026) : fabrication et cycle de tir
   if(b.para) majParasol(b, dt);  // Batterie Parasol (19 novembre 2026) : fabrication des munitions
   if(b.def.arme) majDefense(b, dt);
+  if(b.occupants && b.occupants.length) tirOccupants(b, dt);   // immeuble occupé (28 novembre 2026, lot 4)
   if(!b.file.length) return;
   const type = b.file[0], D = UNITES[type];
   // b.blocage : motif de la suspension ('effectif' ou 'places'), pour le texte du panneau.
@@ -1656,7 +1919,8 @@ function chercherCibleAvion(u, offensif){
     if(!peutCibler(u, e)) continue;
     if(estExtracteur(e)) continue;   // jamais de lui-même (voir chercherCible)
     const vole = enVol(e);
-    if(!offensif && ((!vole && D.chasse) || (e.est === 'batiment' && !e.def.arme))) continue;
+    // (Immeuble occupé, lot 4 : il tire, il compte comme une défense armée ; visé d'office comme elle.)
+    if(!offensif && ((!vole && D.chasse) || (e.est === 'batiment' && !e.def.arme && !(e.occupants && e.occupants.length)))) continue;
     // Chasseur en attaque-déplacement : au sol, seulement une proie que son canon blesse vraiment
     // (efficacité d'au moins 0,5), jamais un bâtiment ni une unité qui tire en l'air (il y laissait
     // ses avions sans rien tuer). Un ordre « attaquer » explicite du joueur ne passe pas par ici.
@@ -1973,6 +2237,10 @@ function infliger(c, deg, auteur){
   if(c.mort || deg <= 0 || galerieFermee(c)) return;
   // Extracteur neutre (25 novembre 2026, lot 3) : on le capture, on ne le détruit pas (explosions de zone comprises).
   if(c.camp === 'N' && estExtracteur(c)) return;
+  // Immeubles (28 novembre 2026, lot 4) : un occupant ne perd rien (coup guidé parti avant son entrée : perdu) ; un
+  // immeuble vide (neutre) ou en ruine ne reçoit aucun dégât, armes de zone comprises. Champs absents sans immeuble.
+  // (c.sortieT : unité sortie d'un immeuble pendant ce pas, voir faireSortir.)
+  if(c.dans || c.sortieT === temps || (c.def.immeuble && (c.ruine || c.camp === 'N'))) return;
   if(c.def.bouclier && c.bouclier > 0){ deg = absorberBouclier(c, deg, auteur); if(deg <= 0) return; }   // section 14 bis
   c.pv -= deg; c.toucheT = temps;
   noterCombat(c, auteur, deg);
@@ -1984,14 +2252,20 @@ function infliger(c, deg, auteur){
   // Alerte du camp touché (chaque camp de joueur a la sienne ; seul le camp local l'affiche).
   if(CAMPS_JOUEURS.includes(c.camp) && (c.est === 'batiment' || c.def.ouvrier || c.def.collecteur) && temps - alerteDe(c.camp).t > 15){
     alertes[c.camp] = {t:temps, x:c.x, y:c.y};
-    if(!window.MODE_DEMO) notifier(c.camp, estExtracteur(c) ? 'Un de nos extracteurs est attaqué ! (Espace)' : c.est === 'batiment' ? 'Notre base est attaquée ! (Espace pour y aller)' :
+    if(!window.MODE_DEMO) notifier(c.camp, estExtracteur(c) ? 'Un de nos extracteurs est attaqué ! (Espace)' : estImmeuble(c) ? 'Un de nos immeubles est attaqué ! (Espace)'
+      : c.est === 'batiment' ? 'Notre base est attaquée ! (Espace pour y aller)' :
       c.def.collecteur ? 'Un collecteur est attaqué ! (Espace)' : 'Nos ouvriers sont attaqués ! (Espace)', 'alerte');
   }
-  if(c.est === 'unite' && c.def.arme && auteur && (auteur.est === 'unite' || auteur.est === 'batiment') && !auteur.mort
-     && !c.cible && !c.ordre && !c.def.ouvrier && peutCibler(c, auteur)) c.cible = auteur;
-  if(c.pv <= 0) tuer(c, auteur);
+  // Riposte. Coup tiré d'un immeuble (lot 4) : l'unité touchée riposte contre le bâtiment, pas contre l'occupant
+  // (qui n'est plus ciblable). Sans immeuble, auteur.dans n'existe pas : riposte d'avant.
+  const ra = auteur && auteur.dans ? auteur.dans : auteur;
+  if(c.est === 'unite' && c.def.arme && ra && (ra.est === 'unite' || ra.est === 'batiment') && !ra.mort
+     && !c.cible && !c.ordre && !c.def.ouvrier && peutCibler(c, ra)) c.cible = ra;
+  if(c.pv <= 0){ if(c.def.immeuble) effondrerImmeuble(c, auteur); else tuer(c, auteur); }   // immeuble : ruine (lot 4)
 }
 function tuer(c, auteur){
+  // Immeuble (28 novembre 2026, lot 4) : jamais détruit ni retiré (la grille resterait libérée) ; il s'effondre en ruine.
+  if(c.def && c.def.immeuble){ effondrerImmeuble(c, auteur); return; }
   c.mort = true; c.pv = 0;
   effetsDeMort(c);
   if(c.est === 'batiment'){
@@ -2079,7 +2353,7 @@ function planifier(delai, fn){ evenements.push({t:delai, fn}); }
 function batimentRenforts(campId){
   // Galerie de tir (novembre 2026) : pas un lieu d'arrivée (elle ne compte pas pour rester en vie).
   return ents.find(b => b.est === 'batiment' && b.camp === campId && b.type === 'qg' && !b.mort)
-      || ents.find(b => b.est === 'batiment' && b.camp === campId && !b.mort && !estGalerie(b) && !estExtracteur(b)) || null;   // (ni un extracteur, 25 novembre 2026)
+      || ents.find(b => b.est === 'batiment' && b.camp === campId && !b.mort && !estGalerie(b) && !estAnnexe(b)) || null;   // (ni un extracteur, 25 novembre 2026, ni un immeuble, lot 4)
 }
 // Le pouvoir peut-il produire son effet ? Renvoie null si oui, sinon la raison (texte pour le joueur).
 // Vérifié AVANT de prélever points et recharge : un pouvoir sans effet ne coûte rien.
@@ -2892,7 +3166,7 @@ function champDepotIA(id, bats, qg){
     if(n.reste < LOT_IA.depotMin || bats.some(b => b.def.depot && dist(b, n) < LOT_IA.depotLibre)) continue;
     const d = dist(qg, n);
     if(d > LOT_IA.depotMax || d >= bd) continue;
-    if(ents.some(e => !e.mort && e.est === 'batiment' && e.camp !== 'N' && hostile(id, e.camp) && !estExtracteur(e) && dist(e, n) < d*1.25)) continue;
+    if(ents.some(e => !e.mort && e.est === 'batiment' && e.camp !== 'N' && hostile(id, e.camp) && !estAnnexe(e) && dist(e, n) < d*1.25)) continue;   // (extracteur, immeuble : pas une base)
     // (Troisième passe : pas de champ gardé par des unités ennemies armées à moins de 600 px.)
     if(ents.some(e => !e.mort && e.est === 'unite' && e.def.arme && !e.def.ouvrier && !(e.def.avion && enVol(e)) && hostile(id, e.camp) && dist(e, n) < 600)) continue;
     bd = d; best = n;
@@ -3284,7 +3558,9 @@ function captureIA(id, bats, ouvriers, qg){
   const libres = ouvriers.filter(o => !o.ordre || o.ordre.type === 'reparer');
   if(!libres.length) return;
   // Menace : unité armée hostile, ou défense fixe armée hostile (tourelle, bunker, batterie).
-  const armeHostile = e => !e.mort && hostile(id, e.camp) && !!e.def.arme && !e.def.ouvrier && (e.est === 'batiment' ? !e.enCours : e.est === 'unite' && !(e.def.avion && enVol(e)));
+  // (Immeuble hostile occupé, lot 4 : il tire, il garde la cible comme une défense armée.)
+  const armeHostile = e => !e.mort && hostile(id, e.camp) && ((!!e.def.arme && !e.def.ouvrier && (e.est === 'batiment' ? !e.enCours : e.est === 'unite' && !(e.def.avion && enVol(e))))
+    || !!(e.occupants && e.occupants.length));
   for(const e of ents) if(armeHostile(e) && e.est === 'unite' && bats.some(b => dist(b, e) < M.menace)) return;   // base menacée
   cibles.sort((a, c) => dist(a, qg) - dist(c, qg));
   let cible = null;
@@ -3299,6 +3575,71 @@ function captureIA(id, bats, ouvriers, qg){
   const o = libres.slice().sort((a, c) => dist(a, cible) - dist(c, cible))[0];
   executerOrdre(id, {type:'capturer', ids:[o.id], cibleId:cible.id});
   K.ouvrier = o.id; K.bat = cible.id;
+}
+// ---------- Immeubles : l'ordinateur Difficile et Ultra (28 novembre 2026, lot 4) ----------
+// Sans triche : les mêmes ordres « occuper » et « sortir » que le joueur (executerOrdre, mêmes contrôles). Derrière
+// lotIA (Difficile et Ultra en escarmouche ; l'interrupteur lotAncien le coupe) ; Facile et Normale ne font rien des
+// immeubles (ils se défendent seulement par le tir d'office). Réglages LOT_IA.immeubles (choix sans le propriétaire,
+// valeurs de départ du cahier) :
+//   chemin     : px (bord de l'immeuble) en deçà desquels un fantassin de combat d'une vague ou d'un assaut d'Ultra en
+//                marche reçoit l'ordre d'y entrer ;
+//   parImmeuble, tenus : 3 occupants au plus par immeuble (en route compris), 2 immeubles au plus tenus ou visés par camp ;
+//   calme, rayonCalme : sortie après « calme » s sans ennemi (unité ou bâtiment hostile, avion en vol exclu) à moins de
+//                rayonCalme px de l'immeuble ;
+//   retour     : s pendant lesquelles il ne revient pas dans un immeuble qu'il vient de quitter ; et (29 novembre 2026)
+//                s pendant lesquelles un fantassin qu'il en a fait sortir n'est renvoyé dans AUCUN immeuble (u.immeubleT :
+//                heure de jeu de fin d'interdiction, notée sur l'unité) ;
+//   menace     : px ; une unité armée hostile à cette distance d'un de nos bâtiments = base menacée : il sort de tous
+//                ses immeubles, n'en occupe aucun et rappelle ceux qui étaient en route.
+// Durées en heures de jeu (temps) : justes à pas irrégulier. État : etatIA(id).immeubles = {calme:{id: heure du dernier
+// ennemi vu}, interdit:{id: heure de fin d'interdiction}}, créé seulement sur une carte qui a des immeubles.
+// (29 novembre 2026, décision de l'orchestrateur : chemin 800 au lieu de 320. Mesuré : à 320, à huit camps, les vagues
+// ne passaient presque jamais assez près de la ville, 0 entrée sur les graines 808, 31, 7 et 11.)
+LOT_IA.immeubles = {chemin:800, parImmeuble:3, tenus:2, calme:90, rayonCalme:600, retour:120, menace:600};
+function immeublesIA(id, bats){
+  if(!lotIA(id) || !immeublesCarte(CARTE).length) return;   // carte sans immeuble : rien, aucun état
+  const R = LOT_IA.immeubles, E = etatIA(id), K = E.immeubles || (E.immeubles = {calme:{}, interdit:{}});
+  const menacee = ents.some(e => e.est === 'unite' && !e.mort && e.def.arme && !e.def.ouvrier && !(e.def.avion && enVol(e)) && hostile(id, e.camp)
+    && bats.some(b => dist(b, e) < R.menace));
+  const enRoute = ents.filter(u => !u.mort && u.camp === id && u.est === 'unite' && u.ordre && u.ordre.type === 'occuper');
+  if(menacee) for(const u of enRoute){ u.ordre = null; u.chemin = null; }   // rappelés : les vagues les reprennent
+  // Sorties : base menacée, ou calme depuis R.calme s.
+  const tenus = new Set();
+  for(const b of ents){
+    if(!estImmeuble(b) || b.ruine || b.camp !== id) continue;
+    // (Relecture du 29 novembre 2026 : un bâtiment hostile proche ne compte plus, sinon un extracteur ennemi à 350 px,
+    // que les occupants ne visent jamais, gardait la garnison dedans toute la partie ; un coup reçu par l'immeuble compte.)
+    const ennemi = (b.toucheT != null && temps - b.toucheT < 1.5)
+      || ents.some(e => !e.mort && e.est === 'unite' && hostile(id, e.camp) && !(e.def.avion && enVol(e)) && dist(e, b) < R.rayonCalme);
+    if(ennemi || K.calme[b.id] == null) K.calme[b.id] = temps;
+    if(menacee || temps - K.calme[b.id] >= R.calme){
+      const sortants = b.occupants.slice();
+      if(executerOrdre(id, {type:'sortir', cibleId:b.id}).ok) for(const u of sortants) u.immeubleT = temps + R.retour;   // délai par unité
+      K.interdit[b.id] = temps + R.retour; delete K.calme[b.id];
+      continue;
+    }
+    tenus.add(b.id);
+  }
+  if(menacee) return;
+  // Entrées : fantassins de combat en marche (vague de Difficile, assaut d'Ultra), immeuble occupable proche.
+  const compte = {};
+  for(const u of enRoute){ const b = u.ordre.bat; if(b){ compte[b.id] = (compte[b.id] || 0) + 1; tenus.add(b.id); } }
+  const immeubles = ents.filter(b => estImmeuble(b) && !b.ruine && !(K.interdit[b.id] > temps) && !refusOccuper(id, b));
+  if(!immeubles.length) return;
+  for(const u of ents){
+    if(u.mort || u.camp !== id || !admisImmeuble(u) || !(u.enVague || u.ultra === 'assaut') || u.immeubleT > temps) continue;
+    const o = u.ordre;
+    if(!o || (o.type !== 'attaqueDeplacement' && o.type !== 'aller')) continue;
+    let best = null, bd = R.chemin;
+    for(const b of immeubles){
+      if(b.occupants.length + (compte[b.id] || 0) >= Math.min(R.parImmeuble, IMMEUBLE.places)) continue;
+      if(!tenus.has(b.id) && tenus.size >= R.tenus) continue;
+      const d = distBordCarre(u, b);
+      if(d < bd){ bd = d; best = b; }
+    }
+    if(!best) continue;
+    if(executerOrdre(id, {type:'occuper', ids:[u.id], cibleId:best.id}).ok){ compte[best.id] = (compte[best.id] || 0) + 1; tenus.add(best.id); }
+  }
 }
 // ---------- Aviation de l'IA ----------
 // Interceptions : tout appareil ennemi en vol à moins de IA_INTERCEPTION px d'un de ses bâtiments est
@@ -3345,7 +3686,7 @@ function cibleFrappe(camp, depuis, risqueMax, aa){
   aa = aa || defensesAA(camp);
   let best = null, bs = -Infinity;
   for(const e of ents){
-    if(e.mort || e.est !== 'batiment' || !hostile(camp, e.camp) || galerieFermee(e) || estExtracteur(e)) continue;   // galerie fermée : intouchable ; extracteur : pas une cible de frappe
+    if(e.mort || e.est !== 'batiment' || !hostile(camp, e.camp) || galerieFermee(e) || estAnnexe(e)) continue;   // galerie fermée : intouchable ; extracteur, immeuble (lot 4) : pas une cible de frappe
     const risque = risqueFrappe(camp, depuis, e, aa);
     if(risqueMax != null && risque > risqueMax) continue;
     const valeur = e.def.aeroport ? 5 : (e.def.arme || e.type === 'usine') ? 4 : e.type === 'qg' ? 2 : 3;
@@ -3466,11 +3807,11 @@ function choisirCampCible(id, centre){
       if(e.mort) continue;
       if(e.camp === c){
         // Galerie de tir fermée (novembre 2026) : ni visée ni comptée (elle n'est pas une base à attaquer).
-        if(e.est === 'batiment'){ if(!galerieFermee(e) && !estExtracteur(e)) d = Math.min(d, dist(e, centre)); }
+        if(e.est === 'batiment'){ if(!galerieFermee(e) && !estAnnexe(e)) d = Math.min(d, dist(e, centre)); }   // (immeuble : lot 4)
         else if(e.def.arme && !e.def.ouvrier) force += e.def.cout || 0;
       } else if(e.est === 'unite' && e.enVague && e.camp !== id && allies(id, e.camp) && e.ordre && e.ordre.type === 'attaqueDeplacement'){
         // Vague alliée en route vers une base de c ?
-        if(ents.some(b => b.camp === c && b.est === 'batiment' && !galerieFermee(b) && !estExtracteur(b) && Math.hypot(b.x - e.ordre.x, b.y - e.ordre.y) < 500)) pression++;
+        if(ents.some(b => b.camp === c && b.est === 'batiment' && !galerieFermee(b) && !estAnnexe(b) && Math.hypot(b.x - e.ordre.x, b.y - e.ordre.y) < 500)) pression++;
       }
     }
     // Riposte (novembre 2026) : un camp qui l'a frappé dans les 90 dernières secondes est préféré, d'autant
@@ -3491,7 +3832,7 @@ function choisirCampCible(id, centre){
 // Lot du 26 novembre 2026 : une unité est-elle au contact d'une base ennemie (bâtiment hostile, ni neutre ni
 // extracteur, à moins de LOT_IA.contactVague px) ? Lecture seule.
 function auContactIA(id, u){
-  for(const e of ents) if(e.est === 'batiment' && !e.mort && e.camp !== 'N' && !estExtracteur(e) && hostile(id, e.camp) && dist(e, u) < LOT_IA.contactVague) return true;
+  for(const e of ents) if(e.est === 'batiment' && !e.mort && e.camp !== 'N' && !estAnnexe(e) && hostile(id, e.camp) && dist(e, u) < LOT_IA.contactVague) return true;   // (immeuble : lot 4)
   return false;
 }
 // Menace « majeure » sur notre base (lot du 26 novembre 2026) : elle vaut au moins LOT_IA.menaceMin et plus que nos
@@ -3507,7 +3848,8 @@ function majIACamp(id, ia){
   const C = camps[id], F = FACTIONS[C.faction];
   // Extracteurs capturés (25 novembre 2026, lot 3) : hors de « bats » (ils ne sont pas la base : ni plan, ni défense,
   // ni réparation, ni centre de la base). Sans extracteur, la liste est exactement celle d'avant.
-  const bats = ents.filter(e => e.camp === id && e.est === 'batiment' && !e.mort && !e.def.extracteur);
+  // (Immeubles occupés, 28 novembre 2026, lot 4 : hors de « bats » de même.)
+  const bats = ents.filter(e => e.camp === id && e.est === 'batiment' && !e.mort && !e.def.extracteur && !e.def.immeuble);
   const uns = ents.filter(e => e.camp === id && e.est === 'unite' && !e.mort);
   // Les avions ont leur propre conduite (majIAAviation) : ils ne suivent ni vagues ni rassemblement.
   const ouvriers = uns.filter(u => u.def.ouvrier);
@@ -3521,6 +3863,10 @@ function majIACamp(id, ia){
   if(U) analyserUltra(id, etatUltra(id), bats, uns);
   economieIA(C, F, bats, ouvriers, armee, qg);
   captureIA(id, bats, ouvriers, qg);   // extracteurs (25 novembre 2026, lot 3), tous niveaux sauf Facile, Ultra compris
+  immeublesIA(id, bats);               // immeubles (28 novembre 2026, lot 4) : Difficile et Ultra ; sans immeuble, rien
+  // Un fantassin en route pour entrer dans un immeuble (ordre « occuper », lot 4) n'est plus repris par les vagues, la
+  // défense ni les rôles d'Ultra (sans cela, Ultra réécrivait son ordre aussitôt). Sans immeuble : liste d'avant.
+  if(immeublesCarte(CARTE).length) armee = armee.filter(u => !(u.ordre && u.ordre.type === 'occuper'));
   const centre = qg || bats[0];
   // Rassemblement : 280 px devant la base, vers le centre de la carte (à deux camps : vers l'autre moitié,
   // comme avant novembre 2026).
@@ -3561,7 +3907,7 @@ function majIACamp(id, ia){
   // ordinateur de son équipe ; tous les camps pendant la trêve du mode Surprises).
   let aide = null;
   if(!menaces.length){
-    const batsAllies = ents.filter(e => e.est === 'batiment' && !e.mort && allies(id, e.camp));
+    const batsAllies = ents.filter(e => e.est === 'batiment' && !e.mort && allies(id, e.camp) && !e.def.immeuble);   // (immeuble d'un allié, lot 4 : pas une base à défendre)
     if(batsAllies.length){
       const menace = e => !e.mort && e.est === 'unite' && hostile(id, e.camp) && !(e.def.avion && enVol(e)) && batsAllies.some(b => dist(b,e) < 550);
       aide = ents.find(e => e.def.forme !== 'vaisseauMere' && menace(e)) || ents.find(e => e.def.forme === 'vaisseauMere' && menace(e)) || null;
@@ -3896,6 +4242,7 @@ function cibleVague(centre, camp, seul){
     if(e.mort || (e.def.avion && enVol(e))) continue;   // une vague ne court pas après un avion en vol
     if(galerieFermee(e)) continue;                       // ni après une galerie de tir fermée (novembre 2026)
     if(estExtracteur(e)) continue;                       // ni vers un extracteur : il se reprend par capture (25 novembre 2026)
+    if(estImmeuble(e)) continue;                         // ni vers un immeuble (lot 4) : visé d'office en route seulement
     if(seul ? e.camp !== seul : camp ? !hostile(camp, e.camp) : e.camp !== campJoueur) continue;
     const d = dist(e, centre) + (e.est === 'batiment' ? 0 : 400);
     if(d < bd){ bd = d; best = e; }
@@ -4938,7 +5285,7 @@ function analyserUltra(id, S, bats, uns){
     // découlent (objectif d'assaut, harcèlement, zones des pouvoirs, grille de voisinage).
     if(e.mort || e.demo || galerieFermee(e) || e.camp === 'N' || !hostile(id, e.camp)) continue;
     const K = A.ennemis[e.camp] || (A.ennemis[e.camp] = {camp:e.camp, armee:[], bats:[], eco:[], valeur:0});
-    if(e.est === 'batiment' && !estExtracteur(e)) K.bats.push(e);   // extracteur : jamais un objectif d'Ultra
+    if(e.est === 'batiment' && !estAnnexe(e)) K.bats.push(e);   // extracteur, immeuble (lot 4) : jamais un objectif d'Ultra
     else if(e.def.collecteur || e.def.ouvrier) K.eco.push(e);
     else if(e.def.arme){ K.armee.push(e); K.valeur += valeurCombat(e); }
     if(e.est === 'unite' && e.def.aerien && e.def.forme !== 'vaisseauMere') A.appareils++;
@@ -5487,7 +5834,7 @@ function defendreUltra(id, S, A, ctx, libres){
   // Menaces sur les bases alliées (après les nôtres).
   const intrusAllies = [];
   if(!intrus.length){
-    const batsAllies = ents.filter(b => b.est === 'batiment' && !b.mort && b.camp !== id && allies(id, b.camp));
+    const batsAllies = ents.filter(b => b.est === 'batiment' && !b.mort && b.camp !== id && allies(id, b.camp) && !b.def.immeuble);   // (immeuble : lot 4)
     if(batsAllies.length) for(const K of Object.values(A.ennemis)) for(const e of K.armee)
       if(!(e.def.avion && enVol(e)) && batsAllies.some(b => dist(b, e) < 550)) intrusAllies.push(e);
   }
@@ -6248,6 +6595,7 @@ function dessinerCalque(){
   const loin = R3D.vue.distance > 1200;
   for(const e of ents){
     const bouclier = !!e.def.bouclier && e.bouclierMax > 0;   // vaisseau-mère : barre toujours visible, bouclier au-dessus
+    if(e.ruine) continue;   // immeuble en ruine (lot 4) : pas de barre
     if(!(e.selectionne || bouclier || e.pv < e.pvMax || (e.est === 'unite' && e.rang > 0))) continue;
     if(loin && e.est === 'unite' && !e.selectionne && !bouclier && e.pv >= e.pvMax*0.5) continue;
     const p = R3D.solVersEcran(e.x, e.y, hauteurBarre(e));
@@ -6368,7 +6716,8 @@ const miniVue = {x:NaN, y:NaN, d:NaN, a:NaN};
 // l'allié des missions : violet clair).
 const COULEUR_MINERAI_MINI = '#efe6d2';   // blanc cassé
 const COULEUR_ALERTE_MINI = '#ff4fd8';    // magenta vif
-const COULEUR_EXTRACTEUR_MINI = '#9ea6ab';   // extracteur neutre : gris (25 novembre 2026)
+const COULEUR_EXTRACTEUR_MINI = '#9ea6ab';   // extracteur neutre : gris (25 novembre 2026) ; immeuble neutre de même (lot 4)
+const COULEUR_RUINE_MINI = '#4a4e52';        // immeuble en ruine : gris sombre (28 novembre 2026, lot 4)
 function dessinerMinicarte(){
   const g = mctx;
   g.drawImage(miniFond, 0, 0);
@@ -6394,6 +6743,11 @@ function dessinerMinicarte(){
       // Extracteur (25 novembre 2026, lot 3) : rond cerclé de sombre, couleur du propriétaire, gris neutre sinon.
       if(e.camp === 'N') g.fillStyle = COULEUR_EXTRACTEUR_MINI;
       rond(g, e.x*ECH, e.y*ECH, 2.6); g.fill(); g.strokeStyle = '#1b1d1f'; g.lineWidth = 1; g.stroke();
+    }
+    else if(e.def.immeuble){
+      // Immeuble (28 novembre 2026, lot 4) : carré à la couleur du camp occupant, gris neutre, gris sombre en ruine.
+      if(e.ruine) g.fillStyle = COULEUR_RUINE_MINI; else if(e.camp === 'N') g.fillStyle = COULEUR_EXTRACTEUR_MINI;
+      const t = e.def.taille*TUILE*ECH; g.fillRect(e.x*ECH-t/2, e.y*ECH-t/2, t, t);
     }
     else if(e.est === 'batiment'){ const t = e.def.taille*TUILE*ECH; g.fillRect(e.x*ECH-t/2, e.y*ECH-t/2, t, t); }
     else if(e.def.avion && enVol(e)){
@@ -6570,6 +6924,12 @@ function construirePanneau(){
     infos.innerHTML = `${htmlVignette('batiment', e.type, factionVignette(e), 'vign')}<h3>${e.def.nom}</h3>
       <div class="barrePv"><i id="ipv"></i></div><div class="ligne" id="ipvt"></div><div class="ligne" id="iproprio"></div>
       <div class="ligne" id="irevenu"></div><div class="ligne" id="ietat"></div><div class="desc">${e.def.desc}</div>`;
+  } else if(estImmeuble(e)){
+    // Immeuble (28 novembre 2026, lot 4) : propriétaire (#iproprio, même ligne que l'extracteur) et occupants (#ietat :
+    // ligneOccupantsImmeuble) avant la description ; une ruine le dit à la place des points de vie.
+    infos.innerHTML = `${htmlVignette('batiment', e.type, factionVignette(e), 'vign')}<h3>${e.def.nom}${e.quartier ? ' · ' + echapper(e.quartier) : ''}</h3>
+      ${e.ruine ? '' : '<div class="barrePv"><i id="ipv"></i></div><div class="ligne" id="ipvt"></div>'}<div class="ligne" id="iproprio"></div>
+      <div class="ligne" id="ietat"></div><div class="desc">${e.ruine ? 'En ruine : un obstacle, pour toute la partie.' : e.def.desc}</div>`;
   } else if(e.def.defense){
     // Défense antimissile (19 novembre 2026) : même ordre que la galerie (états avant la description), plus une
     // ligne pour les chances (#idef). Les deux lignes sont écrites par rafraichirPanneau (ligneEtatDefense).
@@ -6604,6 +6964,13 @@ function construirePanneau(){
   if(unites.length){
     if(unites.every(u => u.def.avion)) ajouter('Retour à l’aéroport<span class="c">touche S</span>', 'Les avions rentrent se poser et attendent sur leur place.', arreter);
     else ajouter('Arrêt<span class="c">touche S</span>', 'Annule les ordres en cours.' + (unites.some(u => u.def.avion) ? ' Les avions rentrent à leur aéroport.' : ''), arreter);
+  }
+  // Immeuble occupé par le joueur (28 novembre 2026, lot 4) : un bouton fait sortir tout l'escadron (ordre « sortir »).
+  if(selection.length === 1 && estImmeuble(e) && !e.ruine && e.occupants.length){
+    const id = e.id;
+    ajouter('Faire sortir<span class="c">' + e.occupants.length + ' occupant' + (e.occupants.length > 1 ? 's' : '') + '</span>',
+      'Tous les occupants sortent ensemble, sans ordre, sur les cases libres autour ; l’immeuble redevient neutre et garde ses dégâts.',
+      () => ordonner({type:'sortir', cibleId:id}));
   }
   if(selection.length === 1 && e.est === 'batiment' && !e.enCours){
     const prod = (F.production[e.type] || []).filter(t => autorise('unites', t));
@@ -6753,6 +7120,7 @@ function rafraichirPanneau(){
       else if(e.enCours) ecrireTexte(s, 'En construction : ' + Math.floor(e.progres*100) + ' %');
       else if(estGalerie(e)) ecrireTexte(s, 'État : ' + ligneEtatGalerie(e, e.camp === campJoueur));   // galerie de tir (novembre 2026)
       else if(estExtracteur(e)) ecrireTexte(s, ligneCaptureExtracteur(e));                              // extracteur (25 novembre 2026)
+      else if(estImmeuble(e)) ecrireTexte(s, ligneOccupantsImmeuble(e));                                // immeuble (28 novembre 2026)
       else if(e.def.defense) ecrireTexte(s, ligneEtatDefense(e, e.camp === campJoueur).etat);         // défense antimissile (19 novembre 2026)
       else if(e.def.arme) ecrireTexte(s, (e.cible ? 'Engage une cible' : 'En veille') + ' · portée ' + e.def.portee);
       else if(e.file.length) ecrireTexte(s, e.bloque ? (e.blocage === 'places' ? 'Production suspendue : aucune place libre' : 'Production suspendue : effectif maximal atteint')
@@ -6825,7 +7193,8 @@ function ligneCaptureExtracteur(e){
 }
 function majPanneau(){
   // (Extracteur, 25 novembre 2026 : son camp entre dans la signature, la fiche est refaite quand il change de main.)
-  const sig = selection.map(e => e.id + (e.enCours ? 'c' : '') + (e.def.extracteur ? e.camp : '')).join(',');
+  // (Immeuble, 28 novembre 2026, lot 4 : son camp, le nombre d'occupants et la ruine aussi.)
+  const sig = selection.map(e => e.id + (e.enCours ? 'c' : '') + (e.def.extracteur ? e.camp : '') + (e.def.immeuble ? e.camp + e.occupants.length + (e.ruine ? 'r' : '') : '')).join(',');
   if(sig !== signaturePanneau){ signaturePanneau = sig; construirePanneau(); }
   if(mode && mode.type === 'galerie' && !galerieViseeValide()) mode = null;   // galerie détruite pendant la visée
   const curseurMini = mode && mode.type === 'galerie' ? 'crosshair' : '';      // la minicarte vise aussi
@@ -7527,7 +7896,12 @@ function ordonner(ordre){
 // =====================================================================
 const TYPES_ORDRES = ['droit', 'attaqueDeplacement', 'arret', 'ralliement', 'construire', 'produire', 'retirer',
   'pouvoir', 'pause', 'abandon', 'alliance', 'proposerTreve', 'fabriquerMissile', 'tirGalerie', 'fabriquerMunition', 'repondreInterception',
-  'fabriquerMissileLourd', 'capturer'];
+  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir'];
+// Immeubles (28 novembre 2026, lot 4) : 'occuper' {ids (fantassins de combat), cibleId (immeuble)} et 'sortir'
+// {cibleId (immeuble à soi)} ; le clic droit de fantassins sur un immeuble occupable mène à 'occuper'
+// (appliquerOrdreDroit), le bouton « Faire sortir » de la fiche à 'sortir', et l'ordinateur s'en sert (immeublesIA).
+// En ligne depuis le 29 novembre 2026 (phase 2) : codes réseau 'occuper' et 'sortir', contrôlés chez l'invité sur l'état
+// affiché, puis validés de nouveau par l'hôte comme tout ordre.
 // Extracteurs (25 novembre 2026, lot 3) : 'capturer' {ids (ouvriers), cibleId (extracteur)} ; le clic droit d'ouvriers
 // sur un extracteur neutre ou ennemi y mène aussi (appliquerOrdreDroit), et l'ordinateur s'en sert (captureIA). En
 // ligne depuis le 26 novembre 2026 (grande carte) : code réseau 'capturer', contrôlé chez l'invité sur l'état affiché,
@@ -7755,6 +8129,24 @@ function validerOrdre(camp, o){
       const m = refusCapture(camp, c.cible);
       return m ? non(m, 'cible', 'alerte') : {entites:l, cible:c.cible};
     }
+    // Immeubles (28 novembre 2026, lot 4) : mêmes contrôles que le moteur (refusOccuper), refus dit en clair.
+    case 'occuper': {
+      const l = entitesDeLOrdre(camp, o.ids, 'unite');
+      if(typeof l === 'string') return non(l, 'entites');
+      if(!l.every(admisImmeuble)) return non('Seule l’infanterie de combat entre dans un immeuble (ni ouvrier, ni soigneur, ni véhicule).', 'entites', 'alerte');
+      const c = cibleDe(); if(c.motif) return non(c.motif, 'cible');
+      const m = refusOccuper(camp, c.cible);
+      return m ? non(m, 'cible', 'alerte') : {entites:l, cible:c.cible};
+    }
+    case 'sortir': {
+      const c = cibleDe(); if(c.motif) return non(c.motif, 'cible');
+      const b = c.cible;
+      if(!estImmeuble(b)) return non('Seul un immeuble se vide de ses occupants.', 'cible', 'alerte');
+      if(b.ruine) return non('Cet immeuble est en ruine.', 'cible', 'alerte');
+      if(b.camp !== camp) return non('Cet immeuble n’est pas à vous.', 'cible', 'alerte');
+      if(!b.occupants.length) return non('Personne à faire sortir.', 'cible', 'alerte');
+      return {cible:b};
+    }
     case 'repondreInterception': {
       if(!galeriesActives()) return non(MOTIF_SANS_GALERIES, 'galerie', 'alerte');
       if(typeof o.oui !== 'boolean') return non('Champ « oui » invalide.');
@@ -7799,7 +8191,7 @@ function appliquerOrdre(camp, o, v){
       }
       return fait();
     case 'ralliement':
-      for(const b of v.entites) if(!b.def.arme) b.rally = {x:o.x, y:o.y};
+      for(const b of v.entites) if(!b.def.arme && !b.def.immeuble) b.rally = {x:o.x, y:o.y};   // (immeuble, lot 4 : jamais de ralliement)
       return fait([{x:o.x, y:o.y, couleur:'#7dff8a'}]);
     case 'construire': {
       const b = construireBatiment(camp, o.bat, o.c, o.r, v.ouvriers);
@@ -7825,6 +8217,8 @@ function appliquerOrdre(camp, o, v){
     case 'fabriquerMunition': return commanderMunition(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'defense'};
     case 'repondreInterception': return repondreInterception(camp, o.oui, o.cle) ? fait() : {ok:false, motif:'Réponse refusée.', code:'etat'};
     case 'capturer': return fait(ordonnerCapture(v.entites, v.cible));
+    case 'occuper': return fait(ordonnerOccupation(v.entites, v.cible));
+    case 'sortir': { const l = viderImmeuble(v.cible); return fait([{x:v.cible.x, y:v.cible.y, couleur:'#7dff8a'}], {n:l.length}); }
   }
   return {ok:false, motif:'Type d’ordre inconnu.', code:'invalide'};
 }
@@ -7844,13 +8238,18 @@ function ordonnerCapture(ouvriers, b){
   for(const u of ouvriers){ u.ordre = {type:'capturer', bat:b}; u.cible = null; u.chemin = null; }
   return [{x:b.x, y:b.y, couleur:'#ffd27a'}];
 }
+// Ordre « occuper » donné à des fantassins (déjà validé) ; renvoie la marque au sol.
+function ordonnerOccupation(unites, b){
+  for(const u of unites){ u.ordre = {type:'occuper', bat:b}; u.cible = null; u.chemin = null; }
+  return [{x:b.x, y:b.y, couleur:'#7dff8a'}];
+}
 // Clic droit intelligent (ancien ordreDroit, pour un camp et des entités déjà validées). Renvoie les marques
 // au sol à montrer au joueur qui a donné l'ordre.
 function appliquerOrdreDroit(camp, mes, x, y, cibleForcee){
   const retour = [];
   const unites = mes.filter(e => e.est === 'unite');
   if(!unites.length){
-    for(const b of mes) if(b.est === 'batiment' && !b.def.arme && !b.def.extracteur) b.rally = {x, y};   // (extracteur : il ne produit rien)
+    for(const b of mes) if(b.est === 'batiment' && !b.def.arme && !estAnnexe(b)) b.rally = {x, y};   // (extracteur, immeuble : ils ne produisent rien)
     retour.push({x, y, couleur:'#7dff8a'});
     return retour;
   }
@@ -7859,6 +8258,18 @@ function appliquerOrdreDroit(camp, mes, x, y, cibleForcee){
   const ouvriers = unites.filter(u => u.def.ouvrier), collecteurs = unites.filter(u => u.def.collecteur);
   // Extracteur neutre ou ennemi (25 novembre 2026, lot 3) : les ouvriers vont le capturer ; les autres unités gardent
   // leur comportement habituel (attaque s'il est ennemi, déplacement sinon). Sans extracteur, rien ne change.
+  // Immeuble neutre, ou déjà à soi (28 novembre 2026, lot 4) : l'infanterie de combat sélectionnée y entre ; les autres
+  // unités gardent leur comportement habituel. Immeuble tenu par l'ennemi : le clic droit reste « attaquer » (plus bas).
+  // Refus (plein, ruine, allié) : dit au joueur, puis l'ordre suit son cours normal (déplacement). Sans immeuble, rien ne change.
+  if(estImmeuble(cible) && !hostile(camp, cible.camp)){
+    const fantassins = unites.filter(admisImmeuble);
+    const m = fantassins.length ? refusOccuper(camp, cible) : null;
+    if(fantassins.length && !m){
+      const marques = ordonnerOccupation(fantassins, cible), autres = unites.filter(u => !admisImmeuble(u));
+      return autres.length ? marques.concat(appliquerOrdreDroit(camp, autres, x, y, cible)) : marques;
+    }
+    if(m) notifier(camp, m);
+  }
   if(ouvriers.length && estExtracteur(cible) && !refusCapture(camp, cible)){
     const marques = ordonnerCapture(ouvriers, cible);
     const autres = unites.filter(u => !u.def.ouvrier);
@@ -7975,7 +8386,9 @@ cv.addEventListener('mousemove', e => {
   // (galerie adverse fermée : pas de croix d'attaque, elle est intouchable)
   // (Extracteur capturable avec des ouvriers sélectionnés, 25 novembre 2026 : curseur « copie ».)
   const capture = !mode && estExtracteur(c) && !refusCapture(campJoueur, c) && selection.some(s => s.camp === campJoueur && s.est === 'unite' && s.def.ouvrier);
-  cv.style.cursor = capture ? 'copy' : mode ? 'crosshair' : (c && !galerieFermee(c) && hostile(campJoueur,c.camp) && selection.some(s => s.camp === campJoueur && s.est === 'unite')) ? 'crosshair' : (c ? 'pointer' : 'default');
+  // (Immeuble occupable avec de l'infanterie de combat sélectionnée, 28 novembre 2026, lot 4 : curseur « cellule ».)
+  const entree = !mode && estImmeuble(c) && !refusOccuper(campJoueur, c) && selection.some(s => s.camp === campJoueur && admisImmeuble(s));
+  cv.style.cursor = entree ? 'cell' : capture ? 'copy' : mode ? 'crosshair' : (c && !galerieFermee(c) && hostile(campJoueur,c.camp) && selection.some(s => s.camp === campJoueur && s.est === 'unite')) ? 'crosshair' : (c ? 'pointer' : 'default');
 });
 // Zoom : multiplie la distance de la caméra, entre les bornes de la vue (les mêmes pour la molette et le clavier).
 function zoomer(facteur){
@@ -8062,7 +8475,7 @@ addEventListener('keydown', e => {
   else if(k === 'o' && MISSION){ basculerObjectifs(); }
   else if(/^[1-9]$/.test(e.key)){
     if(e.ctrlKey){ e.preventDefault(); groupes[e.key] = selection.filter(s => s.camp === campJoueur && s.est === 'unite'); message('Groupe ' + e.key + ' enregistré.'); }
-    else { const g = groupes[e.key] = (groupes[e.key]||[]).filter(u => !u.mort); if(g.length) selectionner(g); }
+    else { const g = groupes[e.key] = (groupes[e.key]||[]).filter(u => !u.mort), v = g.filter(u => !u.dans); if(v.length) selectionner(v); }   // (u.dans : occupant d'immeuble, lot 4 : gardé dans le groupe, ignoré au rappel)
   }
   if(e.key.startsWith('Arrow')) e.preventDefault();
 });
@@ -9481,7 +9894,7 @@ function majSurprise(dt){
     if(S.etat === 'signes' && S.def.signes) S.def.signes(reste);
     if(reste <= 0){
       // Partie déjà jouée (un camp n'a plus de bâtiment) : la fin normale passe avant l'événement.
-      const aBat = c => ents.some(e => e.camp === c && e.est === 'batiment' && !e.mort && !estGalerie(e) && !estExtracteur(e));   // galerie, extracteur : ne comptent pas
+      const aBat = c => ents.some(e => e.camp === c && e.est === 'batiment' && !e.mort && !estGalerie(e) && !estAnnexe(e));   // galerie, extracteur, immeuble : ne comptent pas
       if(aBat(campJoueur) && campsEnJeu().some(c => hostile(campJoueur, c) && aBat(c))) S.def.declencher(); else S.instant = temps + 1;
     }
   } else if(S.etat === 'combat') majEnvahisseurs(dt);
@@ -9694,7 +10107,7 @@ function absorberBouclier(c, deg, auteur){
 // préférence pour le joueur le faisait viser le camp J toute la partie.)
 function baseVisee(u){
   // Galerie de tir (novembre 2026) : ne compte pas pour une base encore debout, et n'est pas visée fermée.
-  const aDesBats = camp => ents.some(b => b.camp === camp && b.est === 'batiment' && !b.mort && !estGalerie(b) && !estExtracteur(b));   // (extracteur : 25 novembre 2026)
+  const aDesBats = camp => ents.some(b => b.camp === camp && b.est === 'batiment' && !b.mort && !estGalerie(b) && !estAnnexe(b));   // (extracteur : 25 novembre 2026 ; immeuble : lot 4)
   const sante = (u.pv || 0) + (u.bouclier || 0);
   let changer = !u.campVise || !aDesBats(u.campVise);
   if(!changer && (temps >= (u.alterneT || 0) || (u.santeVisee || 0) - sante >= ALTERNANCE_DEGATS*((u.pvMax || 0) + (u.bouclierMax || 0)))){
@@ -9709,7 +10122,7 @@ function baseVisee(u){
     // À plus de deux camps : la base visitée il y a le plus longtemps (jamais visitée d'abord), puis la plus
     // proche, pour faire le tour de toutes les bases.
     u.vises = u.vises || {};
-    for(const b of ents) if(b.est === 'batiment' && !b.mort && !galerieFermee(b) && !estExtracteur(b) && hostile('X', b.camp) && b.camp !== exclu){
+    for(const b of ents) if(b.est === 'batiment' && !b.mort && !galerieFermee(b) && !estAnnexe(b) && hostile('X', b.camp) && b.camp !== exclu){
       const d = dist(u, b) - (b.camp === campJoueur ? PREFERENCE_JOUEUR : 0) + (u.vises[b.camp] != null ? 1e6 + u.vises[b.camp]*1e3 : 0);
       if(d < bd){ bd = d; best = b.camp; }
     }
@@ -9971,7 +10384,11 @@ function miseAJour(dt){
   if(surprise.gel) return;  // cinématique ou dialogue du mode Surprises : la simulation est figée
   temps += dt;
   for(const k in population) population[k] = 0;
-  for(const e of ents) if(e.est === 'unite' && !e.mort) population[e.camp] = (population[e.camp] || 0) + 1;
+  for(const e of ents){
+    if(e.est === 'unite'){ if(!e.mort) population[e.camp] = (population[e.camp] || 0) + 1; }
+    // Occupants d'un immeuble (lot 4) : hors de ents, ils comptent dans l'effectif de leur camp.
+    else if(e.occupants && e.occupants.length) for(const u of e.occupants) population[u.camp] = (population[u.camp] || 0) + 1;
+  }
   for(const id of campsEnJeu()){
     const C = camps[id];
     C.points += dt/45;
@@ -9983,6 +10400,7 @@ function miseAJour(dt){
     const e = ents[i]; if(e.mort) continue;
     if(e.est === 'unite') majUnite(e, dt); else majBatiment(e, dt);
   }
+  if(ENTREES_IMMEUBLES.length) traiterEntreesImmeubles();   // immeubles (lot 4) : entrées du pas ; vide sans immeuble
   separer(dt);
   // Fluidité (13 novembre 2026) : les tableaux sont compactés sur place au lieu d'être recréés par
   // filter à chaque pas. Même ordre de traitement qu'avant : la boucle à index suit la longueur
@@ -10112,10 +10530,12 @@ function verifierEliminations(){
   for(const id of campsEnJeu()){
     const C = camps[id];
     // (Extracteur, 25 novembre 2026, lot 3 : ne compte pas non plus ; à l'élimination, il redevient neutre.)
-    if(C.elimine || ents.some(e => e.camp === id && e.est === 'batiment' && !e.mort && !estGalerie(e) && !estExtracteur(e))) continue;
+    // (Immeuble, 28 novembre 2026, lot 4 : ne compte pas non plus ; à l'élimination, ses occupants sortent et il redevient neutre.)
+    if(C.elimine || ents.some(e => e.camp === id && e.est === 'batiment' && !e.mort && !estGalerie(e) && !estAnnexe(e))) continue;
     C.elimine = true; C.elimineT = temps;
     for(const g of ents) if(g.camp === id && !g.mort && estGalerie(g)) tuer(g, null);
     rendreExtracteursNeutres(id);
+    rendreImmeublesNeutres(id);
     notifier('tous', v => ({texte:(id === v ? 'Votre camp' : 'Le camp ' + nomCamp(id).toLowerCase() + ' (' + faction(id).nom + (camps[id].equipe ? ', équipe ' + camps[id].equipe : '') + ')') + ' est éliminé.',
       genre:id === v || allies(id, v) ? 'alerte' : 'succes'}));
   }
@@ -10384,6 +10804,8 @@ const TEXTE_COMMANDES = `
  sans ordre, ils soignent seuls les blessés proches<br>
  <b>Ouvriers</b> : clic droit sur un extracteur neutre ou ennemi (grande carte) : le capturer, en restant 10 s à côté ;
  il rapporte ensuite 10 réserves toutes les 5 s<br>
+ <b>Fantassins de combat</b> : clic droit sur un immeuble vide ou à vous (grande carte) : y entrer, 5 au plus ; ils tirent
+ des fenêtres et l’immeuble encaisse à leur place · fiche de l’immeuble : « Faire sortir »<br>
  <b>Clic droit</b> avec un bâtiment sélectionné : point de ralliement<br>
  <b>A</b> puis clic : attaque-déplacement · <b>S</b> : arrêt (avions : retour à l’aéroport)<br>
  <b>Ctrl + 1…9</b> : créer un groupe · <b>1…9</b> : le rappeler<br>
@@ -10523,6 +10945,10 @@ function demarrer(facJ, config, options){
   // 2026 : posés par l'hôte (demarrerHote, monde de l'hôte du mode ?echo) ; l'invité n'appelle jamais demarrer, il les
   // reçoit par les instantanés.
   if(!MISSION && !window.MODE_DEMO) poserExtracteurs(CARTE);
+  // Immeubles à occuper (28 novembre 2026, lot 4) : escarmouche sur une carte à champ « immeubles ». Ailleurs (autres
+  // cartes, missions, vitrine) rien n'est créé, ni aucun tirage au hasard fait. En ligne depuis le 29 novembre 2026
+  // (phase 2) : posés par l'hôte, comme les extracteurs ; l'invité les reçoit par les instantanés.
+  if(!MISSION && !window.MODE_DEMO) poserImmeubles(CARTE);
   statsCamps = {};   // statistiques de fin, par camp (les unités de départ ne comptent pas)
   el('menu').classList.add('cache');
   for(const id of ['barre','panneau','mini']) el(id).classList.remove('cache');
@@ -10834,7 +11260,8 @@ function tablesReseau(){
   // autres cartes s'encode octet pour octet comme avant.)
   const t = {unites:Object.keys(UNITES), batiments:Object.keys(BATIMENTS), camps:['J', 'I', 'K', 'L', 'N', 'X', 'M', 'O', 'P', 'Q'],
     pouvoirs:[...pouvoirs].sort(), projectiles:PROJECTILES_RESEAU, armes:[...armes].sort(), effets:EFFETS_RESEAU};
-  t.batimentsCodec = t.batiments.concat(['extracteur']);
+  // (29 novembre 2026, lot 4 en ligne : l'immeuble, non énumérable lui aussi, après l'extracteur ; indices d'avant inchangés.)
+  t.batimentsCodec = t.batiments.concat(['extracteur', 'immeuble']);
   t.armesEffet = [null].concat(t.armes); t.roles = [null].concat([...roles].sort());
   t.ensembleArmes = new Set(t.armes);
   return (tablesReseau.t = t);
@@ -11000,6 +11427,9 @@ function fabriquerInstantane(){
       if(e.def.extracteur){ const K = e.capture, Cp = camps[e.camp], rapporte = !!Cp && !Cp.elimine && CAMPS_JOUEURS.includes(e.camp);
         r.extr = {capture:K ? {camp:K.camp && CAMPS_JOUEURS.includes(K.camp) ? K.camp : null, t:K.t || 0, conteste:K.conteste === true} : null,
           versementT:rapporte ? temps - (e.revenuT || 0) : null}; }
+      // Immeuble (29 novembre 2026, lot 4 en ligne) : ruine et occupants (identifiant, type, PV), extension du codec
+      // (qImmeuble, bit 7 de l'octet de drapeaux du bâtiment). Les occupants ne sont pas dans etat.unites (hors de ents).
+      if(e.def.immeuble) r.imm = {ruine:!!e.ruine, occupants:e.occupants.map(u => ({id:u.id, type:u.type, pv:u.pv, pvMax:u.pvMax}))};
       etat.batiments.push(r);
     }
   }
@@ -11074,7 +11504,8 @@ const CODES_ORDRES = {droit:'droit', attaqueDeplacement:'attaqueDep', arret:'arr
   // Galeries de tir et défense antimissile en ligne (20 novembre 2026) ; mêmes codes dans REGLAGES.typesOrdres (reseau.js).
   fabriquerMissile:'fabMissile', tirGalerie:'tirGalerie', fabriquerMunition:'fabMunition', repondreInterception:'repInter',
   fabriquerMissileLourd:'fabLourd',   // lot B en ligne (22 novembre 2026) ; même code dans REGLAGES.typesOrdres
-  capturer:'capturer'};               // extracteurs en ligne (26 novembre 2026) ; même code dans REGLAGES.typesOrdres
+  capturer:'capturer',                // extracteurs en ligne (26 novembre 2026) ; même code dans REGLAGES.typesOrdres
+  occuper:'occuper', sortir:'sortir'}; // immeubles en ligne (29 novembre 2026, lot 4) ; mêmes codes dans REGLAGES.typesOrdres
 const TYPES_ORDRES_RESEAU = Object.assign(Object.create(null), Object.fromEntries(Object.entries(CODES_ORDRES).map(([t, c]) => [c, t])));
 function ordreVersReseau(o){
   const code = Object.prototype.hasOwnProperty.call(CODES_ORDRES, o.type) ? CODES_ORDRES[o.type] : null;
@@ -11167,11 +11598,13 @@ function confierCampAOrdinateur(camp, niveau){
 // cle -> {oui, t} réponses du joueur pas encore confirmées par l'hôte (défense en ligne, 20 novembre 2026).
 const invite = {tampon:[], courant:null, precedent:null, Ta:0, init:false, pause:false, index:new Map(), morts:false,
   verifT:1, recus:0, appliques:0, recalages:0, extrapolations:0, reculs:0, resynchros:0, rejetes:0, jetes:0, ecarts:[], dernierRecu:0, elim:new Map(),
-  interceptions:[], reponsesLocales:{}};
+  interceptions:[], reponsesLocales:{}, dedans:new Map()};
+// dedans (29 novembre 2026, lot 4 en ligne) : id -> unité de l'invité entrée dans un immeuble (hors de ents et de l'index,
+// le même objet revient dans ents à sa sortie : ni effet de mort, ni fantôme dans la sélection ou les groupes).
 function reinitialiserInvite(){
   Object.assign(invite, {tampon:[], courant:null, precedent:null, Ta:0, init:false, pause:false, index:new Map(), morts:false,
     verifT:1, recus:0, appliques:0, recalages:0, extrapolations:0, reculs:0, resynchros:0, rejetes:0, jetes:0, ecarts:[], dernierRecu:0, elim:new Map(),
-    interceptions:[], reponsesLocales:{}});
+    interceptions:[], reponsesLocales:{}, dedans:new Map()});
 }
 // Élimination sûre chez l'invité (défaut du 14 novembre 2026, troisième tour) : un seul instantané faux (forgé par un
 // joueur qui a le code, limite L3) ne suffit plus à afficher une défaite ou une victoire définitive.
@@ -11210,6 +11643,7 @@ function uniteRecue(u){
 function batimentRecu(b){
   if(!b || !entierEntre(b.id, 1, 65535) || !aCle(BATIMENTS, b.type) || !aCle(camps, b.camp)) return null;
   if(b.type === 'extracteur' && !extracteursCarte(CARTE).length) return null;   // pas d'extracteur sur une carte qui n'en a pas
+  if(b.type === 'immeuble' && !immeublesCarte(CARTE).length) return null;       // ni d'immeuble (29 novembre 2026, lot 4)
   if(!entierEntre(b.c, 0, COLS - 1) || !entierEntre(b.r, 0, LIGNES - 1) || !(estNombre(b.pvMax) && b.pvMax > 0)) return null;
   const r = Object.assign({}, b);
   r.pv = bornerNb(b.pv, 0, b.pvMax, 0); r.progres = bornerNb(b.progres, 0, 1, 1); r.avancement = bornerNb(b.avancement, 0, 1, 0);
@@ -11220,7 +11654,26 @@ function batimentRecu(b){
   r.para = batterieRecue(b);
   r.intT = r.para && estNombre(b.intT) ? bornerNb(b.intT, 0, 1e7, 0) : null;
   r.extr = extracteurRecu(b);
+  r.imm = immeubleRecu(b);
   return r;
+}
+// État d'un immeuble reçu (29 novembre 2026, lot 4 en ligne) : seulement pour un immeuble (sinon null, y compris un état
+// d'immeuble posé sur un autre bâtiment) ; ruine booléenne stricte ; occupants : IMMEUBLE.places au plus, identifiants
+// 1-65535 distincts, infanterie de combat seulement, PV bornés à ceux du type ; une ruine n'a pas d'occupant.
+// Fonction pure.
+function immeubleRecu(b){
+  const e = b.imm, D = BATIMENTS[b.type];
+  if(!D || !D.immeuble) return null;
+  const ruine = !!(e && typeof e === 'object' && e.ruine === true), occupants = [], vus = new Set();
+  if(!ruine && e && Array.isArray(e.occupants)) for(const o of e.occupants.slice(0, IMMEUBLE.places)){
+    if(!o || !entierEntre(o.id, 1, 65535) || vus.has(o.id) || !aCle(UNITES, o.type) || !admisImmeuble({est:'unite', def:UNITES[o.type]})) continue;
+    vus.add(o.id);
+    const pvMax = UNITES[o.type].pv;
+    // (Le codec rend une fraction, pvMax = 1 ; remise à l'échelle des PV du type.)
+    const f = estNombre(o.pv) && estNombre(o.pvMax) && o.pvMax > 0 ? o.pv/o.pvMax : 1;
+    occupants.push({id:o.id, type:o.type, pv:bornerNb(f*pvMax, 0, pvMax, pvMax), pvMax});
+  }
+  return {ruine, occupants};
 }
 // État d'un extracteur reçu (26 novembre 2026, grande carte en ligne) : seulement pour un extracteur ; camp qui capture
 // parmi les camps de la partie (ou null), s de capture bornées à la durée, contestée booléen strict, heure du dernier
@@ -11344,6 +11797,9 @@ function creerBatimentInvite(r){
   // 2026 : Batterie Zénith de même.)
   if(D.defense && GENRES_BATTERIES.includes(D.defense.genre)) b.para = {stock:0, fab:0, fabT:0, autorise:{}};
   if(D.extracteur) Object.assign(b, {capture:null, revenuT:0});   // extracteur (26 novembre 2026) : comme creerBatiment
+  // Immeuble (29 novembre 2026, lot 4) : comme creerBatiment ; le nom du quartier, qui ne voyage pas, est relu dans la
+  // carte (même case).
+  if(D.immeuble){ const q = immeublesCarte(CARTE).find(e => e.c === r.c && e.r === r.r); Object.assign(b, {occupants:[], ruine:false, quartier:q && typeof q.nom === 'string' ? q.nom : null}); }
   empreinteBatiment(b, true);
   ents.push(b); invite.index.set(b.id, b);
   return b;
@@ -11385,6 +11841,40 @@ function majBatimentInvite(b, r){
   // Extracteur (26 novembre 2026) : capture en cours et revenu, tels que l'hôte les tient (anneau, fiche). Son
   // propriétaire est b.camp, recopié plus haut (modèle et minicarte suivent).
   if(b.def.extracteur){ const q = r.extr; b.capture = q && q.capture ? Object.assign({}, q.capture) : null; b.versementT = q ? q.versementT : null; }
+}
+// Immeuble chez l'invité (29 novembre 2026, lot 4 en ligne) : ruine et occupants tels que l'hôte les tient. Un occupant
+// est une unité de l'invité hors de ents et de l'index (invite.dedans) : celle qui vient d'entrer est retirée SANS effet
+// de mort et ôtée de la sélection (le rappel d'un groupe l'ignore : u.dans) ; un occupant déjà dedans quand l'invité
+// arrive ou revient (monde refait à neuf) est créé directement hors de ents. Fiche, fanion, minicarte et ruine lisent
+// les mêmes champs que chez l'hôte (b.occupants, b.ruine, b.camp).
+function occupantsInvite(b, r, s){
+  const q = r.imm, l = [], debout = b.immVu === true && b.ruine === false;   // immVu : état déjà reçu une fois
+  b.ruine = !!(q && q.ruine); b.immVu = true;
+  // (Relecture du 29 novembre 2026 : l'effondrement se voit aussi chez l'invité ; l'hôte joue ses effets hors du
+  // journal réseau. Seulement pour un immeuble vu debout juste avant, pas pour une ruine déjà là à l'arrivée.)
+  if(debout && b.ruine) effetsDeMort(b);
+  if(q) for(const o of q.occupants){
+    if(s.unites.has(o.id)) continue;   // dedans et dehors à la fois (impossible chez l'hôte) : ignoré
+    let u = invite.dedans.get(o.id);
+    if(u && u.type !== o.type){ invite.dedans.delete(o.id); u = null; }
+    if(!u){
+      const v = invite.index.get(o.id);
+      if(v && v.est === 'unite' && !v.mort && v.type === o.type){
+        u = v;
+        const i = ents.indexOf(u); if(i >= 0) ents.splice(i, 1);
+        invite.index.delete(o.id);
+        if(u.selectionne){ u.selectionne = false; selectionner(selection.filter(x => x !== u)); }
+      } else if(!v){
+        u = creerUniteInvite({id:o.id, type:o.type, camp:b.camp, x:b.x, y:b.y, angle:Math.PI/2, angleT:Math.PI/2, pv:o.pv, pvMax:o.pvMax, rang:0});
+        const i = ents.lastIndexOf(u); if(i >= 0) ents.splice(i, 1);
+        invite.index.delete(o.id);
+      } else continue;
+      invite.dedans.set(o.id, u);
+    }
+    u.dans = b; u.camp = b.camp; u.pv = o.pv; u.pvMax = o.pvMax; u.x = b.x; u.y = b.y; u.cible = null;
+    l.push(u);
+  }
+  b.occupants = l;
 }
 // Invité, à chaque image (26 novembre 2026) : s accumulées vers le prochain versement d'un extracteur (fiche), déduites
 // de l'heure du dernier versement reçue, comme majExtracteurs les tient chez l'hôte. Sans extracteur, ne fait rien.
@@ -11434,10 +11924,14 @@ function appliquerInstantane(s){
     if(!C.recharges) C.recharges = {};
     for(const k in c.recharges) C.recharges[k] = c.recharges[k];
   }
+  // Immeubles (29 novembre 2026, lot 4 en ligne) : occupants annoncés par les immeubles de cet instantané. Une unité
+  // absente de l'instantané parce qu'elle y est entrée n'est pas morte : retirée sans effet de mort (plus bas).
+  const occSnap = new Map();
+  for(const r of s.batiments.values()) if(r.imm) for(const o of r.imm.occupants) if(!s.unites.has(o.id)) occSnap.set(o.id, r.id);
   for(let i = 0; i < ents.length; i++){
     const e = ents[i];
     if(e.mort) continue;
-    if(!(e.est === 'unite' ? s.unites.has(e.id) : s.batiments.has(e.id))) mourirInvite(e);
+    if(!(e.est === 'unite' ? s.unites.has(e.id) : s.batiments.has(e.id))){ if(e.est === 'unite' && occSnap.has(e.id)) continue; mourirInvite(e); }
   }
   // Un identifiant qui change de genre ou de type (impossible chez l'hôte, possible dans un message forgé) : l'ancienne
   // entité disparaît, la nouvelle est créée.
@@ -11446,9 +11940,17 @@ function appliquerInstantane(s){
     if(b && (b.est !== 'batiment' || b.type !== r.type)){ mourirInvite(b); b = null; }
     if(!b){ if(!aCle(BATIMENTS, r.type)) continue; b = creerBatimentInvite(r); }
     majBatimentInvite(b, r);
+    if(b.def.immeuble) occupantsInvite(b, r, s);
   }
+  for(const id of [...invite.dedans.keys()]) if(!occSnap.has(id) && !s.unites.has(id)) invite.dedans.delete(id);   // disparu (n'arrive pas chez l'hôte)
   for(const [id, r] of s.unites){
     let u = invite.index.get(id);
+    // Sortie d'un immeuble : le même objet revient dans ents (sans création ni effet), à sa nouvelle position.
+    if(!u && invite.dedans.has(id)){
+      u = invite.dedans.get(id); invite.dedans.delete(id);
+      u.dans = null; u.x = r.x; u.y = r.y; u._ox = 0; u._oy = 0; u._ext = false;
+      if(u.est === 'unite' && u.type === r.type){ ents.push(u); invite.index.set(id, u); } else u = null;
+    }
     if(u && (u.est !== 'unite' || u.type !== r.type)){ mourirInvite(u); u = null; }
     if(!u){ if(!aCle(UNITES, r.type)) continue; u = creerUniteInvite(r); }
     majUniteInvite(u, r);
@@ -11682,7 +12184,8 @@ function envoyerOrdreInvite(camp, ordre){
   // Capture d'un extracteur (26 novembre 2026, grande carte en ligne) : contrôlée sur l'état affiché par le même
   // validerOrdre que le solo (ouvriers du camp, extracteur neutre ou ennemi), refus dit tout de suite ; l'hôte la
   // valide de nouveau sur son propre état.
-  if(ordre.type === 'capturer'){
+  // (Immeubles, 29 novembre 2026, lot 4 en ligne : « occuper » et « sortir » de même.)
+  if(ordre.type === 'capturer' || ordre.type === 'occuper' || ordre.type === 'sortir'){
     let v;
     try { v = validerOrdre(camp, ordre); } catch(err){ v = {motif:'Ordre illisible.', code:'invalide'}; }
     if(v.motif) return {ok:false, motif:v.motif, code:v.code, genre:v.genre};
