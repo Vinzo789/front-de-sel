@@ -1903,6 +1903,17 @@ class SalonHote extends Diffuseur {
     if('niveau' in champs) s.niveau = champs.niveau;
     this._publierDescription(); return true;
   }
+  // Options de partie publiées dans la description (champ « extra »), modifiables tant que le salon est ouvert
+  // (29 novembre 2026 : réserves de départ, charge des collecteurs, galeries ; l'invité les reçoit comme structure
+  // simple bornée, § 4.1 ; les données de lancement, « debut », restent seules à faire foi).
+  definirExtra(extra){
+    if(this.etat !== 'ouvert') return false;
+    const s = extra == null ? {ok:true, v:null} : simplifier(extra); if(!s.ok) return false;
+    // Un changement réel retire le « prêt » des invités : personne n'est lancé dans une partie dont les réglages ont
+    // changé après son accord (relecture du 29 novembre 2026). L'hôte n'a pas de « prêt ».
+    if(JSON.stringify(s.v) !== JSON.stringify(this.o.extra == null ? null : this.o.extra)) for(const g of this.sieges) if(g.id && !g.hote) g.pret = false;
+    this.o.extra = s.v; this._publierDescription(); return true;
+  }
   expulser(i, motif){
     const s = this.sieges[i]; if(!s || s.hote || !s.id) return false;
     this.expulses.add(s.id);

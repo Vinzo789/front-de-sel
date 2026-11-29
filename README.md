@@ -38,6 +38,12 @@ la bibliothèque 3D three.js est chargée au démarrage.
   radar, jusqu'à 75 % avec trois).
 - Escarmouche en ligne, de 2 à 4 joueurs (voir plus bas).
 
+Groupes d'unités : sélectionner des unités, puis tenir 2 secondes une touche
+du pavé numérique (0 à 9) pour enregistrer le groupe ; un appui court sur la
+même touche le rappelle. Un clavier sans pavé numérique n'a pas de groupes.
+Le pointeur devient un viseur rouge quand un clic droit donnerait l'ordre
+d'attaquer.
+
 Le bouton « Commandes », en jeu, donne la liste des touches. La touche F11 du
 navigateur passe en plein écran, ce qui rend le défilement à la souris plus
 confortable.
@@ -70,6 +76,10 @@ compte : seul un pseudonyme est demandé.
   coche « Galeries de tir » dans le salon, avant de lancer la partie.
 - L'hôte peut changer la difficulté des ordinateurs en cours de partie (liste
   à côté du bouton Pause) ; tous les joueurs en sont prévenus.
+- L'hôte règle aussi, dans le salon, les réserves de départ (de 0 à 2 500) et
+  la charge des collecteurs (50 ou 100 par voyage). Les invités voient ces
+  réglages dans le salon avant de se dire prêts. À 100, le revenu de tous les
+  camps double et les parties sont nettement plus courtes.
 - Les campagnes et le mode « Surprises » restent en solo.
 
 Le détail, les limites connues et ce qui a été vérifié sont dans

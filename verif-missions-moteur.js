@@ -6005,9 +6005,11 @@ function testerImmeubles(quoi, duree, graine, niveauxVoulus){
     const r = occuper('J', [u], b);
     const t = jusqua(() => u.dans === b, 30);
     miseAJour(0.05);
-    // Rappel du groupe 1 (touche « 1 ») : l'occupant y reste mais n'est pas sélectionné.
+    // Rappel du groupe 1 : l'occupant y reste mais n'est pas sélectionné. (29 novembre 2026, lot « confort » : les
+    // groupes ne se rappellent plus par la touche « 1 » de la rangée du haut mais par un appui court sur le pavé
+    // numérique ; l'essai passe par les mêmes fonctions que cette touche, groupeAppui puis groupeRelache.)
     const compagnon = pres('operateur', 'J', b, 0, b.rayon + 200); groupes['1'].push(compagnon);
-    document.dispatchEvent(new KeyboardEvent('keydown', {key:'1', bubbles:true}));
+    groupeAppui('1', 0); groupeRelache('1', 100);
     const rappel = selection.slice();
     V('entrée : ordre accepté, l’unité va au pied du mur et entre (' + (t === null ? '—' : t.toFixed(2)) + ' s) ; hors de ents et de la sélection ; gardée dans son groupe, ignorée au rappel',
       r.ok && t !== null && dedansOk([u], b) && !u.selectionne && groupes['1'].includes(u) && !rappel.includes(u) && rappel.includes(compagnon), {r:r.ok, t, rappel:rappel.map(e => e.id)});
@@ -6349,6 +6351,347 @@ function testerImmeubles(quoi, duree, graine, niveauxVoulus){
   }
 }
 window.testerImmeubles = testerImmeubles;
+
+// ---------------------------------------------------------------------
+//  Lot « confort » (29 novembre 2026) : cinq demandes du propriétaire du 28 novembre. À lancer depuis la page de
+//  l'escarmouche, front-de-sel.html?verif (n'importe quelle carte ; références prises sur la carte par défaut) :
+//    testerConfort()            → avions avec deux aéroports (fiche de l'aéroport plein), groupes au pavé numérique
+//                                 (appui long de 2 s, appui court, anciens raccourcis supprimés), curseur d'attaque,
+//                                 tolérance de clic des unités au sol, réglages de l'hôte (réserves, collecteurs)
+//    testerConfortEnLigne('c')  → promesse, rapport aussi dans RESULTATS.c : un vrai salon de reseau.js dans la
+//                                 boucle locale (Reseau.simuler, sans serveur) ; réglages lus par l'invité dans la
+//                                 description du salon, puis dans les données de lancement
+//  Aucun des deux ne lance de partie d'ordinateurs : rien ici ne dépend du hasard. testerConfort() remet en place la
+//  sélection (vide), les groupes (vides : la partie qui les portait est remplacée), le mode, les réglages et la table
+//  du collecteur ; il laisse une partie de démonstration chargée, comme les autres essais. Renvoie une liste de verdicts {nom, ok, detail}.
+// ---------------------------------------------------------------------
+function testerConfort(){
+  if(MISSION) return [{nom:'page', ok:false, detail:'testerConfort se lance depuis la page d’escarmouche (?verif), pas depuis une mission'}];
+  const verdicts = [];
+  const V = (nom, ok, detail) => { verdicts.push({nom, ok:!!ok, detail:typeof detail === 'string' ? detail : JSON.stringify(detail)}); };
+  const liste2 = [{id:'J', faction:'halden', equipe:'A', ia:false}, {id:'I', faction:'karsk', equipe:'B', ia:true}];
+  const avant = {enJeu, partieFinie, mode, reservesDepart, chargeCollecteurs, vue:Object.assign({}, R3D.vue), salon:enLigne.salon, vueSalon:enLigne.vue, config:enLigne.config,
+    galeriesEnLigne, curseur:cv.style.cursor, curseurCle, victoire:window.enregistrerVictoire};
+  window.enregistrerVictoire = () => {};
+  try {
+    essaisAvions(); essaisGroupes(); essaisCurseur(); essaisClic(); essaisReglages();
+  } catch(err){
+    V('exécution de l’essai', false, 'ERREUR ' + err.message + ' | ' + String(err.stack || '').split('\n').slice(1, 3).join(' | '));
+  } finally {
+    enJeu = avant.enJeu; partieFinie = avant.partieFinie; window.enregistrerVictoire = avant.victoire; enLigne.config = avant.config;
+    mode = avant.mode; reservesDepart = avant.reservesDepart; chargeCollecteurs = avant.chargeCollecteurs;
+    Object.assign(R3D.vue, avant.vue); enLigne.salon = avant.salon; enLigne.vue = avant.vueSalon; galeriesEnLigne = avant.galeriesEnLigne;
+    cv.style.cursor = avant.curseur; curseurCle = avant.curseurCle;
+    annulerAppuisGroupe(); selectionner([]); groupes = {};
+    appliquerChargeCollecteurs(COLLECTEUR_HABITUEL.capacite);
+    for(const [id, v] of [['reservesDepart', reservesDepart], ['chargeCollecteurs', chargeCollecteurs]]){ const c = el(id); if(c) c.value = String(v); }
+    const z = el('ecranSalon'); if(z && !enLigne.salon) z.innerHTML = '';   // écran du salon dessiné par l'essai
+  }
+  return verdicts;
+
+  // Scène : J (joueur, Halden) contre I (Karsk), ordinateur arrêté, plus aucune unité, réserves larges.
+  function scene(){
+    reinitialiserPartie();
+    demarrer('halden', liste2);
+    for(const id in etatsIA) etatsIA[id].active = false;
+    for(const e of ents) if(e.est === 'unite') e.mort = true;
+    miseAJour(0.05);
+    projectiles.length = 0; mode = null; selectionner([]);
+    for(const id of campsEnJeu()) camps[id].reserves = 50000;
+  }
+  function qg(id){ return ents.find(e => e.camp === id && e.type === 'qg' && !e.mort); }
+  function poser(type, camp, dx, dy){ const q = qg('J'), p = trouverEmplacement(type, {x:q.x + dx, y:q.y + dy}); return creerBatiment(type, camp, p.c, p.r, true); }
+  function unite(type, camp, dx, dy){ const q = qg('J'), p = pointLibre(q.x + dx, q.y + dy); return creerUnite(type, camp, p.x, p.y); }
+  function boutonFiche(typeU){ return [...el('actions').querySelectorAll('button.act')].find(b => b.dataset.unite === typeU); }
+  function fiche(b){ selectionner([b]); construirePanneau(); rafraichirPanneau(); }
+  function avionsCommandes(b){ return avionsDe(b).length + b.file.filter(t => UNITES[t].avion).length; }
+
+  // ---- 1. Avions : autant que de places, avec plusieurs aéroports (défaut de la fiche de l'aéroport plein) ----
+  function essaisAvions(){
+    scene();
+    const A = poser('aeroport', 'J', 300, 0), av = 'f15';
+    for(let i = 0; i < 3; i++) executerOrdre('J', {type:'produire', batId:A.id, unite:av});
+    fiche(A);
+    let b = boutonFiche(av);
+    V('avions : un seul aéroport, trois avions commandés : bouton de sa fiche grisé', b && b.classList.contains('grise') && aeroportPlein(A) && aeroportDeRechange(A, av) === null, {classe:b && b.className, file:A.file});
+    b.click();
+    V('avions : un seul aéroport plein : le clic ne commande rien', avionsCommandes(A) === 3, {file:A.file});
+    const B = poser('aeroport', 'J', 300, 420);
+    fiche(A); b = boutonFiche(av);
+    V('avions : aéroport plein sélectionné, second aéroport vide : le bouton de la fiche n’est PAS grisé', b && !b.classList.contains('grise'), {classe:b && b.className});
+    b.click();
+    V('avions : le clic sur la fiche de l’aéroport plein commande l’avion dans l’autre aéroport', avionsCommandes(A) === 3 && avionsCommandes(B) === 1, {A:A.file, B:B.file});
+    b.click(); b.click(); rafraichirPanneau();
+    V('avions : six avions commandés avec deux aéroports (trois chacun)', avionsCommandes(A) === 3 && avionsCommandes(B) === 3, {A:A.file, B:B.file});
+    V('avions : les deux aéroports pleins : bouton grisé', boutonFiche(av).classList.contains('grise'), {classe:boutonFiche(av).className});
+    boutonFiche(av).click();
+    V('avions : le septième est refusé', avionsCommandes(A) + avionsCommandes(B) === 6, {A:A.file, B:B.file});
+    const r = executerOrdre('J', {type:'produire', batId:A.id, unite:av});
+    V('avions : un ordre qui désigne un aéroport plein reste refusé par le moteur', r.ok === false, {ok:r.ok, motif:r.motif});
+    // Jusqu'au bout : les six avions sortent et se rangent, trois par aéroport.
+    const t0 = temps; while(temps - t0 < 400 && (A.file.length || B.file.length)) miseAJour(0.05);
+    V('avions : les six avions sont produits, trois sur chaque aéroport', avionsDe(A).length === 3 && avionsDe(B).length === 3, {A:avionsDe(A).length, B:avionsDe(B).length, duree:Math.round(temps - t0)});
+    // Clic droit sur la fiche de l'aéroport plein : l'avion commandé dans l'autre aéroport s'en retire aussi.
+    scene();
+    const A3 = poser('aeroport', 'J', 300, 0), B3 = poser('aeroport', 'J', 300, 420);
+    for(let i = 0; i < 3; i++) executerOrdre('J', {type:'produire', batId:A3.id, unite:av});
+    const t3 = temps; while(temps - t3 < 400 && A3.file.length) miseAJour(0.05);   // les trois avions de A sortent : sa file est vide
+    fiche(A3); boutonFiche(av).click();
+    const commande = B3.file.filter(t => t === av).length, payees = camps.J.reserves;
+    boutonFiche(av).dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}));
+    V('avions : clic droit sur la fiche de l’aéroport plein : la commande passée à l’autre aéroport est retirée, réserves rendues', avionsDe(A3).length === 3 && A3.file.length === 0 && commande === 1 && B3.file.length === 0 && avionsDe(B3).length === 0 && camps.J.reserves === payees + UNITES[av].cout, {avionsA:avionsDe(A3).length, commande, fileB:B3.file, rendu:camps.J.reserves - payees});
+    // File pleine (cinq commandes) sans que les places soient prises : la commande part aussi dans l'autre aéroport.
+    scene();
+    const A4 = poser('aeroport', 'J', 300, 0), B4 = poser('aeroport', 'J', 300, 420), he0 = faction('J').production.aeroport.find(t => UNITES[t].forme === 'helico');
+    for(let i = 0; i < 3; i++) executerOrdre('J', {type:'produire', batId:A4.id, unite:av});
+    for(let i = 0; i < 2; i++) executerOrdre('J', {type:'produire', batId:A4.id, unite:he0});
+    fiche(A4); boutonFiche(he0).click();
+    V('hélicoptères : file de l’aéroport pleine (cinq commandes), second aéroport vide : commande dans l’autre', A4.file.length === 5 && !helicosPlein(A4) && B4.file.filter(t => t === he0).length === 1, {A:A4.file, B:B4.file});
+    const cas = poser('caserne', 'J', -300, 0), cas2 = poser('caserne', 'J', -300, 300);
+    for(let i = 0; i < 5; i++) executerOrdre('J', {type:'produire', batId:cas.id, unite:'operateur'});
+    V('autres bâtiments : une caserne à la file pleine ne renvoie rien ailleurs (seuls les aéroports le font)', aeroportDeRechange(cas, 'operateur') === null && cas2.file.length === 0, {});
+    // Hélicoptères (même forme de défaut, quatre par aéroport) : A a ses quatre, B en reçoit un.
+    scene();
+    const A2 = poser('aeroport', 'J', 300, 0), B2 = poser('aeroport', 'J', 300, 420), he = faction('J').production.aeroport.find(t => UNITES[t].forme === 'helico');
+    for(let i = 0; i < HELICOS_PAR_AEROPORT; i++) executerOrdre('J', {type:'produire', batId:A2.id, unite:he});
+    fiche(A2); b = boutonFiche(he);
+    const grisH = b.classList.contains('grise'); b.click();
+    V('hélicoptères : aéroport à quatre hélicoptères, second aéroport vide : bouton utilisable, commande dans l’autre', helicosPlein(A2) && !grisH && B2.file.filter(t => t === he).length === 1, {he, grisH, A:A2.file, B:B2.file});
+  }
+
+  // ---- 2. Groupes au pavé numérique ----
+  function essaisGroupes(){
+    scene();
+    const u1 = unite('operateur', 'J', 0, 260), u2 = unite('operateur', 'J', 60, 260), u3 = unite('javelot', 'J', 120, 260);
+    const ids = l => (l || []).map(u => u.id).join(',');
+    groupes = {}; annulerAppuisGroupe();
+    selectionner([u1, u2]);
+    groupeAppui('3', 1000); groupeTic(2999);
+    V('groupes : touche tenue 1,999 s : rien n’est encore enregistré', groupes['3'] === undefined, {g:ids(groupes['3'])});
+    groupeTic(3000);
+    V('groupes : touche tenue 2 s : la sélection est enregistrée, sans attendre le relâchement', ids(groupes['3']) === ids([u1, u2]), {g:ids(groupes['3'])});
+    selectionner([u3]); groupeTic(3500); groupeRelache('3', 3600);
+    V('groupes : relâcher après un appui long ne rappelle pas le groupe et ne l’enregistre pas une seconde fois', ids(selection) === ids([u3]) && ids(groupes['3']) === ids([u1, u2]), {sel:ids(selection), g:ids(groupes['3'])});
+    groupeAppui('3', 5000); groupeTic(5200);
+    V('groupes : appui court, touche encore enfoncée : la sélection ne bouge pas', ids(selection) === ids([u3]), {sel:ids(selection)});
+    groupeRelache('3', 5300);
+    V('groupes : appui court relâché : le groupe est rappelé', ids(selection) === ids([u1, u2]), {sel:ids(selection)});
+    selectionner([u3]); groupeAppui('3', 7000); groupeRelache('3', 8999);
+    V('groupes : appui de 1,999 s relâché : rappel, le groupe n’est pas remplacé', ids(selection) === ids([u1, u2]) && ids(groupes['3']) === ids([u1, u2]), {sel:ids(selection)});
+    selectionner([u3]); groupeAppui('7', 10000); groupeRelache('7', 12000);
+    V('groupes : appui de 2 s relâché sans qu’une image soit passée : enregistré quand même', ids(groupes['7']) === ids([u3]) && ids(selection) === ids([u3]), {g:ids(groupes['7'])});
+    selectionner([]); groupeAppui('3', 13000); groupeTic(15000); groupeRelache('3', 15100);
+    V('groupes : appui long sans unité sélectionnée : le groupe n’est pas effacé', ids(groupes['3']) === ids([u1, u2]) && selection.length === 0, {g:ids(groupes['3'])});
+    const ennemi = unite('conscrit', 'I', 0, 330);
+    selectionner([ennemi]); groupeAppui('8', 16000); groupeTic(18000); groupeRelache('8', 18100);
+    V('groupes : une unité ennemie sélectionnée n’entre pas dans un groupe', groupes['8'] === undefined, {g:ids(groupes['8'])});
+    u1.mort = true; selectionner([]); groupeAppui('3', 20000); groupeRelache('3', 20100);
+    V('groupes : une unité morte sort du groupe au rappel', ids(selection) === ids([u2]) && ids(groupes['3']) === ids([u2]), {sel:ids(selection)});
+    selectionner([u2, u3]); groupeAppui('0', 21000); groupeTic(23000); groupeRelache('0', 23100);
+    V('groupes : la touche 0 du pavé fait un dixième groupe', ids(groupes['0']) === ids([u2, u3]), {g:ids(groupes['0'])});
+    // Vraies touches (événements du clavier fabriqués) : il faut une partie « en cours » pour l'écouteur.
+    const touche = (type, code, key, plus) => dispatchEvent(new KeyboardEvent(type, Object.assign({code, key, bubbles:true, cancelable:true}, plus || {})));
+    enJeu = true; partieFinie = false;
+    selectionner([u3]);
+    touche('keydown', 'Numpad3', '3'); touche('keyup', 'Numpad3', '3');
+    V('clavier : pavé 3, appui court : le groupe 3 est rappelé', ids(selection) === ids([u2]), {sel:ids(selection)});
+    selectionner([u3]);
+    touche('keydown', 'Numpad5', '5'); touche('keydown', 'Numpad5', '5', {repeat:true});
+    const tenu = appuisGroupe['5'] && appuisGroupe['5'].t;
+    if(appuisGroupe['5']) appuisGroupe['5'].t -= GROUPE_APPUI_LONG;   // comme si la touche était tenue depuis 2 s
+    groupeTic(performance.now()); touche('keyup', 'Numpad5', '5');
+    V('clavier : pavé 5 tenu 2 s (heure de l’appui reculée de 2 s) : groupe 5 enregistré, sélection gardée', typeof tenu === 'number' && ids(groupes['5']) === ids([u3]) && ids(selection) === ids([u3]), {tenu:typeof tenu, g:ids(groupes['5'])});
+    selectionner([u2, u3]); groupes['1'] = [u2];
+    touche('keydown', 'Digit1', '1', {ctrlKey:true}); touche('keyup', 'Digit1', '1', {ctrlKey:true});
+    V('clavier : Ctrl + 1 (rangée du haut) n’enregistre plus de groupe', ids(groupes['1']) === ids([u2]), {g:ids(groupes['1'])});
+    touche('keydown', 'Digit1', '1'); touche('keyup', 'Digit1', '1');
+    V('clavier : le 1 de la rangée du haut ne rappelle plus de groupe', ids(selection) === ids([u2, u3]), {sel:ids(selection)});
+    touches.ArrowLeft = false; selectionner([u3]);
+    touche('keydown', 'Numpad4', 'ArrowLeft');
+    const defile = touches.ArrowLeft === true; touche('keyup', 'Numpad4', 'ArrowLeft');
+    touche('keydown', 'Numpad3', 'PageDown'); touche('keyup', 'Numpad3', 'PageDown');
+    V('clavier : verrouillage numérique éteint : le pavé rappelle quand même le groupe, sans défilement ni zoom', ids(selection) === ids([u2]) && !defile && !Object.keys(touchesZoom).length, {sel:ids(selection), defile, zoom:Object.keys(touchesZoom)});
+    selectionner([u3]);
+    touche('keydown', 'Numpad3', '3', {ctrlKey:true}); touche('keyup', 'Numpad3', '3', {ctrlKey:true});
+    V('clavier : Ctrl + pavé 3 ne fait rien', ids(selection) === ids([u3]) && !appuisGroupe['3'], {sel:ids(selection)});
+    touche('keydown', 'Numpad3', '3'); dispatchEvent(new Event('blur')); const oublie = !appuisGroupe['3']; touche('keyup', 'Numpad3', '3');
+    V('clavier : fenêtre quittée pendant l’appui : l’appui est oublié', oublie && ids(selection) === ids([u3]), {oublie, sel:ids(selection)});
+    enJeu = false;
+    touche('keydown', 'Numpad3', '3'); touche('keyup', 'Numpad3', '3');
+    V('clavier : hors partie, le pavé ne rappelle rien', ids(selection) === ids([u3]), {sel:ids(selection)});
+    enJeu = avant.enJeu;
+  }
+
+  // ---- 3. Curseur d'attaque ----
+  function essaisCurseur(){
+    scene();
+    const soldat = unite('operateur', 'J', 0, 260), ouvrier = unite('technicien', 'J', 60, 260), ami = unite('javelot', 'J', 120, 260);
+    const ennemi = unite('conscrit', 'I', 0, 330), qgI = qg('I');
+    const cas = (nom, sel, m, cible, attendu) => { selectionner(sel); mode = m; const c = cleCurseur(cible); mode = null; V('curseur : ' + nom + ' → « ' + attendu + ' »', c === attendu, {obtenu:c}); };
+    cas('unité armée sélectionnée, unité ennemie visée', [soldat], null, ennemi, 'attaque');
+    cas('unité armée sélectionnée, bâtiment ennemi visé', [soldat], null, qgI, 'attaque');
+    cas('unité armée et ouvrier sélectionnés, ennemi visé', [soldat, ouvrier], null, ennemi, 'attaque');
+    cas('ouvrier seul sélectionné, ennemi visé (il n’attaquera pas)', [ouvrier], null, ennemi, 'pointe');
+    cas('rien de sélectionné, ennemi visé', [], null, ennemi, 'pointe');
+    cas('unité armée sélectionnée, unité à soi visée', [soldat], null, ami, 'pointe');
+    cas('unité armée sélectionnée, sol nu', [soldat], null, null, 'defaut');
+    const sansSol = faction('J').production.usine.concat(faction('J').production.caserne).find(t => UNITES[t].arme && !UNITES[t].sol);
+    if(sansSol) cas('unité qui ne tire que vers le ciel (' + sansSol + ') sélectionnée, fantassin ennemi visé (elle ne peut pas le viser)', [unite(sansSol, 'J', 180, 260)], null, ennemi, 'pointe');
+    else V('curseur : aucune unité de Halden ne tire que vers le ciel (cas non essayé)', true, {});
+    const sansAir = unite(faction('J').production.usine.find(t => UNITES[t].arme && UNITES[t].sol && !UNITES[t].air), 'J', 240, 260);
+    const avionI = unite('f15', 'I', 0, 400); avionI.alt = 120; avionI.enVol = true;
+    if(enVol(avionI)) cas('véhicule sans arme antiaérienne (' + sansAir.type + ') sélectionné, avion ennemi en vol visé', [sansAir], null, avionI, 'pointe');
+    else V('curseur : avion en vol non fabriqué par l’essai (cas non essayé)', true, {alt:avionI.alt});
+    avionI.mort = true;
+    cas('attaque-déplacement (touche A), ennemi visé', [soldat], {type:'attaque'}, ennemi, 'attaque');
+    cas('attaque-déplacement (touche A), sol nu', [soldat], {type:'attaque'}, null, 'mode');
+    cas('placement d’un bâtiment, ennemi sous le curseur', [soldat], {type:'placer', bat:'caserne'}, ennemi, 'mode');
+    curseurCle = ''; poserCurseur('attaque');
+    const lu = cv.style.cursor;
+    let clair = ''; try { clair = decodeURIComponent(lu); } catch(err){ clair = lu; }
+    V('curseur : le viseur rouge est une image acceptée par le navigateur (style relu : url(…) 16 16, crosshair)', /^url\(/.test(lu) && /16 16, crosshair$/.test(lu) && /ff3b28/i.test(clair), lu.slice(0, 40) + '… ' + lu.slice(-22));
+    selectionner([soldat]); poserCurseur(cleCurseur(ami));
+    const lu2 = cv.style.cursor; poserCurseur(cleCurseur(null));
+    V('curseur : retour aux curseurs ordinaires (unité à soi : main ; sol nu : flèche)', lu2 === 'pointer' && cv.style.cursor === 'default', {lu2, lu3:cv.style.cursor});
+  }
+
+  // ---- 4. Tolérance de clic des unités au sol (pixels d'écran) ----
+  function essaisClic(){
+    // La position à l'écran se calcule sur la taille de la fenêtre : dans un volet masqué (0 × 0), rien ne se mesure.
+    if(!(innerWidth > 100 && innerHeight > 100)){ V('clic : la fenêtre a une taille (sinon donner une taille à la page, 1280 × 800 par exemple)', false, {innerWidth, innerHeight}); return; }
+    scene();
+    const u = unite('operateur', 'J', 0, 300), e = unite('conscrit', 'I', 400, 300);
+    R3D.vue.distance = R3D.vue.distanceMax;   // vue la plus éloignée : les unités sont petites à l'écran
+    centrerSur((u.x + e.x)/2, u.y); R3D.majCamera();
+    const p = surEcran(u), q = surEcran(e);
+    const m = versMonde(p.x + 15, p.y), dMonde = Math.hypot(m.x - u.x, m.y - u.y);
+    const direct = R3D.pick(p.x + 15, p.y, R3D.Unites.racines().concat(R3D.Batiments.racines()));
+    V('clic : préalable, à 15 px de l’image de l’unité, vue éloignée : ni le modèle ni l’ancien rayon au sol ne sont touchés', direct == null && entiteSous(m.x, m.y) === null && dMonde > u.rayon + 6, {direct, dMonde:Math.round(dMonde), ancienRayon:u.rayon + 6});
+    V('clic : à 15 px de son image, l’unité au sol est quand même désignée', entiteSousEcran(p.x + 15, p.y) === u && entiteSousEcran(p.x, p.y - 15) === u, {x:Math.round(p.x), y:Math.round(p.y)});
+    V('clic : pareil pour une unité ennemie (clic droit, curseur)', entiteSousEcran(q.x - 15, q.y) === e, {});
+    V('clic : en attaque-déplacement (visée exacte), la tolérance ne joue pas', entiteSousEcran(p.x + 15, p.y, true) === null && entiteSousEcran(q.x - 15, q.y, true) === null && entiteSousEcran(p.x, p.y, true) === u, {});
+    V('clic : à ' + (RAYON_CLIC_SOL + 6) + ' px, plus personne (la tolérance est de ' + RAYON_CLIC_SOL + ' px)', entiteSousEcran(p.x + RAYON_CLIC_SOL + 6, p.y) === null && entiteSousEcran(p.x - RAYON_CLIC_SOL - 6, p.y) === null, {});
+    const m30 = versMonde(p.x + 30, p.y); e.x = m30.x; e.y = m30.y;
+    const p2 = surEcran(e), ecart = Math.hypot(p2.x - p.x, p2.y - p.y);
+    V('clic : entre deux unités voisines, la plus proche du curseur l’emporte', ecart > 20 && ecart < 40 && entiteSousEcran(p.x + ecart*0.3, p.y) === u && entiteSousEcran(p.x + ecart*0.7, p.y) === e, {ecart:Math.round(ecart)});
+    // Un bâtiment sous le curseur passe avant une unité voisine seulement proche à l'écran (ouvrier près d'un chantier).
+    const bat = qg('J'), bord = {x:bat.x + bat.rayon - 4, y:bat.y}, voisin = creerUnite('technicien', 'J', bat.x + bat.rayon + 22, bat.y);
+    centrerSur(bat.x, bat.y); R3D.majCamera();
+    const pb = R3D.solVersEcran(bord.x, bord.y, 0), pv = surEcran(voisin), mb = versMonde(pb.x, pb.y);
+    const dEcran = Math.hypot(pv.x - pb.x, pv.y - pb.y), vise = entiteSousEcran(pb.x, pb.y);
+    V('clic : au bord d’un bâtiment, une unité voisine à moins de ' + RAYON_CLIC_SOL + ' px à l’écran ne passe pas devant lui', dEcran < RAYON_CLIC_SOL && entiteSous(mb.x, mb.y) === bat && vise === bat, {dEcran:Math.round(dEcran), sousLePoint:entiteSous(mb.x, mb.y) && entiteSous(mb.x, mb.y).type, vise:vise && vise.type});
+    voisin.mort = true; u.mort = true;
+    centrerSur((u.x + e.x)/2, u.y); R3D.majCamera();
+    V('clic : une unité morte n’est plus désignée', entiteSousEcran(p.x - 12, p.y) !== u, {});
+  }
+
+  // ---- 5. Réserves de départ et charge des collecteurs en ligne ----
+  function essaisReglages(){
+    const R = reglagesDuDebut;
+    V('réglages reçus : 100 et 1 800 annoncés par l’hôte sont lus tels quels', JSON.stringify(R({galeries:true, collecte:100, reserves:1800})) === JSON.stringify({galeries:true, collecte:100, reserves:1800}), R({galeries:true, collecte:100, reserves:1800}));
+    V('réglages reçus : toute charge autre que le nombre 100 donne 50', [R({collecte:'100'}), R({collecte:200}), R({collecte:1e9}), R({}), R(null), R('x')].every(r => r.collecte === 50 && r.galeries === false), {});
+    V('réglages reçus : des réserves hors de la liste ne sont pas reprises', [R({reserves:1234}), R({reserves:-200}), R({reserves:'1800'}), R({reserves:1e9})].every(r => r.reserves === null) && R({reserves:0}).reserves === 0 && R({reserves:2500}).reserves === 2500, {});
+    // Hôte : demarrer avec options.campLocal (partie en ligne) respecte la charge choisie ; avant, 50 d'office.
+    reservesDepart = 1800; chargeCollecteurs = 100;
+    reinitialiserPartie(); demarrer('halden', liste2, {campLocal:'J'});
+    for(const id in etatsIA) etatsIA[id].active = false;
+    V('hôte en ligne : collecteurs à 100 par voyage, chargement doublé', UNITES.collecteur.capacite === 100 && UNITES.collecteur.chargement === COLLECTEUR_HABITUEL.chargement*2, {capacite:UNITES.collecteur.capacite, chargement:UNITES.collecteur.chargement});
+    V('hôte en ligne : réserves de départ de 1 800 pour tous les camps', campsEnJeu().every(id => camps[id].reserves === 1800), campsEnJeu().map(id => camps[id].reserves));
+    V('hôte en ligne : réglages envoyés aux invités', JSON.stringify(reglagesSalon()) === JSON.stringify({galeries:galeriesEnLigne === true, reserves:1800, collecte:100}), reglagesSalon());
+    let max = 0; const t0 = temps;
+    while(temps - t0 < 120 && max < 99.9){ miseAJour(0.05); for(const c of ents) if(c.def.collecteur && c.charge > max) max = c.charge; }
+    V('hôte en ligne : un collecteur charge bien 100 avant de rentrer', max >= 99.9, {max:Math.round(max), t:Math.round(temps - t0)});
+    chargeCollecteurs = COLLECTEUR_HABITUEL.capacite;
+    reinitialiserPartie(); demarrer('halden', liste2, {campLocal:'J'});
+    V('hôte en ligne : réglage habituel, collecteurs à 50', UNITES.collecteur.capacite === 50 && UNITES.collecteur.chargement === COLLECTEUR_HABITUEL.chargement, {capacite:UNITES.collecteur.capacite});
+    // Invité : les réglages de l'hôte sont appliqués à son poste, sans toucher à ses propres choix.
+    reservesDepart = 600; chargeCollecteurs = COLLECTEUR_HABITUEL.capacite; galeriesEnLigne = false;
+    let r = appliquerReglagesInvite({galeries:true, collecte:100, reserves:1800});
+    V('invité : hôte à 100, la table du collecteur de l’invité passe à 100, galeries reprises', UNITES.collecteur.capacite === 100 && galeriesEnLigne === true && r.collecte === 100 && r.reserves === 1800, {capacite:UNITES.collecteur.capacite, r});
+    V('invité : ses propres réglages d’escarmouche ne sont pas touchés', reservesDepart === 600 && chargeCollecteurs === 50, {reservesDepart, chargeCollecteurs});
+    V('invité : message de début de partie quand un réglage sort de l’habituel', /1.800/.test(messageReglagesEnLigne(r) || '') && /100 par voyage/.test(messageReglagesEnLigne(r) || '') && messageReglagesEnLigne(R({collecte:50, reserves:1000})) === null, messageReglagesEnLigne(r));
+    chargeCollecteurs = 100;
+    r = appliquerReglagesInvite({collecte:50});
+    V('invité : hôte à 50, l’invité joue à 50 même s’il avait choisi 100 pour ses parties', UNITES.collecteur.capacite === 50 && galeriesEnLigne === false && chargeCollecteurs === 100, {capacite:UNITES.collecteur.capacite});
+    // Salon de l'hôte : les deux listes règlent les mêmes variables que l'écran d'escarmouche, avertissement à 100.
+    reservesDepart = RESERVES_DEPART_DEFAUT; chargeCollecteurs = COLLECTEUR_HABITUEL.capacite; galeriesEnLigne = false;
+    enLigne.salon = null; enLigne.vue = 'heberger'; if(!enLigne.config) enLigne.config = configSalonDefaut();
+    rendreSalon();
+    const sr = el('salonReserves'), sk = el('salonCollecte');
+    V('salon de l’hôte : listes « Réserves de départ » et « Charge des collecteurs », pas d’avertissement à 50', sr && sk && sr.value === '1000' && sk.value === '50' && sr.options.length === RESERVES_DEPART_CHOIX.length && !el('salonAvertCollecte'), {sr:sr && sr.value, sk:sk && sk.value});
+    if(sk){ sk.value = '100'; sk.dispatchEvent(new Event('change')); }
+    V('salon de l’hôte : collecteurs à 100 : avertissement affiché, écran d’escarmouche mis d’accord', chargeCollecteurs === 100 && el('salonAvertCollecte') && /revenu de tous les camps double/.test(el('salonAvertCollecte').textContent) && el('salonCollecte').value === '100' && el('chargeCollecteurs').value === '100', {chargeCollecteurs, avert:!!el('salonAvertCollecte')});
+    const sr2 = el('salonReserves'); if(sr2){ sr2.value = '2400'; sr2.dispatchEvent(new Event('change')); }
+    V('salon de l’hôte : réserves de départ à 2 400', reservesDepart === 2400 && el('salonReserves').value === '2400' && el('reservesDepart').value === '2400', {reservesDepart});
+  }
+}
+window.testerConfort = testerConfort;
+
+// Réglages de l'hôte à travers reseau.js (boucle locale, aucun serveur) : description du salon, puis lancement.
+function testerConfortEnLigne(cle){
+  const verdicts = [];
+  const V = (nom, ok, detail) => { verdicts.push({nom, ok:!!ok, detail:typeof detail === 'string' ? detail : JSON.stringify(detail)}); };
+  const avant = {reservesDepart, chargeCollecteurs, galeriesEnLigne, salon:enLigne.salon, vue:enLigne.vue};
+  const attendre = (S, ev, cond, ms) => new Promise(ok => {
+    let fini = false; const fin = v => { if(!fini){ fini = true; ok(v); } };
+    S.on(ev, d => { if(!cond || cond(d)) fin(d); }); setTimeout(() => fin(null), ms || 20000);
+  });
+  return (async () => {
+    let H = null, I = null, boucleLocale = false;
+    try {
+      await chargerScriptReseau(); declarerTypesReseau();
+      if(modeReseau !== 'echo'){ Reseau.simuler({retard:20, gigue:0, perte:0}); boucleLocale = true; }
+      reservesDepart = 1800; chargeCollecteurs = 100; galeriesEnLigne = true;
+      const emplacements = [{camp:'J', equipe:1, type:'humain', faction:'halden'}, {camp:'I', equipe:2, type:'humain', faction:'karsk'}];
+      H = await Reseau.creerSalon({versionJeu:VERSION_FICHIERS, carte:CARTE.id, emplacements, siegeHote:0, pseudonyme:'Hôte', placesLibres:'ferme', extra:reglagesSalon()});
+      I = await Reseau.rejoindre(H.code, 'Invité', {versionJeu:VERSION_FICHIERS, memoriser:false});
+      const x0 = I.description() && I.description().extra;
+      V('salon : l’invité lit les réglages de l’hôte dans la description, dès son arrivée', JSON.stringify(reglagesDuDebut(x0)) === JSON.stringify({galeries:true, collecte:100, reserves:1800}), x0);
+      enLigne.salon = I; enLigne.vue = 'rejoindre'; rendreSalon();
+      const ligne = el('salonReglagesHote'), av = el('salonAvertCollecte');
+      V('salon de l’invité : réglages de l’hôte écrits, avec l’avertissement des collecteurs à 100', ligne && /1.800/.test(ligne.textContent) && /100 par voyage/.test(ligne.textContent) && /galeries de tir : oui/.test(ligne.textContent) && !!av, ligne && ligne.textContent);
+      const rp = await I.pret(true);
+      const pretAvant = H.listeSieges()[1].pret === true;
+      const memes = H.definirExtra(reglagesSalon());
+      V('salon : l’invité se dit prêt ; des réglages republiés à l’identique ne lui retirent pas son « prêt »', rp && rp.accepte === true && pretAvant && memes === true && H.listeSieges()[1].pret === true, {rp, pretAvant});
+      reservesDepart = 400; chargeCollecteurs = COLLECTEUR_HABITUEL.capacite; galeriesEnLigne = false;
+      const change = attendre(I, 'description', d => d && d.extra && d.extra.reserves === 400);
+      V('salon : l’hôte peut changer ses réglages tant que le salon est ouvert', H.definirExtra(reglagesSalon()) === true, {});
+      const d1 = await change;
+      V('salon : l’invité reçoit le changement (400, collecteurs à 50, sans galeries)', d1 && JSON.stringify(reglagesDuDebut(d1.extra)) === JSON.stringify({galeries:false, collecte:50, reserves:400}), d1 && d1.extra);
+      const s1 = d1 && (d1.emplacements || []).find(x => x.index === 1);
+      V('salon : un réglage changé retire le « prêt » de l’invité (chez l’hôte et dans la description reçue)', H.listeSieges()[1].pret === false && !!s1 && s1.pret === false, {hote:H.listeSieges()[1].pret, recu:s1 && s1.pret});
+      rendreSalon();
+      V('salon de l’invité : l’avertissement disparaît à 50', el('salonReglagesHote') && /400/.test(el('salonReglagesHote').textContent) && !el('salonAvertCollecte'), el('salonReglagesHote') && el('salonReglagesHote').textContent);
+      // Lancement : les données « debut » portent les réglages du moment (ici 2 000 et 100), et font foi.
+      reservesDepart = 2000; chargeCollecteurs = 100; galeriesEnLigne = false;
+      const publics = [{id:'J', faction:'halden', equipe:'A', couleur:COULEURS_CAMPS.J, ia:false, emplacement:0, pseudo:'Hôte'}, {id:'I', faction:'karsk', equipe:'B', couleur:COULEURS_CAMPS.I, ia:false, emplacement:1, pseudo:'Invité'}];
+      const debutRecu = I.debut ? Promise.resolve(I.debut) : attendre(I, 'debut');
+      const lance = H.lancer(donneesLancementSalon(publics), {forcer:true});   // les données que publie lancerPartieSalon
+      V('lancement accepté', lance && lance.ok === true, lance && (lance.erreur || 'ok'));
+      const debut = await debutRecu;
+      V('lancement : l’invité reçoit réserves 2 000 et collecteurs à 100 dans les données de lancement', debut && debut.reserves === 2000 && debut.collecte === 100 && debut.galeries === false, debut && {reserves:debut.reserves, collecte:debut.collecte, galeries:debut.galeries});
+      V('lancement : la description des camps reçue reste lisible par le jeu', !!debut && Array.isArray(campsDuDebut(debut)) && campsDuDebut(debut).length === 2, {});
+      chargeCollecteurs = COLLECTEUR_HABITUEL.capacite; reservesDepart = RESERVES_DEPART_DEFAUT;   // choix propres de l'invité
+      appliquerChargeCollecteurs(COLLECTEUR_HABITUEL.capacite);
+      const r = appliquerReglagesInvite(debut);
+      V('lancement : appliqués chez l’invité : collecteurs à 100 dans sa table, ses propres réglages intacts', UNITES.collecteur.capacite === 100 && r.reserves === 2000 && chargeCollecteurs === 50 && reservesDepart === 1000, {capacite:UNITES.collecteur.capacite, r});
+      V('salon lancé : les réglages ne se changent plus', H.definirExtra({collecte:50}) === false, {});
+    } catch(err){
+      V('exécution de l’essai', false, 'ERREUR ' + err.message + ' | ' + String(err.stack || '').split('\n').slice(1, 3).join(' | '));
+    } finally {
+      try { if(I) await I.quitter(); } catch(err){}
+      try { if(H) await H.fermer(); } catch(err){}
+      if(boucleLocale) Reseau.simuler(null);   // la page retrouve le vrai transport
+      Object.assign(enLigne, {salon:avant.salon, vue:avant.vue});
+      reservesDepart = avant.reservesDepart; chargeCollecteurs = avant.chargeCollecteurs; galeriesEnLigne = avant.galeriesEnLigne;
+      appliquerChargeCollecteurs(COLLECTEUR_HABITUEL.capacite);
+    }
+    if(cle) RESULTATS[cle] = verdicts;
+    return verdicts;
+  })();
+}
+window.testerConfortEnLigne = testerConfortEnLigne;
 // =====================================================================
 //  Bâtiments et retraites de l'ordinateur Difficile et Ultra (26 novembre 2026, travaux/ia-ultra/MESURES-BATIMENTS.md
 //  et MESURES-RETRAITES.md). Outil de mesure seulement : les enveloppes ne font que lire l'état (aucun appel à

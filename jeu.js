@@ -1464,7 +1464,7 @@ function entrerImmeuble(u, b){
   if(u.recharge < 0) u.recharge = 0;
   if(u.scan < 0) u.scan = 0;
   if(u.selectionne){ u.selectionne = false; selectionner(selection.filter(s => s !== u)); }
-  // (Groupes Ctrl + chiffre : l'occupant y reste ; le rappel l'ignore tant qu'il est dedans, il en refait partie à la sortie.)
+  // (Groupes du pavé numérique : l'occupant y reste ; le rappel l'ignore tant qu'il est dedans, il en refait partie à la sortie.)
   return true;
 }
 // Cases libres de sortie autour de l'emprise, de l'anneau le plus proche au plus lointain (IMMEUBLE.sortieMax), au milieu
@@ -6977,9 +6977,11 @@ function construirePanneau(){
     for(const t of prod){
       const D = UNITES[t];
       ajouter(`${D.nom}<span class="c">${D.cout} réserves</span><span class="n" data-type="${t}"></span>`,
-        D.desc + ' Clic droit : retirer de la file.', () => ordonner({type:'produire', batId:e.id, unite:t}),
-        b => { b.dataset.cout = D.cout; if(D.avion) b.dataset.avion = '1'; if(D.forme === 'helico') b.dataset.helico = '1';
-          b.oncontextmenu = ev => { ev.preventDefault(); ordonner({type:'retirer', batId:e.id, unite:t}); }; });
+        D.desc + ' Clic droit : retirer de la file.', () => commanderDepuisPanneau(e, t),
+        b => { b.dataset.cout = D.cout; b.dataset.unite = t; if(D.avion) b.dataset.avion = '1'; if(D.forme === 'helico') b.dataset.helico = '1';
+          // (Relecture du 29 novembre 2026 : un appareil commandé ailleurs depuis cette fiche s'en retire aussi ;
+          // sans bâtiment désigné, le moteur prend l'aéroport qui en a le plus en file.)
+          b.oncontextmenu = ev => { ev.preventDefault(); ordonner(!e.file.includes(t) && (D.avion || D.forme === 'helico') ? {type:'retirer', unite:t} : {type:'retirer', batId:e.id, unite:t}); }; });
     }
     if(prod.length){
       const f = document.createElement('div'); f.className = 'file'; f.id = 'ifile'; actions.appendChild(f);
@@ -7150,8 +7152,9 @@ function rafraichirPanneau(){
       if(b.dataset.limite){ const titre = limite ? limite + ' ' + b.dataset.titre : b.dataset.titre; if(b.title !== titre) b.title = titre; }
       // Avion : grisé quand les trois places de l'aéroport sont prises (avions + file). Classe plutôt
       // que « disabled » : le clic droit doit rester possible pour retirer un avion de la file.
-      if(b.dataset.avion && e && e.def.aeroport) b.classList.toggle('grise', aeroportPlein(e));
-      if(b.dataset.helico && e && e.def.aeroport) b.classList.toggle('grise', helicosPlein(e));
+      // (29 novembre 2026, lot « confort » : seulement si aucun autre aéroport du camp n'a de place, voir
+      // aeroportDeRechange ; avant, deux aéroports ne donnaient que trois avions depuis cette fiche.)
+      if((b.dataset.avion || b.dataset.helico) && e && e.def.aeroport) b.classList.toggle('grise', placeAeroportPrise(e, b.dataset.unite) && !aeroportDeRechange(e, b.dataset.unite));
     }
     // Galerie de tir (novembre 2026) : boutons « Fabriquer un missile » et « Tirer », grisés avec leur raison.
     if((b.dataset.galFab || b.dataset.galTir || b.dataset.galLourd) && e && estGalerie(e)){
@@ -7173,6 +7176,34 @@ function rafraichirPanneau(){
     const n = b.querySelector('.n');
     if(n && e) { let k = 0; for(const t of e.file) if(t === n.dataset.type) k++; ecrireTexte(n, k ? k : ''); }
   }
+}
+// Aéroport plein, autre aéroport libre (29 novembre 2026, lot « confort », demande du propriétaire : « construire
+// autant d'avions qu'il n'y a de places disponibles (avec plusieurs aéroports) »). Le moteur comptait déjà par
+// aéroport ; c'est la fiche de l'aéroport sélectionné qui grisait son bouton dès que CET aéroport était plein, et le
+// clic était refusé. Désormais le bouton reste utilisable tant qu'un autre aéroport fini du camp a une place et une
+// file non pleine : l'appareil y est commandé, et un message le dit. Fonctions pures ; un ordre qui désigne un
+// aéroport plein reste refusé par le moteur (validerOrdre, inchangé).
+function placeAeroportPrise(b, typeU){
+  const D = UNITES[typeU];
+  return !!D && (D.avion ? aeroportPlein(b) : D.forme === 'helico' ? helicosPlein(b) : false);
+}
+// Autre aéroport du même camp où commander ce type quand b n'a plus de place (le moins chargé) ; null si b a
+// encore une place, ou si aucun autre n'en a.
+// (Relecture du 29 novembre 2026 : aussi quand la file de b est pleine, cinq commandes, pour un avion ou un hélicoptère.)
+function aeroportDeRechange(b, typeU){
+  const D = UNITES[typeU], aerien = !!D && (!!D.avion || D.forme === 'helico');
+  if(!b || !aerien || !(placeAeroportPrise(b, typeU) || b.file.length >= 5)) return null;
+  let best = null;
+  for(const p of producteursDe(typeU, b.camp)) if(p !== b && p.file.length < 5 && !placeAeroportPrise(p, typeU) && (!best || p.file.length < best.file.length)) best = p;
+  return best;
+}
+// Clic sur un bouton de production de la fiche du bâtiment b.
+function commanderDepuisPanneau(b, typeU){
+  const autre = aeroportDeRechange(b, typeU);
+  if(!autre) return ordonner({type:'produire', batId:b.id, unite:typeU});
+  const res = ordonner({type:'produire', batId:autre.id, unite:typeU});
+  if(res.ok) message(UNITES[typeU].nom + ' : cet aéroport est plein, commande passée à un autre aéroport.', 'info');
+  return res;
 }
 // Lignes de la fiche d'un extracteur (25 novembre 2026, lot 3 ; fonctions pures). vue : camp qui regarde.
 function ligneProprioExtracteur(e, vue){
@@ -7807,14 +7838,24 @@ function entiteSous(x, y){
   return null;
 }
 // Entité sous le curseur (pixels écran) : lancer de rayon 3D d'abord, puis repli au sol.
-function entiteSousEcran(sx, sy){
+const RAYON_CLIC_VOL = 22, RAYON_CLIC_SOL = 26;   // pixels d'écran autour de l'image d'un appareil en vol, d'une unité au sol
+// exact (relecture du 29 novembre 2026) : sans la tolérance des unités au sol, comme avant le lot ; sert à
+// l'attaque-déplacement, où une cible désignée change l'ordre (seules les unités capables de la viser le reçoivent).
+function entiteSousEcran(sx, sy, exact){
   let racines = R3D.Unites.racines().concat(R3D.Batiments.racines());
   if(R3D.Aliens && R3D.Aliens.racines) racines = racines.concat(R3D.Aliens.racines() || []);
   const id = R3D.pick(sx, sy, racines);
   if(id != null){ const e = ents.find(x => x.id === id); if(e) return e; }
   // Repli pour les appareils en vol : leur point au sol est loin de leur image à l'écran, on compare
   // donc en pixels, à leur altitude.
-  let best = null, bd = 22;
+  // (29 novembre 2026, lot « confort », demande du propriétaire : « augmenter la zone hit box des unités pour la
+  // sélection (comme les avions) ». Les unités au sol ont maintenant la même tolérance en pixels d'écran,
+  // RAYON_CLIC_SOL, autour de leur image : la plus proche du curseur l'emporte. La tolérance ne joue qu'en dernier,
+  // là où il n'y avait rien avant : un modèle touché exactement (lancer de rayon ci-dessus), un appareil en vol
+  // proche, puis une unité ou un bâtiment sous le point du sol (entiteSous) gardent la priorité, dans cet ordre.
+  // Vaut pour la sélection, le clic droit et le curseur ; pas pour l'attaque-déplacement (exact) ; entiteSous,
+  // que lisent les ordres, ne change pas.)
+  let best = null, bd = RAYON_CLIC_VOL;
   for(const e of ents){
     if(e.est !== 'unite' || e.mort || !enVol(e)) continue;
     const p = R3D.solVersEcran(e.x, e.y, altitudeDe(e));
@@ -7823,8 +7864,17 @@ function entiteSousEcran(sx, sy){
     if(d < bd){ bd = d; best = e; }
   }
   if(best) return best;
-  const m = versMonde(sx, sy);
-  return entiteSous(m.x, m.y);
+  const m = versMonde(sx, sy), dessous = entiteSous(m.x, m.y);
+  if(dessous || exact) return dessous;
+  bd = RAYON_CLIC_SOL;
+  for(const e of ents){
+    if(e.est !== 'unite' || e.mort || enVol(e)) continue;
+    const p = R3D.solVersEcran(e.x, e.y, 6);
+    if(!p.devant) continue;
+    const d = Math.hypot(p.x - sx, p.y - sy);
+    if(d < bd){ bd = d; best = e; }
+  }
+  return best;
 }
 function surEcran(e){
   const p = R3D.solVersEcran(e.x, e.y, e.def.aerien ? altitudeDe(e) : 6);
@@ -8327,7 +8377,7 @@ cv.addEventListener('mousedown', e => {
     if(mode && mode.type === 'placer'){ tenterPlacement(); return; }
     if(mode && mode.type === 'pouvoir'){ if(ordonner({type:'pouvoir', cle:mode.cle, x:m.x, y:m.y}).ok) mode = null; return; }
     if(mode && mode.type === 'galerie'){ tirerGalerieVers(m.x, m.y); return; }   // galerie de tir (novembre 2026)
-    if(mode && mode.type === 'attaque'){ ordreAttaqueDeplacement(m.x, m.y, entiteSousEcran(e.clientX, e.clientY)); mode = null; return; }
+    if(mode && mode.type === 'attaque'){ ordreAttaqueDeplacement(m.x, m.y, entiteSousEcran(e.clientX, e.clientY, true)); mode = null; return; }   // (exact : sans la tolérance de clic)
     souris.bas = true; souris.dx = e.clientX; souris.dy = e.clientY;
   } else if(e.button === 2){
     if(mode){ mode = null; return; }
@@ -8382,14 +8432,39 @@ let survolT = 0;
 cv.addEventListener('mousemove', e => {
   if(!enJeu) return;
   const t = performance.now(); if(t - survolT < 80) return; survolT = t;
-  const c = entiteSousEcran(e.clientX, e.clientY);
-  // (galerie adverse fermée : pas de croix d'attaque, elle est intouchable)
-  // (Extracteur capturable avec des ouvriers sélectionnés, 25 novembre 2026 : curseur « copie ».)
-  const capture = !mode && estExtracteur(c) && !refusCapture(campJoueur, c) && selection.some(s => s.camp === campJoueur && s.est === 'unite' && s.def.ouvrier);
-  // (Immeuble occupable avec de l'infanterie de combat sélectionnée, 28 novembre 2026, lot 4 : curseur « cellule ».)
-  const entree = !mode && estImmeuble(c) && !refusOccuper(campJoueur, c) && selection.some(s => s.camp === campJoueur && admisImmeuble(s));
-  cv.style.cursor = entree ? 'cell' : capture ? 'copy' : mode ? 'crosshair' : (c && !galerieFermee(c) && hostile(campJoueur,c.camp) && selection.some(s => s.camp === campJoueur && s.est === 'unite')) ? 'crosshair' : (c ? 'pointer' : 'default');
+  poserCurseur(cleCurseur(entiteSousEcran(e.clientX, e.clientY, !!(mode && mode.type === 'attaque'))));   // (attaque-déplacement : visée exacte, comme le clic)
 });
+// Curseur de la vue selon ce qu'il survole (c : entité sous le curseur, ou null). Renvoie une clé de CURSEURS.
+// Ne lit que la sélection, le mode et les tables : s'essaie sans souris.
+// (29 novembre 2026, lot « confort », demande du propriétaire : « quand on vise un ennemi le pointeur devient rouge
+// pour marquer l'attaque ». Clé « attaque » : viseur rouge, quand un clic donnerait un ordre d'attaque sur c, donc
+// sur un ennemi qu'au moins une unité armée du joueur dans la sélection peut viser (peutCibler : pas une galerie
+// fermée, pas un avion en vol pour des chars…) ; vaut aussi en attaque-déplacement, touche A. Avant : la croix fine du navigateur, de la couleur du
+// système, et dès qu'une unité quelconque était sélectionnée, ouvrier compris.)
+function cleCurseur(c){
+  // (Immeuble occupable avec de l'infanterie de combat sélectionnée, 28 novembre 2026, lot 4 : curseur « cellule ».)
+  if(!mode && estImmeuble(c) && !refusOccuper(campJoueur, c) && selection.some(s => s.camp === campJoueur && admisImmeuble(s))) return 'entree';
+  // (Extracteur capturable avec des ouvriers sélectionnés, 25 novembre 2026 : curseur « copie ».)
+  if(!mode && estExtracteur(c) && !refusCapture(campJoueur, c) && selection.some(s => s.camp === campJoueur && s.est === 'unite' && s.def.ouvrier)) return 'capture';
+  // (Relecture du 29 novembre 2026 : peutCibler, la règle du moteur ; des chars sur un avion en vol, des
+  // antiaériens sur un fantassin, une ruine : pas de viseur rouge, le clic ne ferait que déplacer.)
+  const attaque = !!c && selection.some(s => s.camp === campJoueur && s.est === 'unite' && !s.mort && !!s.def.arme && peutCibler(s, c));
+  if(mode) return mode.type === 'attaque' && attaque ? 'attaque' : 'mode';
+  if(attaque) return 'attaque';
+  return c ? 'pointe' : 'defaut';
+}
+// Viseur rouge : image de 32 px, point actif au centre ; la croix du navigateur en repli si l'image est refusée.
+const CURSEUR_ATTAQUE = 'url("data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+  '<g fill="none" stroke="#1a0503" stroke-width="5" stroke-linecap="round"><circle cx="16" cy="16" r="9"/><path d="M16 2v8M16 22v8M2 16h8M22 16h8"/></g>' +
+  '<g fill="none" stroke="#ff3b28" stroke-width="2.5" stroke-linecap="round"><circle cx="16" cy="16" r="9"/><path d="M16 2v8M16 22v8M2 16h8M22 16h8"/></g>' +
+  '<circle cx="16" cy="16" r="1.8" fill="#ff3b28"/></svg>') + '") 16 16, crosshair';
+const CURSEURS = {entree:'cell', capture:'copy', attaque:CURSEUR_ATTAQUE, mode:'crosshair', pointe:'pointer', defaut:'default'};
+let curseurCle = '';   // dernière clé posée (le navigateur réécrit le texte d'une image : on ne relit pas le style)
+function poserCurseur(cle){
+  if(cle === curseurCle) return;
+  curseurCle = cle; cv.style.cursor = CURSEURS[cle] || 'default';
+}
 // Zoom : multiplie la distance de la caméra, entre les bornes de la vue (les mêmes pour la molette et le clavier).
 function zoomer(facteur){
   const v = R3D.vue;
@@ -8440,7 +8515,52 @@ miniCv.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', () => { souris.miniBas = false; });
 
+// ---------- Groupes d'unités au pavé numérique (29 novembre 2026, lot « confort », décision du propriétaire) ----------
+// « Uniquement le pavé, 2 secondes » : une touche 0 à 9 du pavé numérique tenue GROUPE_APPUI_LONG ms enregistre la
+// sélection dans ce groupe (le message arrive à 2 s, sans attendre le relâchement) ; un appui court le rappelle, au
+// relâchement (au moment de l'appui, on ne sait pas encore s'il sera long). L'ancien Ctrl + chiffre et la rangée de
+// chiffres du haut sont supprimés, à sa demande : un clavier sans pavé numérique n'a plus de groupes.
+// Les touches sont reconnues par leur position (e.code « Numpad4 »), verrouillage numérique allumé ou non : éteint,
+// elles ne font donc plus défiler ni zoomer la vue pendant une partie. Le temps est celui de l'horloge réelle
+// (performance.now), pas celui du jeu : les groupes marchent aussi en pause. Les trois fonctions prennent l'heure
+// en argument pour s'essayer sans clavier. Forme de « groupes » inchangée : chiffre (texte) -> liste d'unités.
+const GROUPE_APPUI_LONG = 2000;
+const appuisGroupe = {};   // chiffre -> {t : heure de l'appui (ms), fait : groupe déjà enregistré pendant cet appui}
+function chiffrePave(e){ const m = /^Numpad([0-9])$/.exec(e.code || ''); return m ? m[1] : null; }
+function touchePaveAdmise(e){
+  const champ = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range';
+  return enJeu && !partieFinie && !surprise.gel && !e.ctrlKey && !e.altKey && !e.metaKey && !champ;
+}
+function groupeAppui(n, t){ if(!appuisGroupe[n]) appuisGroupe[n] = {t, fait:false}; }
+// Appelée à chaque image : enregistre les groupes dont la touche est tenue depuis 2 s.
+function groupeTic(t){
+  for(const n in appuisGroupe){ const a = appuisGroupe[n]; if(!a.fait && t - a.t >= GROUPE_APPUI_LONG){ a.fait = true; enregistrerGroupe(n); } }
+}
+function groupeRelache(n, t){
+  const a = appuisGroupe[n]; if(!a) return;
+  delete appuisGroupe[n];
+  if(a.fait) return;
+  if(t - a.t >= GROUPE_APPUI_LONG) enregistrerGroupe(n); else rappelerGroupe(n);
+}
+function annulerAppuisGroupe(){ for(const n in appuisGroupe) delete appuisGroupe[n]; }
+// Sans unité à soi dans la sélection : le groupe n'est pas touché (un appui long par mégarde ne l'efface pas).
+function enregistrerGroupe(n){
+  const l = selection.filter(s => s.camp === campJoueur && s.est === 'unite' && !s.mort);
+  if(!l.length){ message('Groupe ' + n + ' inchangé : aucune de vos unités n’est sélectionnée.', 'alerte'); return false; }
+  groupes[n] = l;
+  message('Groupe ' + n + ' enregistré (' + l.length + (l.length > 1 ? ' unités).' : ' unité).'), 'succes');
+  return true;
+}
+// (u.dans : occupant d'immeuble, lot 4 : gardé dans le groupe, ignoré au rappel, il en refait partie à la sortie.)
+function rappelerGroupe(n){
+  const g = groupes[n] = (groupes[n] || []).filter(u => !u.mort), v = g.filter(u => !u.dans);
+  if(v.length) selectionner(v);
+  return v.length;
+}
+addEventListener('blur', annulerAppuisGroupe);
 addEventListener('keydown', e => {
+  const pave = chiffrePave(e);
+  if(pave !== null && touchePaveAdmise(e)){ e.preventDefault(); if(!e.repeat) groupeAppui(pave, performance.now()); return; }
   touches[e.key] = true;
   const k = e.key.toLowerCase();
   if(k === 'm' && !e.ctrlKey && !e.altKey && !e.metaKey && !(e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range')){
@@ -8473,13 +8593,14 @@ addEventListener('keydown', e => {
   else if(k === 'h'){ const q = ents.find(b => b.camp === campJoueur && b.type === 'qg'); if(q) centrerSur(q.x, q.y); }
   else if(k === ' '){ e.preventDefault(); const al = alerteDe(campLocal()); if(temps - al.t < 60) centrerSur(al.x, al.y); }
   else if(k === 'o' && MISSION){ basculerObjectifs(); }
-  else if(/^[1-9]$/.test(e.key)){
-    if(e.ctrlKey){ e.preventDefault(); groupes[e.key] = selection.filter(s => s.camp === campJoueur && s.est === 'unite'); message('Groupe ' + e.key + ' enregistré.'); }
-    else { const g = groupes[e.key] = (groupes[e.key]||[]).filter(u => !u.mort), v = g.filter(u => !u.dans); if(v.length) selectionner(v); }   // (u.dans : occupant d'immeuble, lot 4 : gardé dans le groupe, ignoré au rappel)
-  }
+  // (Groupes : pavé numérique seulement, en tête de cet écouteur ; Ctrl + chiffre et la rangée du haut, supprimés.)
   if(e.key.startsWith('Arrow')) e.preventDefault();
 });
-addEventListener('keyup', e => { touches[e.key] = false; delete touchesZoom[e.code || e.key]; });
+addEventListener('keyup', e => {
+  touches[e.key] = false; delete touchesZoom[e.code || e.key];
+  const pave = chiffrePave(e);
+  if(pave !== null && appuisGroupe[pave]){ if(enJeu && !partieFinie && !surprise.gel) groupeRelache(pave, performance.now()); else delete appuisGroupe[pave]; }
+});
 
 function centrerSur(x, y){ R3D.vue.x = x; R3D.vue.y = y; bornerCamera(); }
 function bornerCamera(){
@@ -9829,8 +9950,10 @@ function reservesDepartValides(v){
 // l'écran d'escarmouche ; gardé d'une carte à l'autre par ?collecte=100. À 100, le chargement par seconde double
 // aussi (25 au lieu de 12,5) : la navette garde son rythme, 4 s au champ, et le revenu double pour tous les camps
 // (mesuré sur des duels d'ordinateurs : parties de 4 à 7 minutes au lieu de 10 à 15, galeries rarement utilisées).
-// Escarmouche solo seulement : les campagnes et les parties en ligne restent à 50. Le choix est écrit dans la
-// table de l'unité au lancement de chaque partie (appliquerChargeCollecteurs), jamais ailleurs.
+// Escarmouche seulement : les campagnes restent à 50. Le choix est écrit dans la table de l'unité au lancement de
+// chaque partie (appliquerChargeCollecteurs), jamais ailleurs.
+// (29 novembre 2026, lot « confort », décision du propriétaire : en ligne aussi, au choix de l'hôte, avec un
+// avertissement dans le salon ; jusque-là, la charge y était forcée à 50. Voir reglagesSalon, section 11 quater.)
 const COLLECTEUR_HABITUEL = Object.freeze({capacite:UNITES.collecteur.capacite, chargement:UNITES.collecteur.chargement});
 const CHARGES_COLLECTEURS = [50, 100];
 let chargeCollecteurs = COLLECTEUR_HABITUEL.capacite;
@@ -10602,6 +10725,7 @@ function boucle(ts){
   const brut = dernierTs ? (ts - dernierTs)/1000 : 0;
   dernierTs = ts;
   const dt = Math.min(0.05, brut);
+  if(enJeu && !partieFinie && !surprise.gel) groupeTic(performance.now());   // groupes au pavé numérique : appui long de 2 s
   if(enJeu && modeReseau){
     boucleReseau(dt, brut, ts);   // en ligne ou mode d'essai ?echo (section 11 ter) ; le solo ne passe jamais ici
   } else if(enJeu && surprise.etat === 'cinematique'){
@@ -10808,7 +10932,8 @@ const TEXTE_COMMANDES = `
  des fenêtres et l’immeuble encaisse à leur place · fiche de l’immeuble : « Faire sortir »<br>
  <b>Clic droit</b> avec un bâtiment sélectionné : point de ralliement<br>
  <b>A</b> puis clic : attaque-déplacement · <b>S</b> : arrêt (avions : retour à l’aéroport)<br>
- <b>Ctrl + 1…9</b> : créer un groupe · <b>1…9</b> : le rappeler<br>
+ <b>Pavé numérique, 0 à 9</b> : tenir la touche 2 secondes pour créer un groupe · appui court : le rappeler<br>
+ <b>Viseur rouge</b> : un clic droit à cet endroit donne l’ordre d’attaquer<br>
  <b>Flèches</b>, ou <b>curseur contre un bord</b> de la fenêtre (diagonales comprises) : déplacer la vue ;
  option « Défilement au bord » du menu ou de la fenêtre Commandes<br>
  <b>Molette</b>, <b>+</b> / <b>−</b> ou <b>Page préc.</b> / <b>Page suiv.</b> : zoom (maintenir la touche)<br>
@@ -10894,8 +11019,9 @@ function repartirEmplacements(liste, empl){
 }
 // options.campLocal (en ligne) : camp du joueur de ce poste ; sans options (solo), le joueur est J.
 function demarrer(facJ, config, options){
-  // Charge des collecteurs : le choix de l'écran en escarmouche solo ; en ligne (options.campLocal), 50.
-  appliquerChargeCollecteurs(options && options.campLocal ? COLLECTEUR_HABITUEL.capacite : chargeCollecteurs);
+  // Charge des collecteurs : le choix de l'écran d'escarmouche ou, en ligne, celui de l'hôte dans son salon (la même
+  // variable ; 29 novembre 2026, lot « confort » : avant, 50 d'office en ligne). L'invité ne passe pas ici.
+  appliquerChargeCollecteurs(chargeCollecteurs);
   const diff = DIFFICULTES[difficulte];
   const empl = emplacementsCarte(CARTE);
   let liste = Array.isArray(config) ? config : configurationDuel(facJ);
@@ -12356,7 +12482,7 @@ async function lancerEcho(params){
     const inv = await Reseau.rejoindre(hote.code, 'Invité', {versionJeu:VERSION_FICHIERS, memoriser:false});
     echo.salonHote = hote; echo.salonInvite = inv;
     brancherHote(hote); brancherInvite(inv);
-    const lance = hote.lancer({carte:CARTE.id, camps:publics, galeries:galeriesEnLigne}, {forcer:true});
+    const lance = hote.lancer(Object.assign({carte:CARTE.id, camps:publics}, reglagesSalon()), {forcer:true});   // (?reserves= et ?collecte= valent aussi ici)
     if(!lance || !lance.ok) throw new Error('lancement refusé : ' + JSON.stringify(lance));
     if(inv.camp && inv.camp !== 'I') console.warn('[Echo] siège de l’invité inattendu :', inv.camp);
     definirCampLocal('I');
@@ -12516,7 +12642,7 @@ function rendreSalon(){
     zone.innerHTML = `<h2>Héberger une partie</h2>
       <p class="note">Carte : <b>${echapper(CARTE.nom)}</b> (pour en changer, revenez à l’écran précédent). Les ordinateurs jouent en difficulté
       <select id="salonDiff">${Object.keys(DIFFICULTES).map(d => `<option value="${d}"${d === difficulte ? ' selected' : ''}>${{facile:'Facile', normal:'Normale', difficile:'Difficile', ultra:'Ultra'}[d] || d}</option>`).join('')}</select>.</p>
-      ${caseGaleriesSalon()}
+      ${caseGaleriesSalon()}${reglagesSalonHtml()}
       <label class="champ">Votre pseudonyme<input type="text" id="salonPseudo" maxlength="16" value="${echapper(lirePseudo())}" placeholder="Hôte" autocomplete="off"></label>
       <div class="raccourcis" id="salonRacc"></div><div class="emplacements">${lignes.join('')}</div>
       <p class="note">« Joueur (en attente) » : une place pour un ami, qui choisira Halden ou Karsk. Une place de joueur restée vide au lancement est fermée.</p>
@@ -12526,7 +12652,7 @@ function rendreSalon(){
     for(const [cle, nom] of raccourcisEcran()){ const b = document.createElement('button'); b.type = 'button'; b.className = 'petit'; b.textContent = nom; b.onclick = () => appliquerRaccourciSalon(cle); racc.appendChild(b); }   // (grande carte : « Chacun pour soi à 8 », « 4 contre 4 » en plus, 26 novembre 2026)
     brancherSelectsSalon(zone);
     el('salonDiff').onchange = ev => { difficulte = ev.target.value; const d = el('difficulte'); if(d) d.value = difficulte; };
-    brancherCaseGaleriesSalon();
+    brancherCaseGaleriesSalon(); brancherReglagesSalon();
     el('bOuvrirSalon').onclick = ouvrirSalon;
     el('bSalonRetour').onclick = () => { enLigne.erreur = ''; enLigne.info = ''; afficherEscarmouche(); };
     return;
@@ -12550,7 +12676,7 @@ function rendreSalon(){
       <div class="boutons" style="margin-top:0"><button class="petit" id="bCopierLien" type="button">Copier le lien d’invitation</button>
       <input type="text" class="lienSalon" id="lienSalon" readonly value="${echapper(S.lien())}"></div>
       <p class="note">Serveur : ${echapper(S.serveur.nom || S.serveur.url)} · carte : ${echapper(CARTE.nom)} · ordinateurs en difficulté ${echapper(difficulte)}.</p>
-      ${caseGaleriesSalon()}
+      ${caseGaleriesSalon()}${reglagesSalonHtml()}
       <div class="raccourcis" id="salonRacc"></div><div class="emplacements">${lignes.join('')}</div>${notes}
       <div class="boutons"><button class="grand principal" id="bLancerSalon" type="button"${pb ? ' disabled' : ''}>Lancer la partie</button>
       <button class="grand" id="bFermerSalon" type="button">Fermer le salon</button></div>
@@ -12558,7 +12684,7 @@ function rendreSalon(){
     const racc = el('salonRacc');
     for(const [cle, nom] of raccourcisEcran()){ const b = document.createElement('button'); b.type = 'button'; b.className = 'petit'; b.textContent = nom; b.onclick = () => appliquerRaccourciSalon(cle); racc.appendChild(b); }   // (grande carte : « Chacun pour soi à 8 », « 4 contre 4 » en plus, 26 novembre 2026)
     brancherSelectsSalon(zone);
-    brancherCaseGaleriesSalon();
+    brancherCaseGaleriesSalon(); brancherReglagesSalon();
     for(const b of zone.querySelectorAll('[data-expulser]')) b.onclick = () => { S.expulser(+b.dataset.expulser, 'Retiré par l’hôte.'); rendreSalon(); };
     el('bCopierLien').onclick = () => copierLienSalon(S.lien());
     el('bLancerSalon').onclick = () => lancerPartieSalon(el('bLancerSalon'));
@@ -12602,9 +12728,10 @@ function rendreSalon(){
         ${libre ? `<button class="petit" type="button" data-siege="${Number(s.index)}">Prendre cette place</button>` : ''}</div>`;
     });
     const mien = empls.find(s => s.index === S.siege) || {};
-    const lat = S.latence();
+    const lat = S.latence(), RH = reglagesDuDebut(d.extra);   // (réglages annoncés par l'hôte, 29 novembre 2026)
     zone.innerHTML = `<h2>Salon ${echapper(S.codeAffiche)}</h2>
       <p class="note">Carte : <b>${echapper(aCle(CARTES, d.carte) ? CARTES[d.carte].nom : 'carte inconnue')}</b> · serveur : ${echapper(S.serveur.nom || S.serveur.url)} · latence : ${lat == null ? 'mesure…' : Math.round(lat) + ' ms'}</p>
+      ${d.extra && typeof d.extra === 'object' && !Array.isArray(d.extra) ? `<p class="note" id="salonReglagesHote">Réglages de l’hôte : ${echapper(texteReglages(RH))}.</p>${RH.collecte === 100 ? `<p class="probleme" id="salonAvertCollecte">${echapper(AVERTISSEMENT_COLLECTE_100)}</p>` : ''}` : ''}
       <div class="emplacements">${lignes.join('')}</div>
       <p class="note">Choisissez votre camp (Halden ou Karsk), puis déclarez-vous prêt : l’hôte lance la partie quand tous les joueurs le sont. L’hôte fixe les équipes.</p>
       <div class="boutons"><button class="grand principal" id="bPret" type="button">${mien.pret ? 'Je ne suis plus prêt' : 'Je suis prêt'}</button>
@@ -12626,7 +12753,62 @@ function caseGaleriesSalon(){
 }
 function brancherCaseGaleriesSalon(){
   const c = el('salonGaleries');
-  if(c) c.onchange = () => { galeriesEnLigne = c.checked === true; };
+  if(c) c.onchange = () => { galeriesEnLigne = c.checked === true; publierReglagesSalon(); };
+}
+// Réserves de départ et charge des collecteurs en ligne (29 novembre 2026, lot « confort », demande du propriétaire :
+// « en mode multijoueurs, pouvoir également modifier le nombre de ressources de départ et ressources des
+// collecteurs »). Deux listes sur les deux écrans de l'hôte, à côté de la case des galeries ; elles règlent les mêmes
+// variables que l'écran d'escarmouche (reservesDepart, chargeCollecteurs), dont les listes suivent. Le choix part
+// chez les invités deux fois : dans la description du salon (champ « extra » : chacun le lit avant de se dire prêt)
+// et dans les données de lancement, qui seules font foi (reglagesDuDebut). Collecteurs à 100 : avertissement affiché
+// chez l'hôte et chez les invités, dans le salon puis au début de la partie.
+const AVERTISSEMENT_COLLECTE_100 = 'Collecteurs à 100 : le revenu de tous les camps double, ordinateurs compris. Les parties sont nettement plus courtes (entre ordinateurs : 4 à 7 minutes au lieu de 10 à 15) et l’ordinateur n’est réglé que pour 50.';
+// Réglages de l'hôte tels qu'ils partent sur le réseau (description du salon et données de lancement).
+function reglagesSalon(){ return {galeries:galeriesEnLigne === true, reserves:reservesDepart, collecte:chargeCollecteurs === 100 ? 100 : COLLECTEUR_HABITUEL.capacite}; }
+// Données de lancement publiées par l'hôte (« debut », reseau.js y ajoute les sièges) : la partie et ses réglages.
+function donneesLancementSalon(publics){ return Object.assign({carte:CARTE.id, empreinte:empreinteCarte(), camps:publics, difficulte}, reglagesSalon()); }
+// Réglages lus dans des données reçues du réseau (pure) : toute valeur hors liste est ramenée à l'habituelle ;
+// reserves vaut null quand elles ne sont pas annoncées (elles arrivent de toute façon par les instantanés).
+function reglagesDuDebut(d){
+  const o = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+  return {galeries:o.galeries === true, collecte:o.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite,
+    reserves:typeof o.reserves === 'number' && RESERVES_DEPART_CHOIX.includes(o.reserves) ? o.reserves : null};
+}
+// Invité, au lancement et au retour dans une partie : les réglages de l'hôte sont appliqués à ce poste. La charge
+// n'est écrite que dans la table de l'unité (fiche du collecteur) : chargeCollecteurs et reservesDepart, qui sont
+// les choix de ce joueur pour ses propres parties, ne sont jamais touchés.
+function appliquerReglagesInvite(debut){
+  const R = reglagesDuDebut(debut);
+  galeriesEnLigne = R.galeries;
+  appliquerChargeCollecteurs(R.collecte);
+  return R;
+}
+function texteReglages(R){
+  return (R.reserves == null ? '' : 'réserves de départ ' + R.reserves.toLocaleString('fr-FR') + ' · ') + 'collecteurs : ' + R.collecte + ' par voyage · galeries de tir : ' + (R.galeries ? 'oui' : 'non');
+}
+// Message de début de partie, seulement quand un réglage sort de l'habituel (null sinon).
+function messageReglagesEnLigne(R){
+  const L = [];
+  if(R.reserves != null && R.reserves !== RESERVES_DEPART_DEFAUT) L.push('réserves de départ ' + R.reserves.toLocaleString('fr-FR'));
+  if(R.collecte === 100) L.push('collecteurs à 100 par voyage (revenu doublé pour tous)');
+  return L.length ? 'Réglages de l’hôte : ' + L.join(' ; ') + '.' : null;
+}
+function reglagesSalonHtml(){
+  const res = RESERVES_DEPART_CHOIX.map(v => `<option value="${v}"${v === reservesDepart ? ' selected' : ''}>${v.toLocaleString('fr-FR')}${v === RESERVES_DEPART_DEFAUT ? ' (habituel)' : ''}</option>`).join('');
+  return `<div><label class="champ">Réserves de départ<select id="salonReserves">${res}</select></label>
+    <label class="champ">Charge des collecteurs<select id="salonCollecte"><option value="50"${chargeCollecteurs === 100 ? '' : ' selected'}>50 (habituel)</option><option value="100"${chargeCollecteurs === 100 ? ' selected' : ''}>100</option></select></label></div>
+    ${chargeCollecteurs === 100 ? `<p class="probleme" id="salonAvertCollecte">${echapper(AVERTISSEMENT_COLLECTE_100)}</p>` : ''}`;
+}
+function brancherReglagesSalon(){
+  const r = el('salonReserves'), k = el('salonCollecte');
+  if(r) r.onchange = () => { reservesDepart = reservesDepartValides(r.value); const c = el('reservesDepart'); if(c) c.value = String(reservesDepart); publierReglagesSalon(); rendreSalon(); };
+  if(k) k.onchange = () => { chargeCollecteurs = k.value === '100' ? 100 : COLLECTEUR_HABITUEL.capacite; const c = el('chargeCollecteurs'); if(c) c.value = String(chargeCollecteurs); publierReglagesSalon(); rendreSalon(); };
+}
+// Salon ouvert : les réglages sont republiés dans la description (les invités les voient changer, et doivent se
+// redire prêts : reseau.js retire leur « prêt » à chaque changement).
+function publierReglagesSalon(){
+  const S = enLigne.salon;
+  if(S && S.role === 'hote' && S.etat === 'ouvert' && typeof S.definirExtra === 'function') S.definirExtra(reglagesSalon());
 }
 function brancherSelectsSalon(zone){
   for(const s of zone.querySelectorAll('select[data-k]')) s.onchange = () => {
@@ -12673,7 +12855,7 @@ async function ouvrirSalon(){
     declarerTypesReseau();
     reseauOnglets();
     const S = await Reseau.creerSalon(Object.assign({versionJeu:VERSION_FICHIERS, carte:CARTE.id, empreinteCarte:empreinteCarte(), etape:etapeConnexion,
-      emplacements:emplacementsSalon(enLigne.config), siegeHote:0, pseudonyme:pseudo, minHumains:2, placesLibres:'ferme',
+      emplacements:emplacementsSalon(enLigne.config), siegeHote:0, pseudonyme:pseudo, minHumains:2, placesLibres:'ferme', extra:reglagesSalon(),
       arbitrer:d => d.type === 'faction' ? (d.faction === 'halden' || d.faction === 'karsk' ? true : 'factionInvalide') : d.type === 'equipe' ? 'refuse' : true},
       optionsServeur()));
     enLigne.salon = S;
@@ -12695,8 +12877,9 @@ function lancerPartieSalon(bouton){
   const empl = emplacementsCarte(CARTE), rep = empl.length >= liste.length ? repartirEmplacements(liste, empl) : null;
   const publics = liste.map((k, i) => ({id:k.id, faction:k.faction, equipe:k.equipe, couleur:COULEURS_CAMPS[k.id], ia:k.ia, emplacement:rep ? rep[i] : i, pseudo:k.pseudo}));
   // galeries : réglage de l'hôte (20 novembre 2026, galeries en ligne), lu par chaque invité dans demarrerInvite.
+  // reserves, collecte : réglages de l'hôte eux aussi (29 novembre 2026, lot « confort »), lus par reglagesDuDebut.
   galeriesEnLigne = galeriesEnLigne === true;
-  const r = S.lancer({carte:CARTE.id, empreinte:empreinteCarte(), camps:publics, difficulte, galeries:galeriesEnLigne});
+  const r = S.lancer(donneesLancementSalon(publics));
   if(!r || !r.ok){ enLigne.erreur = MOTIFS_SALON[r && r.erreur] || 'Lancement refusé.'; rendreSalon(); return; }
   lancerEnLigne(bouton, () => demarrerHote(S, liste, publics));
 }
@@ -12729,6 +12912,7 @@ function demarrerHote(S, liste, publics){
   demarrerMinuteurReseau();
   ticHote(true);
   message('Partie en ligne : vous êtes l’hôte. Gardez cet onglet ouvert jusqu’à la fin ; vous seul pouvez mettre en pause.', 'succes');
+  const mr = messageReglagesEnLigne(reglagesSalon()); if(mr) message(mr, 'info');   // (29 novembre 2026, lot « confort »)
 }
 // Simulation de l'hôte à l'horloge réelle, en pas de 50 ms au plus (comme le solo), appelée par la boucle d'affichage
 // et, onglet caché, par le minuteur du Worker. Rattrapage borné à 1 s par appel.
@@ -13020,10 +13204,10 @@ function demarrerInvite(S, debut){
   const liste = campsDuDebut(debut);
   if(!liste || !liste.some(k => k.id === S.camp)){ afficherInterruption('Description de la partie illisible.'); try { S.quitter(); } catch(err){} return; }
   surprise.demandee = false;
-  appliquerChargeCollecteurs(COLLECTEUR_HABITUEL.capacite);   // en ligne : collecteurs habituels
   // Galeries de tir (20 novembre 2026) : réglage de l'hôte, porté par les données de lancement (aussi au retour dans
-  // une partie en cours) ; toute autre valeur que true : faux.
-  galeriesEnLigne = !!debut && debut.galeries === true;
+  // une partie en cours) ; toute autre valeur que true : faux. Charge des collecteurs et réserves de départ de même
+  // (29 novembre 2026, lot « confort »).
+  const reglagesHote = appliquerReglagesInvite(debut);
   preparerMondeInvite(liste, S.camp);
   const empl = emplacementsCarte(CARTE);
   for(const k of liste){ pouvoirsActifs[k.id] = true; pseudosEnLigne[k.id] = k.pseudo || null; if(empl[k.emplacement]) basesCarte[k.id] = empl[k.emplacement]; }
@@ -13052,6 +13236,7 @@ function demarrerInvite(S, debut){
   demarrerMinuteurReseau();
   message(CARTE.nom + ' : partie en ligne. Vous jouez le camp ' + nomCamp(S.camp).toLowerCase() + ' (' + FACTIONS[camps[S.camp].faction].nom + ').', 'succes');
   if(galeriesEnLigne) message(MESSAGE_GALERIES_EN_LIGNE, 'info');
+  const mr = messageReglagesEnLigne(reglagesHote); if(mr) message(mr, 'info');
 }
 const MESSAGE_GALERIES_EN_LIGNE = 'Galeries de tir activées par l’hôte : chaque camp peut bâtir sa galerie (missiles légers ou lourd), ses Batteries Parasol et Zénith et ses radars.';
 function finInviteReseau(d){

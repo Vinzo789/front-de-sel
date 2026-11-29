@@ -965,7 +965,7 @@ carte à l'autre par l'adresse (`?reserves=`, `?collecte=100`).
 - **Charge des collecteurs** : 50 (habituel) ou 100 par voyage. À 100, le
   chargement par seconde double aussi (25 au lieu de 12,5) : la navette garde
   son rythme, le revenu de tous les camps double. Escarmouche solo
-  seulement : campagnes et parties en ligne restent à 50 (décision du
+  seulement (en ligne aussi depuis le 29 novembre 2026, `?v=53`, au choix de l'hôte) : campagnes et, jusqu'à la version 52, parties en ligne restent à 50 (décision du
   propriétaire pour les campagnes ; choix fait sans lui pour le jeu en ligne).
 - **Mesuré à 100** (duels d'ordinateurs, 900 s, 42 parties) : Difficile bat
   Normale en 4 à 7 minutes au lieu de 10 à 15 ; les galeries sont rarement
@@ -1533,6 +1533,93 @@ de Varenne (champ `immeubles` de la carte). Cahier des charges : `travaux/carte8
   après 30 s au pied du mur sans pouvoir entrer ; base menacée = unité armée ennemie à moins de 600 px d'un
   bâtiment ; 800 points de valeur pour la destruction ; le nom « Immeuble » et son allure ; deux immeubles posés
   sur la grand-rue, comme l'étaient les pâtés ; les occupants gardent le bonus d'aura.
+
+### Lot « confort » (29 novembre 2026, `?v=53`) : pointeur rouge, clic plus large, avions, groupes, réglages en ligne
+
+Cinq des onze demandes du propriétaire du 28 novembre 2026 (ses mots entre guillemets), premier des quatre lots
+qu'il a approuvés ce jour-là. Rien ici ne change le déroulement d'une partie aux réglages habituels. Commité, **pas
+encore publié** : le propriétaire joue en ligne avec des amis, chacun devra recharger la page.
+
+- **Pointeur rouge** (« quand on vise un ennemi le pointeur devient rouge pour marquer l'attaque ») : un viseur
+  rouge remplace la croix fine du navigateur quand un clic donnerait un ordre d'attaque, c'est-à-dire quand au
+  moins une unité armée de la sélection peut viser ce qui est sous le pointeur (`cleCurseur`, règle `peutCibler`
+  du moteur). Vaut aussi en attaque-déplacement (touche A). Image dessinée dans le code (`CURSEUR_ATTAQUE`).
+- **Clic plus large** (« augmenter la zone hit box des unités pour la sélection (comme les avions) ») : une unité
+  au sol est désignée quand le pointeur est à moins de 26 pixels d'écran de son image (`RAYON_CLIC_SOL`,
+  `entiteSousEcran`), comme les appareils en vol l'étaient déjà à 22. La tolérance ne joue qu'en dernier, là où
+  il n'y avait rien avant : un modèle touché exactement, puis un bâtiment sous le pointeur, gardent la priorité.
+  Mesuré : avant, la zone faisait environ 8 pixels autour de l'unité en vue éloignée et 17 en vue habituelle.
+- **Avions avec plusieurs aéroports** (« je dois pouvoir construire autant d'avions qu'il n'y a de places
+  disponibles ») : le moteur comptait déjà trois avions par aéroport. Le défaut, reproduit sur la version 52,
+  était sur la fiche de l'aéroport sélectionné : son bouton se grisait dès que CET aéroport était plein, et le
+  clic ne commandait rien. Désormais le bouton reste utilisable tant qu'un autre aéroport du camp a une place :
+  l'appareil y est commandé et un message le dit (`aeroportDeRechange`, `commanderDepuisPanneau`). Même
+  correction pour les hélicoptères (quatre par aéroport) et pour une file pleine (cinq commandes). Le clic droit
+  sur la même fiche retire aussi une commande passée ailleurs.
+- **Groupes d'unités** (« uniquement le pavé, 2 secondes ») : une touche 0 à 9 du pavé numérique tenue
+  2 secondes enregistre la sélection (le message arrive à 2 secondes, sans attendre de relâcher) ; un appui
+  court la rappelle, au relâchement de la touche. L'ancien Ctrl + chiffre et la rangée de chiffres du haut sont
+  supprimés, comme il l'a demandé : un clavier sans pavé numérique n'a plus de groupes. Fenêtre « Commandes »
+  mise à jour.
+- **Réglages en ligne** (« en mode multijoueurs, pouvoir également modifier le nombre de ressources de départ et
+  ressources des collecteurs ») : deux listes dans le salon de l'hôte, réserves de départ (0 à 2 500) et charge
+  des collecteurs (50 ou 100 ; jusque-là 50 d'office en ligne). À 100, un avertissement s'affiche chez l'hôte et
+  chez les invités. Les réglages partent deux fois : dans la description du salon (champ `extra`, les invités les
+  lisent avant de se dire prêts) et dans les données de lancement, qui seules font foi (`reglagesDuDebut`, liste
+  blanche : toute valeur inattendue est ramenée à l'habituelle). Les propres réglages d'un invité pour ses
+  parties en solo ne sont jamais touchés. `reseau.js` : nouvelle commande `definirExtra` ; `PROTO` reste 2.
+- **Vu passer par l'orchestrateur**, code final, pages neuves, premier appel : duel `7d442efb`, quatre camps
+  `2f6c871f`, Normale contre Facile `4864d7fc`, Couronne n° 4 `7eed3271`, inchangés ; `testerDefense()` 84 sur
+  84 ; `avecGraine(7, () => testerGaleries())` 72 sur 72 ; `testerExtracteurs()` 29 sur 29 ; `testerImmeubles()`
+  46 sur 46 ; en ligne `testerGrandeCarteEnLigne()` 19 sur 19 (voir l'échec isolé plus bas),
+  `testerImmeublesEnLigne()` 17 sur 17, `testerGaleriesEnLigne()` 19 sur 19, `testerDefenseEnLigne()` 21 sur 21 ;
+  nouveaux essais `testerConfort()` 69 sur 69 et `testerConfortEnLigne()` 12 sur 12 (page `?verif`, fenêtre de
+  1280 × 800 : dans un volet sans taille, les verdicts de clic ne peuvent pas se mesurer et l'essai le dit) ;
+  console sans erreur ; image regardée : le salon de l'hôte avec les deux listes et l'avertissement.
+- **Prouvé par mutation** (le nouvel essai échoue quand on retire la correction, puis repasse) : ancien grisé du
+  bouton d'avion, commande jamais renvoyée ailleurs, autre aéroport plein accepté à tort, file pleine, retrait
+  depuis la fiche ; charge forcée à 50 chez l'hôte en ligne, puis chez l'invité, réglage non envoyé, valeur reçue
+  non contrôlée ; tolérance de clic à zéro, unité morte désignée, visée exacte de l'attaque-déplacement,
+  priorité du bâtiment ; appui long jamais enregistré, appui court sans rappel, touches du pavé non écoutées,
+  unité ennemie ou morte dans un groupe ; viseur rouge absent, ouvrier seul, cible que personne ne peut viser ;
+  « prêt » des invités non retiré. Non prouvé par mutation : le bouton « Lancer la partie » appelle bien la
+  fonction essayée (`donneesLancementSalon`, lu dans le code) ; la republication immédiate de la description
+  (elle finit par partir de toute façon).
+- **Relecture indépendante** (lecture seule) : aucun défaut sur la simulation ni sur la confiance accordée aux
+  valeurs reçues ; trois défauts importants et huit mineurs. Corrigés ensuite par l'orchestrateur, non relus par
+  un tiers : viseur rouge affiché alors qu'aucune unité ne pouvait viser la cible ; attaque-déplacement qui, avec
+  le clic élargi, désignait une cible et laissait sur place les unités incapables de la viser (la visée y reste
+  exacte, comme avant) ; un invité déjà « prêt » pouvait être lancé dans une partie dont l'hôte venait de changer
+  les réglages (tout changement retire maintenant le « prêt » des invités) ; file pleine ; retrait depuis la
+  fiche ; groupe enregistré pendant la cinématique du mode Surprises ; ouvrier voisin qui passait devant un
+  chantier ; description du salon mal formée ; remise en place incomplète après l'essai.
+- **Un échec isolé d'un essai ancien, non reproduit** : `testerGrandeCarteEnLigne()` 18 sur 19 au premier
+  passage (« retour d'un invité : mêmes propriétaires d'extracteurs » : l'extracteur 73 au camp J chez l'hôte,
+  encore neutre chez l'invité), puis 19 sur 19 sur page neuve. Forme nouvelle pour cet essai ; cause non
+  cherchée (un ordinateur a sans doute capturé cet extracteur au moment de la comparaison) ; pendant ce
+  passage, le volet était visible et neuf clics de souris y ont été relevés. Un verdict de `testerImmeubles()`
+  rappelait un groupe par la touche « 1 » de la rangée du haut, supprimée : il passe maintenant par les
+  fonctions du pavé numérique, sans changer ce qu'il vérifie.
+- **Non vérifié** : tout ce qui demande une vraie souris ou un vrai clavier (la couleur et la lisibilité du
+  viseur à l'écran, le confort du clic élargi, un vrai appui de 2 secondes : seules des touches fabriquées ont
+  été essayées) ; un clavier de portable ; un vrai salon entre deux ordinateurs ; une partie en ligne jouée avec
+  des collecteurs à 100 (l'essai vérifie qu'un collecteur de l'hôte charge 100 et que l'invité reçoit le
+  réglage, pas une partie entière) ; `testerUltra()` pas rejoué.
+- **Limites connues** : le viseur ne se met à jour que quand la souris bouge (un ennemi qui passe sous un
+  pointeur immobile ne le fait pas rougir) ; le compteur du bouton d'avion de la fiche ne compte que la file de
+  l'aéroport sélectionné ; chez un invité, le message « commande passée à un autre aéroport » s'affiche à
+  l'envoi, avant la réponse de l'hôte ; verrouillage numérique éteint, les touches du pavé servent quand même
+  aux groupes, donc plus au défilement ni au zoom pendant une partie ; un appui long sans unité sélectionnée
+  laisse le groupe tel quel (pas de moyen de vider un groupe) ; l'ordinateur n'est réglé que pour des
+  collecteurs à 50 ; dans l'écran « Héberger », changer une liste efface un pseudonyme tapé mais pas encore
+  validé (défaut plus ancien, non corrigé).
+- **Choix faits sans le propriétaire, à valider** : 26 pixels pour le clic élargi ; le clic élargi vaut aussi
+  pour le clic droit (un clic droit à moins de 26 pixels d'un ennemi l'attaque, le viseur rouge le montre) mais
+  pas pour l'attaque-déplacement ; le viseur ne rougit que si une unité sélectionnée peut vraiment attaquer la
+  cible (plus pour un ouvrier seul) ; l'allure du viseur ; un dixième groupe sur la touche 0 ; le rappel au
+  relâchement de la touche ; le pavé numérique pris même verrouillage éteint ; l'appareil commandé d'office dans
+  l'aéroport le moins chargé, avec un message ; hélicoptères traités comme les avions ; réglages montrés aux
+  invités dans le salon ; « prêt » retiré à chaque changement de réglage ; le texte de l'avertissement.
 
 ### Ordinateur Difficile et Ultra : tous les bâtiments, plus de demi-tour (27 novembre 2026, `?v=51`)
 
