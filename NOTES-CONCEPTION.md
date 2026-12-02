@@ -1969,7 +1969,7 @@ donnent la même empreinte à la même date.
   très longue partie (les essais sauvegardent entre 5 secondes et 10 minutes de jeu).
 - Les comparaisons à l'écran en ligne ont été lues une fraction de seconde après la reprise, pas à l'instant exact
   (l'égalité exacte est prouvée par les essais automatiques).
-- Rien n'a été joué à la souris par un humain. Rien n'a été essayé sur le site publié avant publication.
+- Rien n'a été joué à la souris par un humain. Aucune sauvegarde ni reprise n'a été essayée sur le site publié.
 
 **Limites connues.**
 
@@ -1996,6 +1996,12 @@ donnent la même empreinte à la même date.
 - Bouton « Parties sauvegardées » aussi sur l'écran d'accueil ; « Charger un fichier ici » seulement sur un
   emplacement vide ; avertissement sur les fichiers reçus d'un tiers ; nom par défaut « carte, durée ».
 - Il faut au moins un autre joueur présent pour lancer une reprise en ligne (comme pour toute partie en ligne).
+
+**Publication.** Le 2 décembre 2026, sur l'accord exprès du propriétaire (« Oui, publie »), après qu'il a reçu le
+bilan (vu, non vu, choix faits sans lui) ; commits `5fba9ec` et `656ef19`. Vu après l'envoi : la page en ligne porte
+22 balises `?v=56` et plus aucune `?v=55` ; la page, `jeu.js` et `sauvegarde.js` servis sont identiques aux fichiers
+du dépôt ; la page en ligne s'ouvre sans erreur de console et montre l'écran « Parties sauvegardées ». Aucune partie
+n'a été sauvegardée ni reprise sur le site lui-même. Chaque joueur doit recharger la page pour passer en version 56.
 
 ### Ordinateur Difficile et Ultra : tous les bâtiments, plus de demi-tour (27 novembre 2026, `?v=51`)
 
