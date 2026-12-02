@@ -1629,7 +1629,8 @@ qu'il a approuvés ce jour-là. Rien ici ne change le déroulement d'une partie 
 Trois des onze demandes du propriétaire du 28 novembre 2026 (ses mots entre guillemets), deuxième des quatre lots
 qu'il a approuvés. **Ces règles changent le moteur à tous les niveaux.** Cahier des charges, relevé d'avant et
 rapport de programmation (non publiés) : `travaux/regles/CAHIER-REGLES.md`, `MESURES-AVANT.md`,
-`RAPPORT-PROGRAMMATION.md`.
+`RAPPORT-PROGRAMMATION.md`. Publié le 2 décembre 2026 sur l'accord exprès du propriétaire (« Oui, publie »), après
+le compte rendu des mesures et des choix à valider ; il joue en ligne avec des amis, chacun doit recharger la page.
 
 - **Règle 1** (« lorsqu'un joueur perd (tous ses bâtiments sont détruits), ses unités meurent » ; cadrage approuvé :
   escarmouche et jeu en ligne, pas les missions) : à l'élimination d'un camp (`verifierEliminations`), après
