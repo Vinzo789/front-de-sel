@@ -1624,6 +1624,121 @@ qu'il a approuvés ce jour-là. Rien ici ne change le déroulement d'une partie 
   invités dans le salon ; « prêt » retiré à chaque changement de réglage ; le texte de l'avertissement ; les listes du salon règlent les mêmes valeurs que l'écran d'escarmouche (un
   hôte qui avait choisi 100 pour ses parties en solo retrouve 100 dans son salon, et l'inverse).
 
+### Lot « règles » (2 décembre 2026, `?v=54`) : unités d'un éliminé, riposte en route, dégâts des missiles
+
+Trois des onze demandes du propriétaire du 28 novembre 2026 (ses mots entre guillemets), deuxième des quatre lots
+qu'il a approuvés. **Ces règles changent le moteur à tous les niveaux.** Cahier des charges, relevé d'avant et
+rapport de programmation (non publiés) : `travaux/regles/CAHIER-REGLES.md`, `MESURES-AVANT.md`,
+`RAPPORT-PROGRAMMATION.md`.
+
+- **Règle 1** (« lorsqu'un joueur perd (tous ses bâtiments sont détruits), ses unités meurent » ; cadrage approuvé :
+  escarmouche et jeu en ligne, pas les missions) : à l'élimination d'un camp (`verifierEliminations`), après
+  l'effondrement de ses galeries et le retour au neutre de ses extracteurs et immeubles, toutes ses unités meurent
+  au même contrôle : fantassins, véhicules, ouvriers, collecteurs, réparateurs, hélicoptères, avions en vol,
+  occupants d'immeuble (ressortis juste avant). Sans auteur : aucun point de commandement, aucune promotion ; ces
+  morts n'entrent ni dans les « pertes » du camp ni dans les « ennemis détruits » des autres (`tuer(u, null,
+  true)`). L'annonce d'élimination ajoute « Ses unités sont détruites. ». Jamais en mission (garde `!MISSION`, en
+  plus du fait que la fonction n'y est pas appelée).
+- **Règle 2** (« quand une unité se fait attaquer, elle défend automatiquement puis reprend son ordre » ; cadrage
+  approuvé : seulement si l'agresseur est à sa portée, sans le poursuivre, y compris pendant un déplacement ou un
+  repli ordonné) : une unité armée sous ordre de pur déplacement (`aller`, `occuper`) garde en mémoire, 4 secondes
+  après son dernier coup, l'agresseur qui l'a touchée (`noterAgresseur`) ; tant qu'il est vivant, hostile, visable
+  et à portée réelle, elle **tire en marchant** (`riposteEnRoute`) : même route, même vitesse, même cadence, jamais
+  d'arrêt ni de poursuite. Hélicoptères compris. Ne changent pas : unité sans ordre (riposte et poursuite sous
+  laisse, comme avant), ordre « attaquer » (elle garde la cible désignée), attaque-déplacement et chemins de
+  mission (ils prenaient déjà des cibles), avions, ouvriers, collecteurs, réparateurs, unités sans arme, occupants.
+  Vaut pour le joueur, l'invité (l'hôte simule) et l'ordinateur à tous les niveaux, missions comprises.
+- **Règle 3** (« pour les missiles moyens, augmenter les dégâts à 1700 et pour le gros 2500 » ; puis « augmente
+  dégât à 900 par missiles » pour Karsk) : Galerie Aiguille 1 200 → **1 700** ; Terrier des Brisants 600 → **900**
+  par missile, donc 1 800 la salve ; missile lourd 2 000 et 1 800 → **2 500** pour les deux camps. Prix, durées,
+  rayons et dispersion inchangés.
+- **Ce qu'un missile détruit d'un coup** (mesuré par `testerRegles()`, tir au centre, cible à pleins PV) : le léger
+  de l'Aiguille et la salve du Terrier détruisent caserne, usine (1 600), relais, dépôt, tourelle, bunker (1 300),
+  batterie mixte, Parasol, radar, Zénith (1 100), extracteur tenu (1 200), immeuble occupé (1 500 ; les occupants
+  sortent à la moitié de leurs PV) et une Galerie Aiguille ouverte (1 500). Survivent à un léger : l'aéroport
+  (reste 200 à 300 PV), le QG (reste 1 200 à 1 300), le Terrier ouvert (reste 105 à 200). Le lourd détruit tout
+  sauf le QG (reste 500). Avant le lot, un léger laissait 400 PV à l'usine, 100 au bunker, 300 à l'immeuble.
+  **Asymétrie** : une Aiguille ouverte meurt d'une salve du Terrier, un Terrier ouvert survit au léger de
+  l'Aiguille. Le propriétaire avait été prévenu le 28 novembre que les galeries deviendraient l'arme dominante ; à
+  redire avec ce tableau.
+- **Interrupteurs d'essai** (`REGLES`, `jeu.js` ; `avecRegles`, `reglesAnciennes` dans les outils) : toujours
+  allumés en jeu, hors de portée du réseau et de l'adresse de la page. Éteints, avec les anciens dégâts, le moteur
+  rejoue exactement la version 53.
+- **Références** (vues par l'orchestrateur, code final, pages neuves, premier appel) : règles éteintes, les six
+  références sont identiques à la version 53 (`7d442efb`, `2f6c871f`, `4864d7fc`, `e9dcb24e`, `a83f12c2`,
+  `7eed3271`) : rien d'autre n'a bougé. Règles allumées : **une seule change, la partie à quatre camps,
+  `2f6c871f` → `8677a6d5`** (vue deux fois), à cause de la règle 2 (règle 2 seule éteinte : `2f6c871f`, rapporté
+  par l'agent). Les cinq autres restent : dans ces parties aucune unité en déplacement ne riposte autrement
+  qu'avant, aucun camp n'est éliminé avec des unités vivantes (la règle 1 n'y tue personne) et aucun missile ne
+  part (la règle 3 n'y joue pas). Elles ne prouvent donc rien sur les règles 1 et 3 : seuls les essais le font.
+- **Missions** : les huit empreintes à 60 s sans joueur (graine 7) sont identiques à la version 53, règles
+  allumées (vues par l'orchestrateur) ; `testerMission(60)` identique sur les huit (rapporté par l'agent). Le
+  début des missions ne change donc pas ; la suite d'une mission peut changer dès qu'une unité en déplacement
+  riposte (non mesuré au-delà d'une minute).
+- **Pourquoi une partie entière diverge** : la riposte ne change ni la route ni la vitesse de l'unité qui tire
+  (verdicts, Grêle comprise), mais un tir de roquette consomme des tirages au hasard, ce qui décale les recalculs
+  de chemin des autres unités. Trouvé par le relecteur ; accepté.
+- **Mesures sur des séries à graine fixe** (rapportées par l'agent, non rejouées par l'orchestrateur) :
+  - Ultra, seize parties `mesureAssauts` (Port-Calmes et Gorges, graines 1 à 4), avant → après : replis **sans
+    motif 1 → 1** ; replis 13 → 23 ; va-et-vient 41 → 64 (surtout deux parties Ultra contre Ultra devenues plus
+    longues) ; Ultra contre Difficile : 7 victoires sur 8 → 5 sur 8 (deux défaites sur Gorges, graines 3 et 4).
+    Huit parties ne permettent pas de conclure sur la force ; à surveiller.
+  - Variante « l'unité s'arrête pour tirer » (`REGLES.riposteArret`, gardée comme variante d'essai) : replis 5,
+    va-et-vient 30, mêmes deux défaites, et `testerUltra()` 5 cas sur 7 contre 6 sur 7 : non retenue.
+  - Missiles : les parties ordinaires d'ordinateurs ne tirent presque jamais (0 missile sur six parties, 3 sur six
+    autres). Sur douze parties où chaque camp reçoit sa galerie au départ : anciens dégâts 97 légers et 26
+    bâtiments détruits par missile ; nouveaux dégâts 91 légers et **41** bâtiments (0,27 → 0,45 par missile), dont
+    4 Aiguilles détruites par une salve (0 avant). Aucun lourd tiré : rien de mesuré en partie sur le 2 500.
+    Contrôle anti-triche `inexplique` : 0 partout. Durées et vainqueurs changent sans tendance lisible.
+- **Verdicts d'essai adaptés** (cinq, tous confirmés par le relecteur comme les seuls changés) : trois échanges de
+  chiffres (lourd 2 500 des deux camps, étiquette « lourd, 2500 dégâts ») ; `testerImmeubles`, « camp éliminé » :
+  les occupants sortent puis meurent, immeuble neutre à PV gardés (l'ancien verdict reste joué règle éteinte) ;
+  `testerGaleries`, contre-tir de Difficile : la galerie visée (Aiguille, 1 500 PV) est maintenant détruite par la
+  salve (900 + 600) au lieu de se refermer ; la destruction n'est acceptée que si elle vient des seuls impacts du
+  contre-tir, tous datés avant la fermeture prévue, dégâts égaux aux PV d'avant (`critereContreTir`, avec neuf
+  mutations qui doivent échouer). Rien d'autre n'est assoupli.
+- **Échec assumé** : `testerUltra()` sur Port-Calmes, 2 sur 3 : le cas « UU H(J) g1 » échoue (2 va-et-vient,
+  collecteur bloqué 286 s d'affilée). Diagnostic de l'agent : deux collecteurs du camp I coincés l'un contre
+  l'autre au pied de leur dépôt, sans unité armée ni agresseur autour ; le blocage tient encore quand on coupe la
+  règle 2 en cours de route (278 s) et existe sans elle sur d'autres graines (37 et 62 s). C'est un défaut d'Ultra
+  déjà présent, sur lequel la partie, devenue différente, retombe. Non corrigé (hors lot). Sur Gorges, 4 sur 4 : le
+  cas « pas irrégulier 101 », en échec depuis la version 51, passe. Bilan 6 cas sur 7, comme avant, pas les mêmes.
+- **Vu passer par l'orchestrateur**, code final, pages neuves : `testerRegles()` 28 sur 28 (page
+  `?verif&carte=couronneVarenne`) ; `testerDefense()` 84 sur 84 ; `avecGraine(7, () => testerGaleries())` 73 sur
+  73 (un verdict de mutations ajouté) ; `testerExtracteurs()` 29 sur 29 ; `testerImmeubles()` 47 sur 47 ;
+  `testerConfort()` 69 sur 69 ; `testerUltra()` 2 sur 3 et 4 sur 4 ; en ligne `testerReglesEnLigne()` 7 sur 7
+  (`?echo&perte=0&verif`) et 8 sur 8 sur la Couronne (avec un occupant d'immeuble), `testerGaleriesEnLigne()` 19
+  sur 19, `testerDefenseEnLigne()` 21 sur 21, `testerGrandeCarteEnLigne()` 19 sur 19, `testerImmeublesEnLigne()`
+  17 sur 17, `testerConfortEnLigne()` 12 sur 12 ; consoles sans erreur ; rendu de la vitrine sans erreur avec la
+  visée de riposte forcée sur toutes les unités.
+- **En ligne** : `reseau.js` inchangé, `PROTO` reste 2. L'hôte applique les trois règles ; chez l'invité, les
+  unités d'un éliminé tombent à 0 en deux instantanés (12 unités, rapporté), effectifs égaux hôte et invité
+  pendant tout l'essai, camp repris par l'ordinateur compris ; un invité éliminé devient spectateur. Chaque
+  joueur doit recharger la page : un invité resté en version 53 afficherait les anciens dégâts sur ses fiches.
+- **Relecture indépendante** (lecture seule) : aucun défaut bloquant. Corrigé ensuite par l'agent, non relu par
+  un tiers : à l'image, fantassin, hélicoptère et drone tiraient de côté en marchant (`viseActif`,
+  `r3d-unites.js`, `u.riposteT`) ; chez l'invité, les occupants d'un éliminé disparaissaient sans effet de mort ;
+  agresseur oublié à l'entrée et à la sortie d'un immeuble ; deux verdicts toujours vrais ; outils de mesure qui
+  comptaient les morts de la règle 1 comme des pertes ; commentaires devenus faux.
+- **Non vérifié** : le jeu à la souris et à l'œil (allure du tir en marchant, des dizaines d'explosions à
+  l'élimination) ; un vrai salon entre deux ordinateurs ; un joueur humain face à ces règles ; le missile lourd en
+  partie ; la force d'Ultra sur un grand nombre de parties ; les missions au-delà d'une minute ; chez l'invité,
+  l'orientation du tireur en marche (elle suit ce que l'hôte envoie, rien n'a été ajouté) ; le mode Surprises
+  au-delà d'un verdict (alliance en cours, un camp éliminé perd ses unités, pas les envahisseurs).
+- **Limites connues** : avec une arme rapide et un pas de temps irrégulier, la riposte perd quelques tirs, comme
+  le tir à l'arrêt (mesuré seulement avec le Bastion) ; une unité sous ordre « attaquer » ne riposte pas à un autre
+  agresseur ; la Grêle riposte mais ses roquettes ne touchent pas une cible qui bouge ; les deux collecteurs
+  d'Ultra qui se coincent au dépôt.
+- **Choix faits sans le propriétaire, à valider** : tir en marchant plutôt qu'arrêt pour tirer (un repli ordonné
+  ne reste pas cloué devant un bunker) ; mémoire de 4 secondes ; riposte aussi pendant l'ordre « occuper » ; pas
+  de riposte sous l'ordre « attaquer » ; la règle 1 vaut même si un coéquipier est encore en vie (lecture
+  littérale de sa phrase) ; les avions en vol, collecteurs, ouvriers et occupants d'immeuble meurent aussi ; ces
+  morts hors statistiques de fin et sans points ; le texte ajouté à l'annonce ; 2 500 pour le lourd des deux
+  camps ; publier malgré l'échec assumé du cas d'Ultra.
+- **À savoir pour la suite** : le lot suivant (allure des galeries) portera la durée du tir d'une galerie de 17,5
+  à 19,5 s ; rien n'a été touché à cette durée ici. Pistes : le blocage de collecteurs d'Ultra au dépôt ; un
+  miroir Ultra contre Difficile sur plus de parties.
+
 ### Ordinateur Difficile et Ultra : tous les bâtiments, plus de demi-tour (27 novembre 2026, `?v=51`)
 
 Demande du propriétaire (26 novembre 2026) : « À partir de difficile et ultra, il faut que l'ennemi utilise tous

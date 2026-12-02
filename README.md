@@ -44,6 +44,12 @@ même touche le rappelle. Un clavier sans pavé numérique n'a pas de groupes.
 Le pointeur devient un viseur rouge quand un clic droit donnerait l'ordre
 d'attaquer.
 
+Règles à connaître (escarmouche et jeu en ligne) : un camp qui perd tous ses
+bâtiments est éliminé et ses unités sont détruites avec lui. Une unité en
+déplacement qui se fait tirer dessus riposte en marchant si l'agresseur est à
+sa portée, sans s'arrêter ni le poursuivre. Missiles des galeries : 1 700 de
+dégâts (Halden), deux fois 900 (Karsk), 2 500 pour le missile lourd.
+
 Le bouton « Commandes », en jeu, donne la liste des touches. La touche F11 du
 navigateur passe en plein écran, ce qui rend le défilement à la souris plus
 confortable.

@@ -2842,7 +2842,7 @@
     o.rotorP.rotation.y = o.rotor;
     o.rotorQ.rotation.z = -o.rotor*4.3;
     // canon de nez : vers la cible, sinon dans l'axe
-    const rel = (u.cible && typeof u.angleT === 'number') ? bornes(ecartAngle(u.angle, u.angleT), -1.7, 1.7) : 0;
+    const rel = (viseActif(u, temps) && typeof u.angleT === 'number') ? bornes(ecartAngle(u.angle, u.angleT), -1.7, 1.7) : 0;
     o.armeA += (rel - o.armeA)*Math.min(1, dt*6);
     o.mArme.rotation.y = -o.armeA;
     // éclair au tir ; lance-roquettes : côté alterné et bouffées de fumée aux paniers
@@ -2881,6 +2881,16 @@
     }
   }
 
+  // Visée active (1er décembre 2026, lot règles, troisième passe) : une cible (u.cible), ou une riposte en route (règle 2 :
+  // l'unité garde son ordre de déplacement et u.cible reste nul ; jeu.js pose u.riposteT, horloge « temps », à chaque pas
+  // de riposte). Récente de moins de 0,5 s : le corps, le canon de nez ou le drone suivent angleT. Chez l'invité, ni
+  // u.cible ni u.riposteT n'existent (rien n'est envoyé) : rien ne change.
+  const DUREE_VISEE_RIPOSTE = 0.5;
+  function viseActif(u, temps){
+    if(u.cible) return true;
+    const t = typeof u.riposteT === 'number' ? temps - u.riposteT : -1;
+    return t >= 0 && t < DUREE_VISEE_RIPOSTE;
+  }
   // ---------- Réparateurs ----------
   // Réparation en cours : u.cibleSoin vivante et dernier soin (u.repareT, horloge « temps ») récent.
   const DUREE_SOIN = 0.7;
@@ -2969,7 +2979,7 @@
     if(M.genre === 'marcheur'){ animerMarcheur(o, u, dt, d, ftir); return; }
 
     if(M.genre === 'fantassin'){
-      const vise = !!u.cible && !M.ouvrier;
+      const vise = viseActif(u, temps) && !M.ouvrier;
       racine.position.set(u.x, h0, u.y);
       racine.rotation.y = -(vise ? u.angleT : u.angle);
       // marche : phase proportionnelle à la distance parcourue
@@ -3033,7 +3043,7 @@
     }
 
     if(M.genre === 'drone'){
-      const yaw = u.cible ? u.angleT : u.angle;
+      const yaw = viseActif(u, temps) ? u.angleT : u.angle;
       // inclinaison dans le sens du mouvement (repère local du drone)
       let vf = 0, vl = 0;
       if(dt > 0){ vf = (dx*Math.cos(yaw) + dy*Math.sin(yaw)) / dt; vl = (-dx*Math.sin(yaw) + dy*Math.cos(yaw)) / dt; }

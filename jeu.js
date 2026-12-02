@@ -276,14 +276,18 @@ const BATIMENTS = {
   //   lourd par tir, même pour Karsk (un seul lanceur sort) ; il prend toute la galerie (ni légers en même temps).
   //   Le missile d'avant s'appelle désormais « léger ».
   aiguille:{nom:'Galerie Aiguille', taille:3, pv:1500, cout:1200, temps:40, requiert:'usine',
-    galerie:{lanceurs:1, coutMissile:400, tempsMissile:120, degats:1200, rayon:70, dispersion:0,   // 1 200 depuis le 20 novembre 2026 (600 avant), demande du propriétaire
-      lourd:{cout:900, temps:240, degats:2000, rayon:130, dispersion:0, vol:8}},
+    // (1er décembre 2026, lot règles, règle 3 : léger 1 700 (1 200 du 20 novembre au 1er décembre, 600 avant) ; lourd
+    // 2 500 (2 000 avant). Demandes du propriétaire.)
+    galerie:{lanceurs:1, coutMissile:400, tempsMissile:120, degats:1700, rayon:70, dispersion:0,
+      lourd:{cout:900, temps:240, degats:2500, rayon:130, dispersion:0, vol:8}},
     // (Descriptions courtes : au-delà d'environ 170 signes, la fiche de 1280 × 720 n'affiche plus la ligne d'état.)
     // (22 novembre 2026, lot B : les descriptions disent le missile lourd ; le missile d'avant est le « léger ».)
     desc:'Propre à Halden. Galerie enterrée : un missile précis, ou un lourd, n’importe où. Fermée, intouchable ; vulnérable 17,5 s à chaque tir. Jamais réparée.'},
   terrier:{nom:'Terrier des Brisants', taille:3, pv:1900, cout:1000, temps:45, requiert:'usine',
-    galerie:{lanceurs:2, coutMissile:220, tempsMissile:60, degats:600, rayon:95, dispersion:45,   // 600 par missile, 1 200 la salve, depuis le 20 novembre 2026 (330 avant)
-      lourd:{cout:800, temps:220, degats:1800, rayon:160, dispersion:30, vol:8}},
+    // (1er décembre 2026, lot règles, règle 3 : 900 par missile, 1 800 la salve (600 et 1 200 du 20 novembre au
+    // 1er décembre, 330 avant) ; lourd 2 500 (1 800 avant). Demandes du propriétaire.)
+    galerie:{lanceurs:2, coutMissile:220, tempsMissile:60, degats:900, rayon:95, dispersion:45,
+      lourd:{cout:800, temps:220, degats:2500, rayon:160, dispersion:30, vol:8}},
     desc:'Propre à Karsk. Galerie enterrée : une salve de deux missiles, ou un lourd, n’importe où. Fermée, intouchable ; vulnérable 17,5 s à chaque tir. Jamais réparée.'},
   // Défense antimissile, lot A (19 novembre 2026, cahier des charges § 11) : les deux camps, mêmes règles, derrière
   // la même option que les galeries (galeriesActives). Placées après les galeries : l'ordre des bâtiments existants
@@ -1120,7 +1124,17 @@ function majUnite(u, dt){
   else if(!u.repos){ u.repos = {x:u.x, y:u.y}; u.retourRepos = false; }
   // Ordre « occuper » (28 novembre 2026, lot 4) : comme un déplacement (aucune cible en route), vers le bord de
   // l'immeuble ; arrivée, l'unité entre (voir marcherVersImmeuble). Ce type d'ordre n'existe pas sans immeuble.
-  if(o && o.type === 'occuper'){ u.cible = null; u.angleT = tournerVers(u.angleT, u.angle, dt*3); marcherVersImmeuble(u, dt); return; }
+  // (1er décembre 2026, lot règles, règle 2 : riposte en route, voir riposteEnRoute ; 0 : rien, comme avant.)
+  if(o && o.type === 'occuper'){
+    u.cible = null;
+    const rip = riposteEnRoute(u, dt);
+    // Variante d'essai riposteArret : arrêtée le temps de tirer. (Troisième passe, limite connue et laissée telle quelle,
+    // la variante n'étant pas le défaut : ce return saute aussi marcherVersImmeuble, donc ni le refus d'entrer (immeuble
+    // pris, plein, en ruine) ni l'arrivée au pied du mur ne sont contrôlés pendant l'arrêt ; tout reprend au pas suivant.)
+    if(rip === 2) return;
+    if(!rip) u.angleT = tournerVers(u.angleT, u.angle, dt*3);
+    marcherVersImmeuble(u, dt); return;
+  }
   if(o && o.type === 'attaquer'){
     // Cible détruite, ou qui ne peut plus être visée (avion qui s'est posé ou qui a décollé,
     // appareil furtif hors de vue) : l'ordre est terminé.
@@ -1159,7 +1173,11 @@ function majUnite(u, dt){
     }
     return;
   }
-  u.angleT = tournerVers(u.angleT, u.angle, dt*3);
+  // (1er décembre 2026, lot règles, règle 2 : ordre « aller » seulement ; la tourelle vise l'agresseur au lieu de
+  // revenir dans l'axe ; 2 : variante d'essai riposteArret, l'unité ne bouge pas ce pas-ci.)
+  const rip = o && o.type === 'aller' ? riposteEnRoute(u, dt) : 0;
+  if(rip === 2) return;
+  if(!rip) u.angleT = tournerVers(u.angleT, u.angle, dt*3);
   if(o && (o.type === 'aller' || o.type === 'attaqueDeplacement')){
     if(allerVers(u, o.x, o.y, dt)){ u.ordre = null; u.chemin = null; }
   } else if(o && o.type === 'chemin') suivreChemin(u, dt);
@@ -1184,6 +1202,51 @@ function cibleAuRepos(u, c){
   if(c.est === 'batiment') return false;
   if(u.retourRepos || !u.repos) return false;
   return Math.hypot(u.x - u.repos.x, u.y - u.repos.y) < LAISSE_REPOS;
+}
+// ---------- Riposte en route (1er décembre 2026, lot règles, règle 2) ----------
+// Mots du propriétaire : « Quand une unité se fait attaquer, elle défend automatiquement puis reprend son ordre. »
+// Cadrage approuvé : elle riposte seulement si l'agresseur est à sa portée, sans le poursuivre, et garde sa route.
+// infliger mémorise le dernier agresseur d'une unité armée (u.agresseur, u.agresseurT : date du dernier coup reçu de
+// lui) ; majUnite appelle riposteEnRoute pendant un ordre de pur déplacement (« aller », « occuper »). u.cible n'est
+// jamais touché (l'ordinateur s'en sert), ni u.chemin, ni l'ordre. Rien de tout cela sans REGLES.riposteEnRoute.
+// Agresseur encore valable (fonction pure) : vivant, hostile, visable, coup reçu de lui depuis moins de
+// REGLES.riposteMemoire s, à portée réelle (porteeAir contre une cible en vol), pas en deçà de la portée minimale.
+function agresseurValable(u, a){
+  if(!a || a.mort || !hostile(u.camp, a.camp) || !peutCibler(u, a)) return false;
+  if(!(temps - u.agresseurT < REGLES.riposteMemoire)) return false;
+  const D = u.def, d = distBord(u, a);
+  if(d > (D.porteeAir && enVol(a) ? D.porteeAir : D.portee)) return false;
+  return !(D.porteeMin && d < D.porteeMin);
+}
+// Mémorisation (infliger) : un agresseur encore valable n'est remplacé que par lui-même (sa date est rafraîchie) ;
+// sinon le nouveau prend sa place.
+function noterAgresseur(c, ra){
+  if(c.agresseur && c.agresseur !== ra && agresseurValable(c, c.agresseur)) return;
+  c.agresseur = ra; c.agresseurT = temps;
+}
+// Un pas de riposte en route. Rend 0 (aucun agresseur valable : l'appelant fait comme avant), 1 (tir en marchant :
+// la tourelle a visé, l'appelant poursuit le déplacement sans rien changer d'autre) ou 2 (variante riposteArret :
+// l'unité reste sur place ce pas-ci). Même visée que le bloc de tir de majUnite (seuil 0,3), même cadence (bonus
+// d'aura de Karsk compris), même fonction tirer. Pour l'infanterie et l'artillerie, en marchant, seul angleT vise :
+// le corps suit la marche (à l'arrêt, il se tourne comme dans le bloc de tir).
+function riposteEnRoute(u, dt){
+  if(!REGLES.riposteEnRoute || !u.agresseur) return 0;
+  const a = u.agresseur;
+  if(!agresseurValable(u, a)){ u.agresseur = null; return 0; }
+  const D = u.def, ang = Math.atan2(a.y - u.y, a.x - u.x), arret = !!REGLES.riposteArret;
+  u.angleT = tournerVers(u.angleT, ang, dt*5);
+  // Visée active (troisième passe) : lu par le rendu seulement (r3d-unites.js : corps du fantassin, canon de nez de
+  // l'hélicoptère, drone, tournés vers angleT tant que la visée date de moins de 0,5 s). Jamais lu par la simulation,
+  // ni par empreinteEtat, ni envoyé aux invités.
+  u.riposteT = temps;
+  if(arret && (D.forme === 'infanterie' || D.forme === 'artillerie')) u.angle = tournerVers(u.angle, ang, dt*4);
+  if(u.recharge <= 0 && Math.abs(diffAngle(u.angleT, ang)) < 0.3){
+    let cad = D.cadence;
+    if(u.dansAura && camps[u.camp] && camps[u.camp].faction === 'karsk') cad *= 0.75;
+    u.recharge = cad;
+    tirer(u, a);
+  }
+  return arret ? 2 : 1;
 }
 function depotProche(u){
   let best = null, bd = Infinity;
@@ -1458,6 +1521,7 @@ function entrerImmeuble(u, b){
   }
   u.dans = b; u.etage = b.occupants.length % 3; b.occupants.push(u);
   u.ordre = null; u.cible = null; u.chemin = null; u.dest = null; u.repos = null; u.retourRepos = false;
+  if(u.agresseur) u.agresseur = null;   // (1er décembre 2026, lot règles : agresseur de la riposte en route oublié)
   u.x = b.x; u.y = b.y; u.dansAura = false; u.auraT = 0;
   // (Relecture du 29 novembre 2026 : majUnite laisse la recharge et le délai de recherche descendre sans plancher
   // tant que l'unité ne tire pas ; sans cette remise à zéro, l'occupant tirait à chaque pas jusqu'à éponger ce retard.)
@@ -1497,6 +1561,7 @@ function faireSortir(b, part){
     if(typeof part === 'number') u.pv = u.pv*part;
     u.x = p.x; u.y = p.y; u.angle = u.angleT = Math.atan2(p.y - b.y, p.x - b.x);
     u.ordre = null; u.cible = null; u.chemin = null; u.dest = null; u.repos = null; u.retourRepos = false;
+    if(u.agresseur) u.agresseur = null;   // (1er décembre 2026, lot règles : agresseur de la riposte en route oublié)
     if(u.recharge < 0) u.recharge = 0;
     ents.push(u);
   });
@@ -1509,9 +1574,12 @@ function viderImmeuble(b){
   return l;
 }
 // Camp éliminé (verifierEliminations) : ses occupants sortent sans dégât, ses immeubles redeviennent neutres.
+// (1er décembre 2026, lot règles : hors mission, verifierEliminations fait ensuite mourir toutes les unités du camp,
+// ces occupants ressortis compris ; voir REGLES.mortALElimination.)
 function rendreImmeublesNeutres(camp){
   for(const b of ents) if(!b.mort && estImmeuble(b) && b.camp === camp && !b.ruine) viderImmeuble(b);
-  // Ses unités en route pour entrer ne le feront pas (refusOccuper : camp éliminé) ; leur ordre tombe au pas suivant.
+  // Ses unités en route pour entrer ne le feront pas (refusOccuper : camp éliminé) ; leur ordre tombe au pas suivant
+  // (règle 1 allumée : elles meurent avant, au même contrôle).
 }
 // Tir des occupants, à chaque pas (majBatiment) : pour chacun, la logique d'une unité à l'arrêt (recharge, recherche
 // de cible, tirer) avec sa propre arme, sa cadence et ses règles de cible (air / sol, portée minimale, préférences de
@@ -2261,9 +2329,15 @@ function infliger(c, deg, auteur){
   const ra = auteur && auteur.dans ? auteur.dans : auteur;
   if(c.est === 'unite' && c.def.arme && ra && (ra.est === 'unite' || ra.est === 'batiment') && !ra.mort
      && !c.cible && !c.ordre && !c.def.ouvrier && peutCibler(c, ra)) c.cible = ra;
+  // Riposte en route (1er décembre 2026, lot règles, règle 2) : mêmes conditions, quel que soit l'ordre ; l'agresseur
+  // est seulement mémorisé (riposteEnRoute s'en sert pendant un déplacement). Interrupteur éteint : rien.
+  if(REGLES.riposteEnRoute && c.est === 'unite' && c.def.arme && ra && (ra.est === 'unite' || ra.est === 'batiment') && !ra.mort
+     && !c.def.ouvrier && peutCibler(c, ra)) noterAgresseur(c, ra);
   if(c.pv <= 0){ if(c.def.immeuble) effondrerImmeuble(c, auteur); else tuer(c, auteur); }   // immeuble : ruine (lot 4)
 }
-function tuer(c, auteur){
+// sansDecompte (1er décembre 2026, lot règles, règle 1) : mort d'une unité d'un camp éliminé ; elle n'entre ni dans les
+// « pertes » de son camp ni dans les « ennemis détruits » des autres. Absent (tous les autres appels) : comme avant.
+function tuer(c, auteur, sansDecompte){
   // Immeuble (28 novembre 2026, lot 4) : jamais détruit ni retiré (la grille resterait libérée) ; il s'effondre en ruine.
   if(c.def && c.def.immeuble){ effondrerImmeuble(c, auteur); return; }
   c.mort = true; c.pv = 0;
@@ -2294,7 +2368,7 @@ function tuer(c, auteur){
   }
   // Statistiques de chaque camp de joueur (et du joueur local même hors de camps) : ses pertes, et les
   // pertes des camps adverses (équipe différente) et des envahisseurs.
-  for(const v of CAMPS_JOUEURS){
+  if(!sansDecompte) for(const v of CAMPS_JOUEURS){
     if(!camps[v] && v !== campJoueur) continue;
     if(c.camp === v) statsDe(v).perdues++;
     else if(c.camp === 'X' || (CAMPS_JOUEURS.includes(c.camp) && equipeDe(c.camp) !== equipeDe(v))) statsDe(v).detruites++;
@@ -3146,6 +3220,19 @@ const LOT_IA = {attenteAvion:45, attentePlan:1e9, calme:true, avionSansChar:true
 //   epargneDifficile, ratioEpargne : crédits par s épargnés par Difficile pour un bâtiment du plan qui suit l'aéroport
 //                  (economieIA), seulement quand son armée vaut au moins ratioEpargne fois la plus forte armée hostile
 //                  et qu'aucun ennemi n'est près de sa base (enRetardIA).
+
+// Lot « règles » (1er décembre 2026). Deux interrupteurs de règle et deux réglages de la règle 2. Les interrupteurs
+// (mortALElimination, riposteEnRoute) sont des interrupteurs d'ESSAI : toujours vrais en jeu ; seuls les outils chargés
+// par ?verif les éteignent, pour rejouer les parties d'avant le lot. riposteArret est une variante d'essai (faux en jeu) ;
+// riposteMemoire, une durée.
+//   mortALElimination : un camp éliminé (escarmouche, en ligne ; jamais en mission) perd toutes ses unités (règle 1) ;
+//   riposteEnRoute    : une unité armée en déplacement (ordres « aller » et « occuper ») tire sur l'agresseur qui
+//                       l'a touchée, s'il est à sa portée, sans le poursuivre (règle 2) ;
+//   riposteArret      : variante d'essai de la règle 2 (faux en jeu) : l'unité s'arrête pour tirer, puis repart ;
+//   riposteMemoire    : s pendant lesquelles un agresseur reste mémorisé après son dernier coup.
+// (Règle 3, même jour : dégâts des missiles de galerie relevés dans la table BATIMENTS ; pas d'interrupteur ici.)
+const REGLES = {mortALElimination:true, riposteEnRoute:true, riposteArret:false, riposteMemoire:4};
+
 // Difficile est-il en retard (lot du 26 novembre 2026) ? Son armée vaut moins de 0,8 fois la plus forte armée hostile, ou
 // une unité ennemie armée au sol est à moins de 550 px d'un de ses bâtiments. Lecture seule.
 // (Troisième passe : le relevé est fait une fois par réflexion, releveRetardIA ; enRetardIA(R, ratio) le lit.)
@@ -7076,7 +7163,8 @@ function ligneEtatGalerie(b, proprietaire){
   return (g.cycleLourd === true ? 'Lourd : ' : '') + phase + ' (vulnérable)';
 }
 // Étiquette du bouton « Tirer » (fonction pure, 22 novembre 2026) : les dégâts de ce qui partira. Galerie vide ou
-// légers : comme avant (« 2 × 600 dégâts », « 1200 dégâts ») ; missile lourd prêt : « lourd, 2000 dégâts ».
+// légers : comme avant (« 2 × 900 dégâts », « 1700 dégâts ») ; missile lourd prêt : « lourd, 2500 dégâts ».
+// (Chiffres d'exemple mis à jour le 1er décembre 2026, lot règles, règle 3 : ils sont lus dans la table.)
 function etiquetteTirGalerie(b){
   const G = b.def.galerie;
   if(b.gal && b.gal.lourd > 0 && G.lourd) return 'lourd, ' + G.lourd.degats + ' dégâts';
@@ -10644,8 +10732,9 @@ function separer(dt){
     if(d <= v){ u.x = tx; u.y = ty; } else { u.x += (tx-u.x)/d*v; u.y += (ty-u.y)/d*v; }
   }
 }
-// Éliminations : un camp sans bâtiment est éliminé (message à tous) ; son ordinateur s'arrête, ses
-// unités restantes combattent encore. Appelé chaque seconde par verifierFin.
+// Éliminations : un camp sans bâtiment est éliminé (message à tous) ; son ordinateur s'arrête. Ses unités restantes
+// meurent toutes (règle 1, 1er décembre 2026, REGLES.mortALElimination), sauf en mission (garde explicite ; la fonction
+// n'y est d'ailleurs pas appelée), où elles combattent encore. Appelé chaque seconde par verifierFin.
 // Galerie de tir (novembre 2026) : elle ne compte pas pour rester en vie (presque toujours intouchable,
 // elle rendrait sinon un camp impossible à éliminer) ; à l'élimination, les galeries du camp, chantiers
 // compris, s'effondrent (détruites, décombres, sans auteur : aucun point de commandement).
@@ -10659,7 +10748,15 @@ function verifierEliminations(){
     for(const g of ents) if(g.camp === id && !g.mort && estGalerie(g)) tuer(g, null);
     rendreExtracteursNeutres(id);
     rendreImmeublesNeutres(id);
-    notifier('tous', v => ({texte:(id === v ? 'Votre camp' : 'Le camp ' + nomCamp(id).toLowerCase() + ' (' + faction(id).nom + (camps[id].equipe ? ', équipe ' + camps[id].equipe : '') + ')') + ' est éliminé.',
+    // Règle 1 (1er décembre 2026, lot règles) : « Lorsqu'un joueur perd (tous ses bâtiments sont détruits), ses unités
+    // meurent. » Escarmouche et jeu en ligne seulement, jamais en mission (garde explicite, même si la fonction n'y est
+    // pas appelée aujourd'hui). Après les immeubles : leurs occupants, ressortis dans ents, meurent aussi. Copie de la
+    // liste (tuer peut en tuer d'autres) ; sans auteur (ni point ni grade) et hors statistiques (sansDecompte).
+    // Coéquipier encore en vie : la règle vaut quand même (lecture littérale, à faire valider).
+    const mourir = REGLES.mortALElimination && !MISSION ? ents.filter(u => u.est === 'unite' && u.camp === id && !u.mort) : [];
+    for(const u of mourir) if(!u.mort) tuer(u, null, true);
+    const suite = mourir.length ? v => id === v ? ' Vos unités sont détruites.' : ' Ses unités sont détruites.' : () => '';
+    notifier('tous', v => ({texte:(id === v ? 'Votre camp' : 'Le camp ' + nomCamp(id).toLowerCase() + ' (' + faction(id).nom + (camps[id].equipe ? ', équipe ' + camps[id].equipe : '') + ')') + ' est éliminé.' + suite(v),
       genre:id === v || allies(id, v) ? 'alerte' : 'succes'}));
   }
 }
@@ -12068,7 +12165,16 @@ function appliquerInstantane(s){
     majBatimentInvite(b, r);
     if(b.def.immeuble) occupantsInvite(b, r, s);
   }
-  for(const id of [...invite.dedans.keys()]) if(!occSnap.has(id) && !s.unites.has(id)) invite.dedans.delete(id);   // disparu (n'arrive pas chez l'hôte)
+  // Occupant disparu sans redevenir une unité : il est mort. (1er décembre 2026, lot règles : le commentaire d'avant,
+  // « n'arrive pas chez l'hôte », est devenu faux. Un camp éliminé voit ses occupants ressortir puis mourir dans le même
+  // pas chez l'hôte : ils ne sont jamais vus dehors.) Comme mourirInvite : marqué mort, effets de mort au pied de
+  // l'immeuble (u.x, u.y y sont déjà, voir occupantsInvite) ; il n'est ni dans ents ni dans l'index.
+  for(const [id, u] of [...invite.dedans]) if(!occSnap.has(id) && !s.unites.has(id)){
+    invite.dedans.delete(id);
+    if(u.dans){ u.x = u.dans.x; u.y = u.dans.y; }
+    u.dans = null; u.mort = true; u.pv = 0;
+    effetsDeMort(u);
+  }
   for(const [id, r] of s.unites){
     let u = invite.index.get(id);
     // Sortie d'un immeuble : le même objet revient dans ents (sans création ni effet), à sa nouvelle position.

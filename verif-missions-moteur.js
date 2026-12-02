@@ -1487,6 +1487,32 @@ function pasIrreguliers(graine){
   return () => { s = (s*1103515245 + 12345) % 2147483648; return 1/120 + (1/12 - 1/120)*s/2147483648; };
 }
 const PAS_MAX_IRREGULIER = 1/12;
+// Lot « règles » (1er décembre 2026, cahier travaux/regles/CAHIER-REGLES.md § 1). avecRegles(o, fn) pose l'état demandé,
+// appelle fn, puis remet tout en place (même en cas d'erreur) et rend le résultat de fn. Champs de o (tous facultatifs) :
+//   mortALElimination, riposteEnRoute, riposteArret, riposteMemoire : valeurs de REGLES (jeu.js) le temps de l'appel ;
+//   degatsAnciens:true : la règle 3 éteinte (dégâts des galeries d'avant le lot : 1 200 / 2 000, 600 / 1 800).
+// Ex. : avecRegles({riposteEnRoute:false}, () => avecGraine(4242, () => …)) ; une règle éteinte à la fois.
+// reglesAnciennes(fn) : les trois éteintes, pour rejouer les parties d'avant le lot (mêmes empreintes exigées).
+// fn est appelée tout de suite : à envelopper DANS le rappel de tache, jamais autour. Une promesse rendue par fn n'est
+// pas attendue (l'état est remis en place dès son retour).
+const DEGATS_GALERIES_ANCIENS = {aiguille:{leger:1200, lourd:2000}, terrier:{leger:600, lourd:1800}};
+function avecRegles(o, fn){
+  o = o || {};
+  const cles = ['mortALElimination', 'riposteEnRoute', 'riposteArret', 'riposteMemoire'];
+  const avant = {}; for(const k of cles) avant[k] = REGLES[k];
+  const degats = {}; for(const t in DEGATS_GALERIES_ANCIENS){ const G = BATIMENTS[t].galerie; degats[t] = {leger:G.degats, lourd:G.lourd.degats}; }
+  try {
+    for(const k of cles) if(k in o) REGLES[k] = o[k];
+    if(o.degatsAnciens) for(const t in DEGATS_GALERIES_ANCIENS){ const G = BATIMENTS[t].galerie; G.degats = DEGATS_GALERIES_ANCIENS[t].leger; G.lourd.degats = DEGATS_GALERIES_ANCIENS[t].lourd; }
+    return fn();
+  } finally {
+    Object.assign(REGLES, avant);
+    for(const t in degats){ const G = BATIMENTS[t].galerie; G.degats = degats[t].leger; G.lourd.degats = degats[t].lourd; }
+  }
+}
+window.avecRegles = avecRegles;
+function reglesAnciennes(fn){ return avecRegles({mortALElimination:false, riposteEnRoute:false, degatsAnciens:true}, fn); }
+window.reglesAnciennes = reglesAnciennes;
 
 function verifierMissionMoteur(){
   const M = MISSION, pb = [];
@@ -2024,8 +2050,9 @@ function testerGaleriesEnLigne(cle){
         if(b && b.gal.lourd === 1){
           M.lignes.lourdPret = ligneEtatGalerie(b, true);
           const t = executerOrdre('I', {type:'tirGalerie', id:G.terrier, x:prep.qJ.x, y:prep.qJ.y});
-          verdict('lot B : invité « Fermée — missile lourd prêt », étiquette « lourd, 1800 dégâts », tir envoyé', M.lignes.lourdPret === 'Fermée — missile lourd prêt'
-            && etiquetteTirGalerie(b) === 'lourd, 1800 dégâts' && t.ok && t.envoye, {ligne:M.lignes.lourdPret, tir:t});
+          // (1er décembre 2026, lot règles, règle 3 : lourd du Terrier 1 800 → 2 500.)
+          verdict('lot B : invité « Fermée — missile lourd prêt », étiquette « lourd, 2500 dégâts », tir envoyé', M.lignes.lourdPret === 'Fermée — missile lourd prêt'
+            && etiquetteTirGalerie(b) === 'lourd, 2500 dégâts' && t.ok && t.envoye, {ligne:M.lignes.lourdPret, tir:t});
           tirT = performance.now();
           suite();
         } else if(delaiDepasse(5)) terminer('lourd jamais prêt chez l’invité');
@@ -2960,6 +2987,22 @@ window.mesurerDebitEnLigne = mesurerDebitEnLigne;
 //  remise dans son état d'avant ; chaque scène repart d'une partie neuve (reinitialiserPartie). Rien n'est
 //  changé aux outils existants : cette fonction n'est appelée par aucun d'eux.
 // ---------------------------------------------------------------------
+// Critère du verdict « contre-tir » de testerGaleries (fonction pure, sortie le 1er décembre 2026, lot règles, seconde
+// passe, pour être éprouvée par mutation sur des mesures modifiées). m = {ok, ct, cibleId, t0, fermeT, duree, coups:[{t,
+// deg, camp}], mort, pvAvant, pvApres}. Communs : ordre de J accepté, contre-tir de I sur la galerie de J décidé moins
+// de 0,9 s après l'ouverture, deux missiles, au moins un impact. Puis l'une des deux issues :
+//   - fermée : la galerie de J s'est refermée et tous les impacts sont datés avant sa fermeture (critère d'avant) ;
+//   - détruite (règle 3 : 900 par missile) : elle ne s'est pas refermée, elle est morte, tous les impacts viennent d'un
+//     missile de galerie du camp I, sont datés avant l'heure où elle se serait fermée (ouverture t0 + durée du cycle), et
+//     leurs dégâts additionnés font exactement ses PV d'avant (c'est donc un de ces missiles qui l'a tuée).
+function critereContreTir(m){
+  const communs = !!m.ok && !!m.ct && m.ct.cibleId === m.cibleId && m.ct.t - m.t0 <= 0.9 && m.ct.n === 2 && m.coups.length > 0;
+  if(!communs) return false;
+  if(m.fermeT !== null) return m.coups.every(c => c.t < m.fermeT);
+  const total = m.coups.reduce((s, c) => s + c.deg, 0);
+  return m.mort && m.coups.every(c => c.camp === 'I' && c.t < m.t0 + m.duree) && Math.abs(total - m.pvAvant) < 0.01;
+}
+window.critereContreTir = critereContreTir;
 function testerGaleries(quoi, numero){
   if(MISSION) return [{nom:'page', ok:false, detail:'testerGaleries se lance depuis la page d’escarmouche (?verif), pas depuis une mission'}];
   window.enregistrerVictoire = () => {};
@@ -3137,7 +3180,8 @@ function testerGaleries(quoi, numero){
         && gJ.galT === null && gI.galT === null && gJ.galN === 0 && gI.galN === 0 && galerieFermee(gJ) && galerieFermee(gI),
         {fermeture, suiviOk, ecarts:ecarts.slice(0, 4)});
       const dI = pvI - qI.pv, dJ = pvJ - qJ.pv;
-      // (Dégâts lus dans la table depuis le 20 novembre 2026 : 1 200 pour l'Aiguille, 600 par Brisant ; avant, 600 et 330.)
+      // (Dégâts lus dans la table depuis le 20 novembre 2026 : 1 700 pour l'Aiguille, 900 par Brisant depuis le 1er décembre
+      // 2026, lot règles ; 1 200 et 600 du 20 novembre au 1er décembre ; avant, 600 et 330.)
       V('dégâts : QG au centre, Aiguille à pleins dégâts, salve du Terrier entre 90 et 100 % de deux missiles (dispersion)', Math.abs(dI - BATIMENTS.aiguille.galerie.degats) < 0.01 && dJ >= 1.8*BATIMENTS.terrier.galerie.degats && dJ <= 2*BATIMENTS.terrier.galerie.degats + 0.01,
         {qgI:r1(dI), qgJ:r1(dJ), pointsImpactI:iI.map(z => [Math.round(z.x - qJ.x), Math.round(z.y - qJ.y)])});
       V('dispersion : Aiguille au point visé, Terrier à 45 px au plus', iJ.every(z => z.x === qI.x && z.y === qI.y) && iI.every(z => Math.hypot(z.x - qJ.x, z.y - qJ.y) <= 45.001),
@@ -3160,7 +3204,8 @@ function testerGaleries(quoi, numero){
       executerOrdre('J', {type:'tirGalerie', id:gJ.id, x:ennemi.x, y:ennemi.y});
       pas(17);
       const dCol = subi(col, parGalerie);
-      // (Depuis le 20 novembre 2026, à 600 par missile, une salve qui touche deux fois détruit un collecteur de 520 PV :
+      // (Depuis le 20 novembre 2026, à 600 par missile (900 depuis le 1er décembre 2026, lot règles), une salve qui touche
+      // deux fois détruit un collecteur de 520 PV :
       // le propriétaire a demandé ces dégâts « sans rien adapter ». L'essai ne vérifie plus que les demi-dégâts.)
       V('dégâts : collecteur touché par la salve du Terrier, demi-dégâts au plus (léger 0,5)', dCol > 0 && dCol <= BATIMENTS.terrier.galerie.degats + 0.01,
         {degats:r1(dCol), pv:r1(col.pv), touches:(journal.degats.get(col.id) || []).filter(parGalerie).length});
@@ -3401,8 +3446,9 @@ function testerGaleries(quoi, numero){
         !avecStock.ok && avecStock.motif === MOTIF_LOURD_GALERIE_PLEINE && !avecCommande.ok && avecCommande.motif === MOTIF_LOURD_GALERIE_PLEINE
         && !pauvre.ok && pauvre.code === 'reserves' && camps.I.reserves === 700 && gI.gal.fabLourd === 0, {motifs:[avecStock.motif, avecCommande.motif, pauvre.motif]});
       const A = BATIMENTS.aiguille.galerie.lourd, T = BATIMENTS.terrier.galerie.lourd;
-      V('missile lourd : chiffres du cahier (Aiguille 900, 240 s, 2 000, rayon 130, sans dispersion ; Terrier 800, 220 s, 1 800, rayon 160, 30 px ; vol de 8 s)',
-        [A.cout, A.temps, A.degats, A.rayon, A.dispersion, A.vol].join() === '900,240,2000,130,0,8' && [T.cout, T.temps, T.degats, T.rayon, T.dispersion, T.vol].join() === '800,220,1800,160,30,8', {A, T});
+      // (1er décembre 2026, lot règles, règle 3 : dégâts du lourd 2 000 → 2 500 (Aiguille) et 1 800 → 2 500 (Terrier).)
+      V('missile lourd : chiffres du cahier (Aiguille 900, 240 s, 2 500, rayon 130, sans dispersion ; Terrier 800, 220 s, 2 500, rayon 160, 30 px ; vol de 8 s)',
+        [A.cout, A.temps, A.degats, A.rayon, A.dispersion, A.vol].join() === '900,240,2500,130,0,8' && [T.cout, T.temps, T.degats, T.rayon, T.dispersion, T.vol].join() === '800,220,2500,160,30,8', {A, T});
     }
     // 2. Tir, deux camps en même temps, pas irréguliers : un seul lanceur, vol de 8 s, dégâts et rayon.
     scene();
@@ -3440,8 +3486,9 @@ function testerGaleries(quoi, numero){
         && explosions.some(e => e.p.r === 130) && explosions.some(e => e.p.r === 160),
         {departs:[mJ, mI].map(l => l.map(e => r2(e.t - t0))), vols:[r2(iJ[0] && iJ[0].t - mJ[0].t), r2(iI[0] && iI[0].t - mI[0].t)], marqueurs:[marqueurs('J').map(m => m.p.r), marqueurs('I').map(m => m.p.r)]});
       const dI = pvI - qI.pv, dJ = pvJ - qJ.pv, dist = iI[0] ? Math.hypot(iI[0].x - qJ.x, iI[0].y - qJ.y) : null;
-      V('lourd : dégâts et rayon mesurés (QG adverse : 2 000 au centre pour l’Aiguille, 1 800 au plus pour le Terrier ; témoins à 120 px touchés) ; auteur galerie, arme missileGalerie',
-        iJ[0] && iJ[0].r === 130 && iJ[0].deg === 2000 && iI[0].r === 160 && iI[0].deg === 1800 && Math.abs(dI - 2000) < 0.01 && dJ > 1800*0.85 && dJ <= 1800 + 0.01
+      // (1er décembre 2026, lot règles, règle 3 : 2 500 pour les deux ; Terrier entre 85 % et 100 % de 2 500.)
+      V('lourd : dégâts et rayon mesurés (QG adverse : 2 500 au centre pour l’Aiguille, entre 85 et 100 % de 2 500 pour le Terrier ; témoins à 120 px touchés) ; auteur galerie, arme missileGalerie',
+        iJ[0] && iJ[0].r === 130 && iJ[0].deg === 2500 && iI[0].r === 160 && iI[0].deg === 2500 && Math.abs(dI - 2500) < 0.01 && dJ > 2500*0.85 && dJ <= 2500 + 0.01
         && subi(tI, parGalerie) > 0 && subi(tJ, parGalerie) > 0 && iJ.concat(iI).every(z => z.auteur.galerie === true && z.auteur.est === 'galerie'),
         {qgI:r1(dI), qgJ:r1(dJ), temoins:[r1(subi(tI, parGalerie)), r1(subi(tJ, parGalerie))]});
       V('lourd : Aiguille au point visé, Terrier dans les 30 px', iJ[0].x === qI.x && iJ[0].y === qI.y && dist !== null && dist <= 30.001, {dispersionTerrier:dist === null ? null : r1(dist)});
@@ -3598,14 +3645,30 @@ function testerGaleries(quoi, numero){
       pas(1);
       gI.gal.stock = 2; gI.gal.fab = 0; gJ.gal.stock = 1; gJ.gal.fab = 0;
       ecouter();
+      const pvAvant = gJ.pv;
       const ok = executerOrdre('J', {type:'tirGalerie', id:gJ.id, x:qg('I').x, y:qg('I').y}).ok, t0 = temps;
       let fermeT = null;
       while(temps - t0 < 20){ miseAJour(DT); if(fermeT === null && gJ.galT === null) fermeT = temps; }
       const ct = journalIA('I').find(l => l.quoi === 'contreTir');
       const coups = (journal.degats.get(gJ.id) || []).filter(parGalerie);
-      V('contre-tir : Difficile (Karsk) voit l’ouverture adverse et tire dans la seconde ; ses missiles frappent la galerie de J avant sa fermeture',
-        ok && ct && ct.cibleId === gJ.id && ct.t - t0 <= 0.9 && ct.n === 2 && coups.length > 0 && coups.every(c => c.t < fermeT),
-        {ordreJ:ok, contreTir:ct, delaiReaction:ct && r2(ct.t - t0), impacts:coups.map(c => r2(c.t - t0) + ' s : ' + Math.round(c.deg)), fermetureJ:fermeT && r2(fermeT - t0)});
+      // (1er décembre 2026, lot règles, seconde passe, décision de l'orchestrateur : à 900 par missile, la salve peut
+      // détruire la galerie de J, qui ne se ferme alors jamais. Critère dans critereContreTir.)
+      const mesure = {ok, ct, cibleId:gJ.id, t0, fermeT, duree:CYCLE_GALERIE.duree, coups:coups.map(c => ({t:c.t, deg:c.deg, camp:c.auteur && c.auteur.camp})), mort:!!gJ.mort, pvAvant, pvApres:gJ.pv};
+      V('contre-tir : Difficile (Karsk) voit l’ouverture adverse et tire dans la seconde ; ses missiles frappent la galerie de J avant sa fermeture (ou la détruisent pendant qu’elle est ouverte)',
+        critereContreTir(mesure),
+        {ordreJ:ok, contreTir:ct, delaiReaction:ct && r2(ct.t - t0), impacts:coups.map(c => r2(c.t - t0) + ' s : ' + Math.round(c.deg)), fermetureJ:fermeT && r2(fermeT - t0),
+          pvAvant:r1(pvAvant), pvApres:r1(gJ.pv), detruite:!!gJ.mort});
+      // Le critère éprouvé par mutation (troisième passe, 1er décembre 2026) : la mesure de la scène, faussée sur un seul
+      // point à la fois, doit être refusée. Issue « détruite » : toutes les mutations ; issue « fermée » (règle 3 éteinte),
+      // seulement celles qu'elle contrôle (les PV, la mort et le camp des impacts n'y entrent pas).
+      const M2 = o => critereContreTir(Object.assign({}, mesure, o)), tard = mesure.t0 + mesure.duree + 0.05, ctM = o => ct ? Object.assign({}, ct, o) : null;
+      const mutations = {impactsApresFermeture:M2({coups:mesure.coups.map(c => Object.assign({}, c, {t:mesure.fermeT !== null ? mesure.fermeT + 0.05 : tard}))}),
+        unImpactApres:M2({coups:mesure.coups.map((c, k) => k === mesure.coups.length - 1 ? Object.assign({}, c, {t:mesure.fermeT !== null ? mesure.fermeT + 0.05 : tard}) : c)}),
+        reaction1s:M2({ct:ctM({t:mesure.t0 + 1.0})}), unSeulMissile:M2({ct:ctM({n:1})}), aucunImpact:M2({coups:[]}), pasDeContreTir:M2({ct:null})};
+      if(mesure.fermeT === null) Object.assign(mutations, {impactAutreCamp:M2({coups:mesure.coups.map((c, k) => k ? c : Object.assign({}, c, {camp:'K'}))}),
+        galerieNonMorte:M2({mort:false}), pvFaux:M2({pvAvant:mesure.pvAvant + 1})});
+      V('contre-tir : critère éprouvé par mutation (mesure juste acceptée ; impacts après la fermeture, réaction à 1,0 s, un seul missile, aucun impact, pas de contre-tir, et pour l’issue « détruite » un impact d’un autre camp, galerie non morte, PV faux : refusés)',
+        critereContreTir(mesure) && Object.values(mutations).every(x => x === false), {issue:mesure.fermeT === null ? 'détruite' : 'fermée', mutations});
       journal = null;
     }
 
@@ -5176,6 +5239,9 @@ function mesureUltra(liste, duree, opts){
     if(!opts.coutSeul){
       window.majCollecteur = function(u){ const C = camps[u.camp], r0 = C ? C.reserves : 0; const r = orig.majCollecteur.apply(this, arguments); if(C && C.reserves > r0) collecte[u.camp] = (collecte[u.camp] || 0) + C.reserves - r0; return r; };
       window.tuer = function(c, auteur){
+        // (1er décembre 2026, lot règles, troisième passe : la mort des unités d'un camp éliminé, tuer(u, null, true),
+        // n'est pas une perte au combat : non comptée.)
+        if(arguments[2] === true) return orig.tuer.apply(this, arguments);
         if(c && !c.mort && c.est === 'unite' && c.def.arme && !c.def.collecteur && !c.def.ouvrier) morts.push({t:temps, camp:c.camp, v:c.def.cout || 0});
         if(c && !c.mort && c.def.collecteur && strat[c.camp]) strat[c.camp].collecteursPerdus++;
         if(c && !c.mort && auteur && auteur.est === 'pouvoir' && strat[auteur.camp]) strat[auteur.camp].valeurPouvoirs += c.def.cout || 0;
@@ -6215,14 +6281,23 @@ function testerImmeubles(quoi, duree, graine, niveauxVoulus){
   }
 
   // ----------------------------------------------------------------- élimination
+  // (1er décembre 2026, lot règles, seconde passe, décision de l'orchestrateur : la règle 1 fait mourir les unités d'un
+  // camp éliminé, occupants compris. Le verdict d'avant est gardé tel quel, règle 1 éteinte.)
   function essaisElimination(){
-    scene();
-    const b = immeuble(4), us = [0, 1].map(k => pres('conscrit', 'I', b, k*24 - 12, -b.rayon - 40));
-    occuper('I', us, b); jusqua(() => us.every(u => u.dans === b), 30);
-    for(const e of ents) if(e.camp === 'I' && e.est === 'batiment' && !estAnnexe(e)) tuer(e, null);
-    avancer(2.5);
+    const jouer = () => {
+      scene();
+      const b = immeuble(4), us = [0, 1].map(k => pres('conscrit', 'I', b, k*24 - 12, -b.rayon - 40));
+      occuper('I', us, b); jusqua(() => us.every(u => u.dans === b), 30);
+      for(const e of ents) if(e.camp === 'I' && e.est === 'batiment' && !estAnnexe(e)) tuer(e, null);
+      avancer(2.5);
+      return {b, us};
+    };
+    let {b, us} = jouer();
     V('ne compte pas pour rester en vie : I, qui n’a plus qu’un immeuble occupé, est éliminé', camps.I.elimine, {elimine:camps.I.elimine});
-    V('camp éliminé : ses occupants sortent sans dégât, l’immeuble redevient neutre (PV gardés)',
+    V('camp éliminé (règle 1) : ses occupants sont ressortis puis morts avec ses autres unités, l’immeuble redevient neutre (PV gardés, pas en ruine)',
+      b.camp === 'N' && !b.occupants.length && !b.ruine && us.every(u => !u.dans && u.mort) && b.pv === b.pvMax, {camp:b.camp, ruine:!!b.ruine, pvImmeuble:b.pv, occupants:us.map(u => ({dans:!!u.dans, mort:!!u.mort}))});
+    ({b, us} = avecRegles({mortALElimination:false}, jouer));
+    V('règle 1 éteinte : camp éliminé : ses occupants sortent sans dégât, l’immeuble redevient neutre (PV gardés)',
       b.camp === 'N' && !b.occupants.length && us.every(u => !u.dans && ents.includes(u) && u.pv === u.pvMax) && b.pv === b.pvMax, {camp:b.camp, pv:us.map(u => u.pv)});
   }
 
@@ -6351,6 +6426,670 @@ function testerImmeubles(quoi, duree, graine, niveauxVoulus){
   }
 }
 window.testerImmeubles = testerImmeubles;
+
+// ---------------------------------------------------------------------
+//  Lot « règles » (1er décembre 2026, cahier travaux/regles/CAHIER-REGLES.md § 5). Plus de 45 s : à lancer par tache.
+//    Page front-de-sel.html?verif&carte=couronneVarenne (il faut des immeubles et des extracteurs) :
+//      tache('r', () => testerRegles())          → règles 1, 2 et 3 (tableau compris) ; résultat dans RESULTATS.r
+//      testerRegles('regle1' | 'regle2' | 'regle3') → une seule règle
+//    Page d'une mission (front-de-sel.html?verif&mission=halden-1) : testerRegles() → la règle 1 en mission seulement.
+//  Renvoie une liste de verdicts {nom, ok, detail}. « (mutation) » dans un nom : le même critère est aussi évalué règle
+//  éteinte (avecRegles) ou fonction mutée, où il doit échouer ; le détail donne les deux mesures. Le tableau de la règle 3
+//  (ce qu'un missile détruit d'un coup) est aussi rangé dans RESULTATS.tableauRegles.
+//  Scène : J (Halden, équipe A, joueur), K (Karsk, équipe A, coéquipier de J), I (Karsk, équipe B), L (Halden, équipe C) ;
+//  ordinateurs arrêtés ; seuls restent les QG, les immeubles et les extracteurs de la carte.
+// ---------------------------------------------------------------------
+function testerRegles(quoi){
+  window.enregistrerVictoire = () => {};
+  const verdicts = [];
+  const V = (nom, ok, detail) => { verdicts.push({nom, ok:!!ok, detail:typeof detail === 'string' ? detail : JSON.stringify(detail)}); };
+  const DT = 0.05, r1 = v => Math.round(v*10)/10, r2 = v => Math.round(v*100)/100;
+  const LISTE4 = [{id:'J', faction:'halden', equipe:'A', ia:false}, {id:'K', faction:'karsk', equipe:'A', ia:true},
+    {id:'I', faction:'karsk', equipe:'B', ia:true}, {id:'L', faction:'halden', equipe:'C', ia:true}];
+  // Espion (remis en place à la fin) : journal des tirs {u, c, t} de la scène en cours.
+  const orig = {tirer:window.tirer};
+  let tirs = [], messages = [];
+  window.tirer = function(u, c){ tirs.push({u:u.id, c:c ? c.id : null, t:temps}); return orig.tirer.apply(this, arguments); };
+  const ecouteurAvant = ecouteurNotifications, optAvant = optionGaleries;
+  try {
+    ecouteurNotifications = (camp, texte) => messages.push({camp, texte});
+    if(MISSION) regle1Mission();
+    else if(!immeublesCarte(CARTE).length || !extracteursCarte(CARTE).length)
+      V('page : la carte ' + CARTE.id + ' n’a pas d’immeubles ou pas d’extracteurs ; lancer sur ?verif&carte=couronneVarenne', false, '');
+    else {
+      if(!quoi || quoi === 'regle1') regle1();
+      if(!quoi || quoi === 'regle2') regle2();
+      if(!quoi || quoi === 'regle3') regle3();
+    }
+  } catch(err){
+    V('exécution de l’essai', false, 'ERREUR t=' + (typeof temps === 'number' ? temps.toFixed(2) : '?') + ' ' + err.message + ' | ' + String(err.stack || '').split('\n').slice(1, 3).join(' | '));
+  } finally {
+    Object.assign(window, orig);
+    ecouteurNotifications = ecouteurAvant; optionGaleries = optAvant;
+  }
+  return verdicts;
+
+  function scene(){
+    reinitialiserPartie();
+    demarrer('halden', LISTE4);
+    for(const id in etatsIA) etatsIA[id].active = false;
+    ia.active = false;
+    for(const e of ents){
+      if(e.est === 'unite'){ e.mort = true; continue; }
+      if(e.est === 'batiment' && CAMPS_JOUEURS.includes(e.camp) && e.type !== 'qg'){
+        const t = e.def.taille; for(let r = e.r; r < e.r + t; r++) for(let c = e.c; c < e.c + t; c++) grille[r*COLS + c] = 0;
+        e.mort = true;
+      }
+    }
+    miseAJour(DT);
+    projectiles.length = 0; messages = []; tirs = [];
+    for(const id of campsEnJeu()){ camps[id].reserves = 5000; camps[id].points = 0; }
+  }
+  function qg(id){ return ents.find(e => e.camp === id && e.type === 'qg' && !e.mort); }
+  function unite(type, camp, x, y){ const p = pointLibre(x, y); return creerUnite(type, camp, p.x, p.y); }
+  function solide(e){ if(e){ e.pv = e.pvMax = 1e6; } return e; }
+  // Bâtiment fini posé au plus près de (x, y) (cases libres avec une case de marge, hors des champs) ; null si rien à
+  // moins de 6 cases.
+  function poser(type, camp, x, y){
+    const t = BATIMENTS[type].taille, c0 = Math.round(x/TUILE - t/2), r0 = Math.round(y/TUILE - t/2);
+    for(let d = 0; d <= 6; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++){
+      if(Math.max(Math.abs(dc), Math.abs(dr)) !== d) continue;
+      if(emplacementValide(type, c0 + dc, r0 + dr, true)) return creerBatiment(type, camp, c0 + dc, r0 + dr, true);
+    }
+    return null;
+  }
+  // Couloir dégagé : segment horizontal de 700 px libre à ±40 px, bande libre au nord du milieu (jusqu'à 340 px : défenses
+  // et artillerie y sont posées), à plus de 700 px de tout bâtiment. Premier trouvé en balayant la carte.
+  function couloir(){
+    const loin = (x, y) => ents.every(e => e.mort || e.est !== 'batiment' || Math.hypot(e.x - x, e.y - y) > 700);
+    for(let y = 440; y < HAUT - 200; y += 40) for(let x = 200; x < LARG - 900; x += 40){
+      if(!loin(x, y) || !loin(x + 700, y) || !loin(x + 350, y - 250)) continue;
+      let ok = true;
+      for(let k = 0; ok && k <= 700; k += 20){
+        const dys = k >= 150 && k <= 550 ? [-40, 0, 40, -100, -200, -340] : [-40, 0, 40];
+        for(const dy of dys) if(!libre(x + k, y + dy)){ ok = false; break; }
+      }
+      if(ok) return {x, y};
+    }
+    return null;
+  }
+
+  // ----------------------------------------------------------------- règle 1 (escarmouche)
+  // Élimination de K (coéquipier de J) qui a un exemplaire de chaque sorte d'unité, un occupant d'immeuble et un
+  // extracteur ; mesures prises au pas même de l'élimination (le contrôle de verifierFin, chaque seconde).
+  function mesure1(etat){
+    return avecRegles(etat, () => avecGraine(3, () => {
+      scene();
+      const qK = qg('K'), R = {};
+      const pres = (type, camp, q, dx, dy) => unite(type, camp, q.x + dx, q.y + dy);
+      const k = {fantassin:pres('conscrit', 'K', qK, -110, 150), char:pres('ours', 'K', qK, 0, 180), ouvrier:pres(faction('K').ouvrier, 'K', qK, 110, 150),
+        collecteur:pres('collecteur', 'K', qK, -170, 70), reparateur:pres('depanneuse', 'K', qK, 170, 70), helico:pres('taon', 'K', qK, 0, -170)};
+      k.avion = creerUnite('rafale', 'K', qK.x + 80, qK.y - 240);
+      const imm = ents.filter(e => estImmeuble(e) && !e.mort && !e.ruine && e.camp === 'N').sort((a, b) => dist(a, qK) - dist(b, qK))[0];
+      k.occupant = unite('conscrit', 'K', imm.x, imm.y + imm.rayon + 30); entrerImmeuble(k.occupant, imm);
+      const ext = ents.filter(e => estExtracteur(e) && !e.mort && e.camp === 'N').sort((a, b) => dist(a, qK) - dist(b, qK))[0];
+      capturerExtracteur(ext, 'K');
+      const autres = [];
+      for(const id of ['J', 'I', 'L']){ const q = qg(id); autres.push(pres('operateur', id, q, -60, 160), pres(id === 'I' ? 'ours' : 'bastion', id, q, 60, 180)); }
+      R.avionEnVol = enVol(k.avion); R.occupantDedans = k.occupant.dans === imm;
+      // Bâtiments de K détruits sans auteur ; points et statistiques relevés juste après (ces destructions-là comptent).
+      for(const e of ents) if(e.camp === 'K' && e.est === 'batiment' && !e.mort && !estAnnexe(e)) tuer(e, null);
+      const pts0 = JSON.stringify(campsEnJeu().map(id => [id, camps[id].points]));
+      const st0 = JSON.stringify(campsEnJeu().map(id => [id, statsDe(id)]));
+      messages = [];
+      const t0 = temps;
+      while(temps - t0 < 3 && !camps.K.elimine) miseAJour(DT);
+      R.elimine = !!camps.K.elimine; R.elimineApres = r2(temps - t0);
+      R.morts = Object.fromEntries(Object.entries(k).map(([n, u]) => [n, !!u.mort]));
+      R.vivantsK = ents.filter(e => e.est === 'unite' && e.camp === 'K' && !e.mort).length
+        + ents.filter(e => estImmeuble(e)).reduce((s, b) => s + b.occupants.filter(u => u.camp === 'K').length, 0);
+      R.autresIntacts = autres.every(u => !u.mort && u.pv === u.pvMax);
+      // (Points : chaque camp en gagne dt/45 par seconde de jeu ; comparés plus bas à la même scène règle éteinte.)
+      R.points = JSON.stringify(campsEnJeu().map(id => [id, r2(camps[id].points)])); R.points0 = pts0;
+      const st1 = JSON.stringify(campsEnJeu().map(id => [id, statsDe(id)]));
+      R.stats = st1 === st0; R.statsAvant = st0; R.statsApres = st1;
+      R.ext = ext.camp; R.imm = imm.camp; R.occupants = imm.occupants.length; R.occupantSorti = !k.occupant.dans;
+      R.msgK = messages.filter(m => m.camp === 'K' && /éliminé/.test(m.texte)).map(m => m.texte);
+      R.msgJ = messages.filter(m => m.camp === 'J' && /éliminé/.test(m.texte)).map(m => m.texte);
+      for(let n = 0; n < 60; n++) miseAJour(DT);   // trois secondes de plus : rien ne doit casser
+      return R;
+    }));
+  }
+  function regle1(){
+    const R1 = mesure1({}), R0 = mesure1({mortALElimination:false});
+    // Mutation : tuer qui compte de nouveau ces morts dans les statistiques.
+    const tuer0 = window.tuer; let RS;
+    try { (0, eval)(tuer0.toString().replace('if(!sansDecompte) for', 'for')); RS = mesure1({}); } finally { window.tuer = tuer0; }
+    const tousMorts = R => R.elimine && Object.values(R.morts).every(x => x) && R.vivantsK === 0;
+    V('règle 1 (mutation) : K éliminé (coéquipier J encore en vie) : toutes ses unités meurent au même contrôle — fantassin, char, ouvrier, collecteur, réparateur, hélicoptère, avion en vol, occupant d’un immeuble',
+      tousMorts(R1) && R1.avionEnVol && R1.occupantDedans && !tousMorts(R0), {allume:{morts:R1.morts, vivants:R1.vivantsK, elimineApres:R1.elimineApres}, eteint:{morts:R0.morts, vivants:R0.vivantsK}});
+    V('règle 1 : les unités des autres camps (J coéquipier, I, L) sont intactes', R1.autresIntacts, '');
+    V('règle 1 : aucun point de commandement gagné par personne (points égaux à ceux de la même scène règle éteinte, où personne ne meurt)', R1.points === R0.points, {allume:R1.points, eteint:R0.points});
+    V('règle 1 (mutation : tuer sans sansDecompte) : « pertes » et « ennemis détruits » inchangés par ces morts', R1.stats && !RS.stats,
+      {avant:R1.statsAvant, apres:R1.statsApres, mutation:RS.statsApres});
+    V('règle 1 : extracteur et immeuble de K redevenus neutres, l’occupant est ressorti (et mort)', R1.ext === 'N' && R1.imm === 'N' && R1.occupants === 0 && R1.occupantSorti && R1.morts.occupant,
+      {ext:R1.ext, imm:R1.imm, occupants:R1.occupants});
+    V('règle 1 : message « Vos unités sont détruites. » pour K, « Ses unités sont détruites. » pour J ; rien de tel règle éteinte',
+      R1.msgK.some(t => /Votre camp est éliminé\. Vos unités sont détruites\./.test(t)) && R1.msgJ.some(t => /est éliminé\. Ses unités sont détruites\./.test(t))
+      && !R0.msgK.concat(R0.msgJ).some(t => /unités sont détruites/.test(t)), {allume:[R1.msgK, R1.msgJ], eteint:[R0.msgK, R0.msgJ]});
+    V('règle 1 éteinte (REGLES.mortALElimination = false) : K éliminé, ses unités survivent (comme avant le lot)',
+      R0.elimine && Object.values(R0.morts).every(x => !x), R0.morts);
+    regle1Surprises();
+  }
+  // Règle 1 en mode Surprises (seconde passe, 1er décembre 2026) : invasion déclenchée, alliance acceptée (trêve de tous
+  // les camps de joueurs contre les envahisseurs), puis K éliminé. Ses unités meurent ; aucune mort « de règle 1 » pour
+  // le camp X ; l'issue de la partie (issuePourCamp de chaque camp) est celle de la même scène règle éteinte.
+  function mesureSurprises(etat){
+    return avecRegles(etat, () => avecGraine(5, () => {
+      scene();
+      const morts = [], t0f = window.tuer;
+      window.tuer = function(c, a, sans){ if(sans) morts.push(c.camp); return t0f.apply(this, arguments); };
+      try {
+        const R = {declenchee:declencherSurprise()};
+        const tA = temps;
+        while(temps - tA < 120 && !(surprise.etat === 'combat' && alliance && surprise.arrivee)){
+          if(surprise.etat === 'cinematique') passerCinematique();
+          if(surprise.etat === 'dialogue') repondreAlliance(true);
+          miseAJour(DT);
+        }
+        R.combat = surprise.etat === 'combat'; R.alliance = alliance; R.arrivee = !!surprise.arrivee;
+        const qK = qg('K'), k = [0, 1, 2].map(n => unite('conscrit', 'K', qK.x + (n - 1)*30, qK.y + 150));
+        R.xAvant = ents.filter(e => e.camp === 'X' && e.est === 'unite' && !e.mort).length;
+        for(const e of ents) if(e.camp === 'K' && e.est === 'batiment' && !e.mort && !estAnnexe(e)) tuer(e, null);
+        const t0 = temps;
+        while(temps - t0 < 3 && !camps.K.elimine) miseAJour(DT);
+        R.elimine = !!camps.K.elimine;
+        R.kMorts = k.every(u => u.mort);
+        R.mortsRegle1 = morts.slice();
+        R.issues = JSON.stringify(campsEnJeu().map(id => [id, issuePourCamp(id)]));
+        R.xVivants = ents.filter(e => e.camp === 'X' && e.est === 'unite' && !e.mort).length;
+        for(let n = 0; n < 60; n++) miseAJour(DT);
+        return R;
+      } finally { window.tuer = t0f; }
+    }));
+  }
+  function regle1Surprises(){
+    let S1, S0;
+    try { S1 = mesureSurprises({}); S0 = mesureSurprises({mortALElimination:false}); }
+    catch(err){ V('règle 1, mode Surprises : exécution', false, 'ERREUR ' + err.message + ' | ' + String(err.stack || '').split('\n').slice(1, 3).join(' | ')); return; }
+    const ok = S => S.combat && S.alliance && S.elimine && S.kMorts && S.mortsRegle1.length > 0 && S.mortsRegle1.every(c => c === 'K');
+    V('règle 1, mode Surprises (mutation) : alliance en cours, K éliminé : ses unités meurent, aucune mort de règle 1 chez les envahisseurs (X), même issue que règle éteinte, aucune erreur',
+      ok(S1) && S1.issues === S0.issues && !ok(S0), {allume:S1, eteint:S0});
+  }
+  // Règle 1 en mission : la garde explicite (aucune mort d'unité). verifierEliminations n'est pas appelée par le moteur
+  // en mission ; l'essai l'appelle lui-même. Mutation : la garde retirée (les unités meurent).
+  function regle1Mission(){
+    const mes = () => avecGraine(3, () => {
+      reinitialiserPartie(); demarrerMission();
+      const I0 = ents.filter(e => e.est === 'unite' && e.camp === 'I' && !e.mort);
+      for(const e of ents) if(e.camp === 'I' && e.est === 'batiment' && !e.mort) tuer(e, null);
+      verifierEliminations();
+      return {enJeu:campsEnJeu(), elimine:!!(camps.I && camps.I.elimine), avant:I0.length, vivants:I0.filter(u => !u.mort).length};
+    });
+    const M1 = mes();
+    const f0 = window.verifierEliminations; let M0;
+    try { (0, eval)(f0.toString().replace('&& !MISSION ?', '?')); M0 = mes(); } finally { window.verifierEliminations = f0; }
+    const ok = M => M.elimine && M.avant > 0 && M.vivants === M.avant;
+    V('règle 1 en mission (' + MISSION.id + ', mutation : garde retirée) : un camp sans bâtiment garde ses unités', ok(M1) && !ok(M0), {mission:M1, sansGarde:M0});
+  }
+
+  // ----------------------------------------------------------------- règle 2
+  // Joue une scène sous l'état etat de REGLES, graine fixe : prep(C) pose les entités (C : couloir) et rend o (o.m : unité
+  // suivie ; o.suivis : liste suivie, à défaut [o.m]) ; chaque(o) après chaque pas, vrai pour arrêter ; pas : fonction de
+  // pas (DT par défaut). Rend o avec traj (positions exactes après chaque pas), tirs (journal de la scène), duree.
+  function jouer(etat, prep, duree, chaque, pas){
+    return avecRegles(etat, () => avecGraine(11, () => {
+      scene();
+      const C = couloir(); if(!C) throw new Error('aucun couloir dégagé sur la carte ' + CARTE.id);
+      const o = prep(C); o.C = C; o.traj = [];
+      const t0 = temps;
+      while(temps - t0 < duree - 1e-9){
+        miseAJour(pas ? pas() : DT);
+        o.traj.push((o.suivis || [o.m]).map(u => u.x + ',' + u.y).join(';'));
+        if(chaque && chaque(o)) break;
+      }
+      o.tirs = tirs.slice(); o.duree = r2(temps - t0);
+      return o;
+    }));
+  }
+  function tirsDe(o, u, c){ return o.tirs.filter(t => t.u === u.id && (!c || t.c === c.id)); }
+  function memeTraj(a, b){
+    if(a.traj.length !== b.traj.length) return {egales:false, pas:[a.traj.length, b.traj.length]};
+    const i = a.traj.findIndex((p, k) => p !== b.traj[k]);
+    return i < 0 ? {egales:true, pas:a.traj.length} : {egales:false, premierEcart:i, a:a.traj[i], b:b.traj[i]};
+  }
+  function arrive(o){ if(!o.m.ordre && o.arriveT == null && Math.hypot(o.m.x - o.dest.x, o.m.y - o.dest.y) < 40) o.arriveT = temps; return o.arriveT != null; }
+  function regle2(){
+    const ON = {}, OFF = {riposteEnRoute:false};
+    // a. Bastion de J en « aller » le long du couloir ; bunker de I (indestructible) à 130 px au nord du milieu.
+    // (Troisième passe : sansBunker pour la scène a ter, au lieu de marquer le bunker mort sans libérer la grille ;
+    //  ecart : distance du bunker au chemin, 130 px par défaut.)
+    const prepA = (type, sansBunker, ecart) => C => {
+      const m = solide(unite(type || 'bastion', 'J', C.x, C.y)); m.ordre = {type:'aller', x:C.x + 700, y:C.y};
+      const b = sansBunker ? null : solide(poser('bunker', 'I', C.x + 350, C.y - (ecart || 130)));
+      return {m, b, dest:{x:C.x + 700, y:C.y}};
+    };
+    const mesA = o => ({tirs:tirsDe(o, o.m, o.b).length, degatsBunker:r1(1e6 - o.b.pv), recus:r1(1e6 - o.m.pv), arrive:o.arriveT != null, duree:o.duree,
+      bunker:[Math.round(o.b.x - o.C.x), Math.round(o.b.y - o.C.y)]});
+    const okA = M => M.tirs > 0 && M.degatsBunker > 0 && M.recus > 0 && M.arrive;
+    const a1 = jouer(ON, prepA(), 20, arrive), a0 = jouer(OFF, prepA(), 20, arrive), A1 = mesA(a1), A0 = mesA(a0), tA = memeTraj(a1, a0);
+    V('règle 2 (mutation) : Bastion en « aller » touché par un bunker à portée : il tire en marchant (dégâts mesurés chez le bunker) et arrive', okA(A1) && !okA(A0), {allume:A1, eteint:A0});
+    V('règle 2 : même suite de positions, au pixel près, que règle éteinte (même graine) : ni arrêt, ni détour, ni poursuite', tA.egales && A1.tirs > 0, tA);
+    // a bis. Hélicoptère (Taon) : il passe par le même chemin de code (majUnite, ordre « aller »).
+    const h1 = jouer(ON, prepA('taon'), 20, arrive), h0 = jouer(OFF, prepA('taon'), 20, arrive), H1 = mesA(h1), H0 = mesA(h0), tH = memeTraj(h1, h0);
+    V('règle 2 (mutation) : hélicoptère (Taon) en « aller » sous le feu d’un bunker : il tire en volant, même trajectoire, arrive', okA(H1) && tH.egales && !okA(H0), {allume:H1, eteint:H0, traj:tH});
+    // a ter. Agresseur unité (Conscrit de I, sans ordre : il riposte et poursuit sous laisse, comme avant).
+    const prepU = C => { const o = prepA(null, true)(C); o.b = solide(unite('conscrit', 'I', C.x + 350, C.y - 150)); return o; };
+    const u1 = jouer(ON, prepU, 20, arrive), u0 = jouer(OFF, prepU, 20, arrive), U1 = mesA(u1), U0 = mesA(u0);
+    V('règle 2 (mutation) : agresseur unité (Conscrit) à portée : le Bastion en « aller » tire et arrive', okA(U1) && !okA(U0), {allume:U1, eteint:U0});
+    // a quater (troisième passe). Arme à tirage au hasard : une Grêle (roquettes, 4 tirages Math.random par tir) en
+    // « aller », bunker à 200 px du chemin (au-delà de sa portée minimale). Ses tirs décalent la suite des tirages, donc
+    // les recalculs de chemin (u.repath = 1,5 + Math.random()*0,5) : la question est de savoir si SA trajectoire change.
+    const g1 = jouer(ON, prepA('grele', false, 200), 25, arrive), g0 = jouer(OFF, prepA('grele', false, 200), 25, arrive), G1m = mesA(g1), G0m = mesA(g0), tG = memeTraj(g1, g0);
+    V('règle 2 : Grêle (arme à tirage au hasard) en « aller » qui riposte : elle tire, arrive, et sa suite de positions est la même au pixel près que règle éteinte',
+      G1m.tirs > 0 && G1m.arrive && G0m.tirs === 0 && tG.egales, {allume:G1m, eteint:G0m, traj:tG});
+    // b. Agresseur hors de portée : tourelle de I (portée 260) à 260 px du chemin ; le Bastion (235) est touché sans
+    //    pouvoir répondre : aucun tir, aucune déviation. (Une Grêle, 440 px, a d'abord été essayée : ses roquettes, non
+    //    guidées, tombent derrière un char en marche et ne le touchent pas ; l'essai ne prouvait alors rien.)
+    const prepB = C => {
+      const m = solide(unite('bastion', 'J', C.x, C.y)); m.ordre = {type:'aller', x:C.x + 700, y:C.y};
+      // Case choisie pour que le centre de la tourelle soit entre 257 et 275 px au nord du chemin : elle touche le Bastion
+      // (260 + son rayon de 17) sans être à sa portée (235 + le rayon de 20 de la tourelle).
+      // (Première case libre en allant du milieu du couloir vers ses bouts.)
+      const r = Math.round((C.y - 266)/TUILE - 0.5), c0 = Math.round((C.x + 350)/TUILE - 0.5);
+      const c = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5].map(k => c0 + k).find(cc => emplacementValide('tourelle', cc, r, true));
+      if(c === undefined) throw new Error('aucune case libre pour la tourelle (ligne ' + r + ')');
+      const g = solide(creerBatiment('tourelle', 'I', c, r, true));
+      return {m, b:g, dest:{x:C.x + 700, y:C.y}, dMin:Infinity};
+    };
+    const finB = o => { o.dMin = Math.min(o.dMin, distBord(o.m, o.b)); return arrive(o); };
+    const b1 = jouer(ON, prepB, 20, finB), b0 = jouer(OFF, prepB, 20, finB), tB = memeTraj(b1, b0);
+    V('règle 2 : agresseur hors de portée (tourelle à 260 px, au-delà des 235 du Bastion) : touché, aucun tir, même trajectoire que règle éteinte, arrivée',
+      r1(1e6 - b1.m.pv) > 0 && tirsDe(b1, b1.m).length === 0 && b1.dMin > b1.m.def.portee && tB.egales && b1.arriveT != null,
+      {recus:r1(1e6 - b1.m.pv), tirs:tirsDe(b1, b1.m).length, distanceMin:r1(b1.dMin), portee:b1.m.def.portee, traj:tB});
+    // c. Silence de plus de 4 s : le bunker cesse de tirer dès que le Bastion a riposté ; oublié 4 s après le dernier coup
+    //    reçu, alors qu'il est encore à portée. Mutation : mémoire infinie.
+    const prepC = C => { const o = prepA()(C); return o; };
+    const finC = o => {
+      if(o.sil == null && tirs.some(t => t.u === o.m.id)){ o.sil = temps; o.b.recharge = 1e9; }
+      if(o.sil != null && o.vu == null && temps > o.m.agresseurT + 4 + 1e-9) o.vu = {agresseur:!!o.m.agresseur, aPortee:distBord(o.m, o.b) <= o.m.def.portee, t:r2(temps)};
+      return arrive(o);
+    };
+    const mesC = o => ({tirs:tirsDe(o, o.m, o.b).length, dernierCoup:r2(o.m.agresseurT), apres:tirsDe(o, o.m, o.b).filter(t => t.t > o.m.agresseurT + 4 + 1e-9).length, vu:o.vu || null});
+    const okC = M => M.tirs > 0 && M.vu && !M.vu.agresseur && M.vu.aPortee && M.apres === 0;
+    const c1 = mesC(jouer(ON, prepC, 20, finC)), cM = mesC(jouer({riposteMemoire:1e9}, prepC, 20, finC));
+    V('règle 2 (mutation : mémoire infinie) : agresseur silencieux depuis plus de 4 s (encore à portée) : oublié, plus aucun tir', okC(c1) && !okC(cM), {allume:c1, memoireInfinie:cM});
+    // c bis. Agresseur mort : oublié au pas suivant, plus aucun tir.
+    const finM = o => {
+      if(o.tue == null && tirs.some(t => t.u === o.m.id)){ o.tue = temps; tuer(o.b, null); }
+      else if(o.tue != null && o.apres == null) o.apres = {agresseur:!!o.m.agresseur};
+      return arrive(o);
+    };
+    const m1 = jouer(ON, prepA(), 20, finM);
+    V('règle 2 : agresseur mort : oublié au pas suivant, plus aucun tir, l’unité arrive', m1.tue != null && m1.apres && !m1.apres.agresseur && tirsDe(m1, m1.m).filter(t => t.t > m1.tue).length === 0 && m1.arriveT != null,
+      {tue:m1.tue && r2(m1.tue), apres:m1.apres, tirsApres:tirsDe(m1, m1.m).filter(t => t.t > m1.tue).length});
+    // d. Ordre « attaquer » : la cible désignée (Ours de I, à 180 px) n'est pas quittée pour le bunker qui tire.
+    const prepD = C => {
+      const m = solide(unite('bastion', 'J', C.x + 300, C.y)), t = solide(unite('ours', 'I', C.x + 480, C.y)); t.recharge = 1e9;
+      m.ordre = {type:'attaquer', cible:t};
+      const b = solide(poser('bunker', 'I', C.x + 300, C.y - 130));
+      return {m, t, b, quitte:0};
+    };
+    const d1 = jouer(ON, prepD, 10, o => { if(o.m.cible !== o.t) o.quitte++; return false; });
+    V('règle 2 : ordre « attaquer » : la cible désignée n’est jamais quittée, aucun tir sur le bunker qui le frappe',
+      d1.quitte === 0 && tirsDe(d1, d1.m, d1.t).length > 0 && tirsDe(d1, d1.m, d1.b).length === 0 && 1e6 - d1.m.pv > 0,
+      {quitte:d1.quitte, surCible:tirsDe(d1, d1.m, d1.t).length, surBunker:tirsDe(d1, d1.m, d1.b).length, recus:r1(1e6 - d1.m.pv)});
+    // e. Ouvrier, collecteur, réparateur en « aller » sous le feu : rien ne change.
+    const prepE = C => {
+      const us = [['technicien', 0], ['collecteur', 40], ['mecano', -40]].map(([t, dy]) => { const u = solide(unite(t, 'J', C.x, C.y + dy)); u.ordre = {type:'aller', x:C.x + 700, y:C.y + dy}; return u; });
+      const b = solide(poser('bunker', 'I', C.x + 350, C.y - 130));
+      return {us, suivis:us, m:us[0], b};
+    };
+    const e1 = jouer(ON, prepE, 15), e0 = jouer(OFF, prepE, 15), tE = memeTraj(e1, e0);
+    V('règle 2 : ouvrier, collecteur et réparateur en « aller » sous le feu : aucun tir, mêmes trajectoires que règle éteinte',
+      e1.us.every(u => tirsDe(e1, u).length === 0) && e1.us.some(u => u.pv < 1e6) && tE.egales,
+      {recus:e1.us.map(u => r1(1e6 - u.pv)), traj:tE, ordresFinaux:e1.us.map(u => u.ordre && u.ordre.type)});
+    // f. Unité sans ordre : comportement d'avant (riposte, poursuite sous laisse), identique règle éteinte.
+    const prepF = C => { const m = solide(unite('bastion', 'J', C.x + 350, C.y)); const b = solide(poser('bunker', 'I', C.x + 350, C.y - 130)); return {m, b}; };
+    const f1 = jouer(ON, prepF, 8), f0 = jouer(OFF, prepF, 8), tF = memeTraj(f1, f0);
+    V('règle 2 : unité sans ordre : riposte comme avant (mêmes positions, mêmes tirs que règle éteinte)', tF.egales && tirsDe(f1, f1.m).length > 0 && tirsDe(f1, f1.m).length === tirsDe(f0, f0.m).length,
+      {traj:tF, tirs:[tirsDe(f1, f1.m).length, tirsDe(f0, f0.m).length]});
+    // g. « occuper » : un Opérateur tire en marchant sur un bunker, puis entre dans l'immeuble.
+    const prepG = C => {
+      for(const b of ents.filter(e => estImmeuble(e) && !e.mort && !e.ruine && e.camp === 'N')){
+        const p = pointLibre(b.x - b.rayon - 300, b.y);
+        if(Math.hypot(p.x - (b.x - b.rayon - 300), p.y - b.y) > 30) continue;
+        const bk = poser('bunker', 'I', b.x - b.rayon - 150, b.y - 150);
+        if(!bk) continue;
+        const m = solide(unite('operateur', 'J', p.x, p.y));
+        const r = executerOrdre('J', {type:'occuper', ids:[m.id], cibleId:b.id});
+        return {m, b:solide(bk), imm:b, ordre:r.ok && m.ordre && m.ordre.type};
+      }
+      throw new Error('aucun immeuble avec un abord dégagé');
+    };
+    const finG = o => { if(o.m.dans && o.entreT == null) o.entreT = temps; return o.entreT != null; };
+    const mesG = o => ({ordre:o.ordre, dehors:o.tirs.filter(t => t.u === o.m.id && t.c === o.b.id && (o.entreT == null || t.t < o.entreT)).length, entre:o.m.dans === o.imm, recus:r1(1e6 - o.m.pv)});
+    const G1 = mesG(jouer(ON, prepG, 40, finG)), G0 = mesG(jouer(OFF, prepG, 40, finG));
+    const okG = M => M.ordre === 'occuper' && M.dehors > 0 && M.entre;
+    V('règle 2 (mutation) : ordre « occuper » : l’Opérateur tire en marchant sur le bunker qui le frappe, puis entre dans l’immeuble', okG(G1) && !okG(G0), {allume:G1, eteint:G0});
+    // h. Cadence à pas irréguliers : va-et-vient de 200 px sous le bunker pendant 20 s ; tirs à ±1 du pas fixe.
+    const prepH = C => { const m = solide(unite('bastion', 'J', C.x + 250, C.y)); m.ordre = {type:'aller', x:C.x + 450, y:C.y}; const b = solide(poser('bunker', 'I', C.x + 350, C.y - 100)); return {m, b, vers:450}; };
+    const finH = o => { if(!o.m.ordre){ o.vers = o.vers === 450 ? 250 : 450; o.m.ordre = {type:'aller', x:o.C.x + o.vers, y:o.C.y}; } return false; };
+    const hF = jouer(ON, prepH, 20, finH), hI1 = jouer(ON, prepH, 20, finH, pasIrreguliers(7)), hI2 = jouer(ON, prepH, 20, finH, pasIrreguliers(13));
+    const nH = [hF, hI1, hI2].map(o => tirsDe(o, o.m, o.b).length);
+    V('règle 2 : pas irréguliers (1/120 à 1/12 s, graines 7 et 13) : nombre de tirs en marchant sur 20 s à ±1 de celui du pas fixe (' + nH.join(' / ') + ')',
+      nH[0] > 0 && Math.abs(nH[1] - nH[0]) <= 1 && Math.abs(nH[2] - nH[0]) <= 1, {fixe:nH[0], irreguliers:nH.slice(1), durees:[hF.duree, hI1.duree, hI2.duree], cadence:hF.m.def.cadence});
+    // i. Variante d'essai riposteArret : arrêt, tir, reprise quand l'agresseur meurt, arrivée ; jamais de poursuite.
+    const prepI = C => { const o = prepA()(C); o.b.pv = o.b.pvMax = 200; o.arrets = 0; o.ecartY = 0; o.prev = null; return o; };
+    const finI = o => {
+      const p = o.m.x + ',' + o.m.y;
+      if(o.prev === p && o.m.ordre) o.arrets++;
+      o.prev = p; o.ecartY = Math.max(o.ecartY, Math.abs(o.m.y - o.C.y));
+      if(o.b.mort && o.mortT == null) o.mortT = temps;
+      return arrive(o);
+    };
+    const mesI = o => ({arretS:r2(o.arrets*DT), bunkerDetruit:!!o.b.mort, mortT:o.mortT == null ? null : r2(o.mortT), arriveT:o.arriveT == null ? null : r2(o.arriveT), ecartY:r1(o.ecartY), tirs:tirsDe(o, o.m, o.b).length});
+    const okI = M => M.arretS >= 1 && M.bunkerDetruit && M.arriveT != null && M.mortT != null && M.arriveT > M.mortT && M.ecartY < 40;
+    const I1 = mesI(jouer({riposteArret:true}, prepI, 60, finI)), I0 = mesI(jouer(ON, prepI, 60, finI));
+    V('règle 2, variante d’essai riposteArret (mutation : variante par défaut) : s’arrête et tire, repart quand l’agresseur meurt, arrive, sans poursuite',
+      okI(I1) && !okI(I0), {arret:I1, enMarchant:I0});
+  }
+
+  // ----------------------------------------------------------------- règle 3
+  function regle3(){
+    const A = BATIMENTS.aiguille.galerie, T = BATIMENTS.terrier.galerie;
+    V('règle 3 : les quatre chiffres (Aiguille : léger 1 700, lourd 2 500 ; Terrier : 900 par missile, lourd 2 500) ; prix, durées, rayons, dispersions inchangés',
+      [A.degats, A.lourd.degats, T.degats, T.lourd.degats].join() === '1700,2500,900,2500'
+      && [A.lanceurs, A.coutMissile, A.tempsMissile, A.rayon, A.dispersion, A.lourd.cout, A.lourd.temps, A.lourd.rayon, A.lourd.dispersion, A.lourd.vol].join() === '1,400,120,70,0,900,240,130,0,8'
+      && [T.lanceurs, T.coutMissile, T.tempsMissile, T.rayon, T.dispersion, T.lourd.cout, T.lourd.temps, T.lourd.rayon, T.lourd.dispersion, T.lourd.vol].join() === '2,220,60,95,45,800,220,160,30,8',
+      {aiguille:A, terrier:T});
+    const TIRS = [{nom:'léger Aiguille', camp:'J', lourd:false, graines:[1]}, {nom:'salve Terrier', camp:'I', lourd:false, graines:[1, 2, 3]},
+      {nom:'lourd Aiguille', camp:'J', lourd:true, graines:[1]}, {nom:'lourd Terrier', camp:'I', lourd:true, graines:[1, 2, 3]}];
+    const lignes = [];
+    for(const S of TIRS) for(const g of S.graines) for(const l of avecGraine(g, () => serie(S))) lignes.push(Object.assign({tir:S.nom, graine:g}, l));
+    const mutation = avecRegles({degatsAnciens:true}, () => avecGraine(1, () => serie(TIRS[0])));
+    // Tableau : par cible, pour chaque tir, « détruit » (toutes graines), « reste n » ou « variable ».
+    const cibles = [...new Set(lignes.map(l => l.cible))];
+    const tableau = cibles.map(c => {
+      const ligne = {cible:c, pv:lignes.find(l => l.cible === c).pvMax};
+      for(const S of TIRS){
+        const L = lignes.filter(l => l.cible === c && l.tir === S.nom);
+        ligne[S.nom] = L.every(l => l.detruit) ? 'détruit' : L.every(l => !l.detruit) ? 'reste ' + L.map(l => l.reste).join(' / ') : 'variable (' + L.map(l => l.detruit ? 'détruit' : 'reste ' + l.reste).join(' / ') + ')';
+      }
+      return ligne;
+    });
+    RESULTATS.tableauRegles = {tableau, lignes, mutation};
+    V('(information) règle 3 : tableau de ce qu’un missile détruit d’un coup (tir au centre, cible à pleins PV ; salve et lourd du Terrier : graines 1 à 3)', lignes.length > 0, tableau);
+    V('règle 3 : tous les tirs acceptés, galeries visées ouvertes à l’impact, aucune interception', lignes.every(l => l.ordre && l.interceptions === 0 && (l.ouverte === undefined || l.ouverte)),
+      lignes.filter(l => !l.ordre || l.interceptions || l.ouverte === false).map(l => l.tir + ' ' + l.graine + ' ' + l.cible));
+    const leger = L => { const d = c => (L.find(l => l.cible === c) || {}).detruit === true; const imm = L.find(l => l.cible === 'immeuble') || {};
+      return ['usine', 'bunker', 'zenith', 'extracteur', 'immeuble'].every(d) && imm.occupant && imm.occupant.vivant && !imm.occupant.dedans && Math.abs(imm.occupant.part - 0.5) < 0.001; };
+    const LA = lignes.filter(l => l.tir === 'léger Aiguille');
+    V('règle 3 (mutation : dégâts d’avant) : un léger de l’Aiguille détruit usine (1 600), bunker, Zénith, extracteur tenu et immeuble occupé (ses occupants sortent à la moitié de leurs PV)',
+      leger(LA) && !leger(mutation), {allume:LA.filter(l => ['usine', 'bunker', 'zenith', 'extracteur', 'immeuble'].includes(l.cible)), avant:mutation.filter(l => ['usine', 'bunker', 'zenith', 'extracteur', 'immeuble'].includes(l.cible)).map(l => [l.cible, l.detruit, l.reste])});
+    const qgs = lignes.filter(l => l.cible === 'qg');
+    V('règle 3 : le QG (3 000 PV) survit au lourd des deux camps (toutes graines)', qgs.filter(l => /lourd/.test(l.tir)).every(l => !l.detruit), qgs.map(l => [l.tir, l.graine, l.reste]));
+    const deg = n => qgs.filter(l => l.tir === n).map(l => l.degats);
+    V('règle 3 : dégâts mesurés au centre du QG : léger Aiguille 1 700, lourd Aiguille 2 500, salve Terrier entre 90 et 100 % de 1 800, lourd Terrier entre 85 et 100 % de 2 500',
+      deg('léger Aiguille').every(d => Math.abs(d - 1700) < 0.01) && deg('lourd Aiguille').every(d => Math.abs(d - 2500) < 0.01)
+      && deg('salve Terrier').every(d => d >= 1620 - 0.01 && d <= 1800 + 0.01) && deg('lourd Terrier').every(d => d >= 2125 - 0.01 && d <= 2500 + 0.01),
+      {legerA:deg('léger Aiguille'), lourdA:deg('lourd Aiguille'), salveT:deg('salve Terrier'), lourdT:deg('lourd Terrier')});
+  }
+  // Une série : partie neuve, galerie du tireur posée près de son QG ; chaque cible posée à pleins PV au milieu du couloir
+  // (immeuble occupé et extracteur tenu : ceux de la carte), un tir au centre, 19,5 s de jeu (impact du léger à 14,5 ou
+  // 15,1 s, du lourd à 17,5 s), relevé, cible retirée. Galerie visée : ouverte 4 s après notre ordre (tir sur elle-même :
+  // une explosion épargne son propre camp), donc ouverte de 4 à 21,5 s.
+  function serie(S){
+    optionGaleries = true;
+    scene();
+    const vise = S.camp === 'J' ? 'I' : 'J';
+    const proprio = {galerieA:S.camp === 'J' ? 'L' : 'J', galerieT:S.camp === 'J' ? 'I' : 'K'};
+    const C = couloir(); if(!C) throw new Error('aucun couloir dégagé');
+    const P = {x:C.x + 350, y:C.y};
+    const q = qg(S.camp), typeG = faction(S.camp).galerie;
+    let gS = null; for(const [dx, dy] of [[0, 260], [0, -260], [260, 0], [-260, 0]]) if(!gS) gS = poser(typeG, S.camp, q.x + dx, q.y + dy);
+    if(!gS){ const p = trouverEmplacement(typeG, q); gS = creerBatiment(typeG, S.camp, p.c, p.r, true); }
+    const CIBLES = ['caserne', 'usine', 'relais', 'depot', 'tourelle', 'bunker', 'batterie', 'aeroport', 'qg', 'parasol', 'radar', 'zenith', 'extracteur', 'immeuble', 'galerieA', 'galerieT'];
+    const res = [];
+    const intercept0 = window.tenterInterceptions; let interceptions = 0;
+    window.tenterInterceptions = function(){ const r = intercept0.apply(this, arguments); if(r) interceptions++; return r; };
+    try {
+      for(const ty of CIBLES){
+        interceptions = 0;
+        let b, occ = null, tg = null;
+        if(ty === 'immeuble'){
+          b = ents.filter(e => estImmeuble(e) && !e.mort && !e.ruine && e.camp === 'N').sort((a, c) => dist(a, P) - dist(c, P))[0];
+          occ = unite('conscrit', vise, b.x, b.y + b.rayon + 30); entrerImmeuble(occ, b);
+        } else if(ty === 'galerieA' || ty === 'galerieT'){
+          b = tg = poser(ty === 'galerieA' ? 'aiguille' : 'terrier', proprio[ty], P.x, P.y);
+        } else b = poser(ty, vise, P.x, P.y);
+        if(!b){ res.push({cible:ty, erreur:'pose impossible'}); continue; }
+        const pv0 = b.pv, occPv = occ ? occ.pv : 0;
+        if(S.lourd) gS.gal.lourd = 1; else gS.gal.stock = gS.def.galerie.lanceurs;
+        const ordre = executerOrdre(S.camp, {type:'tirGalerie', id:gS.id, x:b.x, y:b.y}).ok;
+        const t0 = temps; let ouverteImpact;
+        while(temps - t0 < 19.5){
+          const pvAvant = b.pv;
+          miseAJour(DT);
+          if(tg && !tg.gal.t0 && !tg.mort && temps - t0 >= 4 && temps - t0 < 4 + DT*1.5){ tg.gal.stock = 1; executerOrdre(tg.camp, {type:'tirGalerie', id:tg.id, x:tg.x, y:tg.y}); }
+          if(tg && ouverteImpact === undefined && (b.pv < pvAvant || b.mort)) ouverteImpact = tg.gal.t0 !== null;
+        }
+        const detruit = !!(b.mort || b.ruine);
+        // (cible : clé courte, lue par les verdicts ; extracteur tenu par le camp visé, immeuble occupé par lui)
+        const l = {cible:{galerieA:'galerie Aiguille ouverte', galerieT:'galerie Terrier ouverte'}[ty] || ty, camp:b.camp,
+          pvMax:b.pvMax, detruit, reste:detruit ? 0 : r1(b.pv), degats:r1(pv0 - Math.max(0, b.pv)), ordre, interceptions};
+        if(ty === 'galerieA' || ty === 'galerieT') l.ouverte = ouverteImpact === true;
+        if(occ) l.occupant = {vivant:!occ.mort, dedans:!!occ.dans, part:r2(occ.pv/occPv)};
+        res.push(l);
+        if(!b.mort && !b.ruine) tuer(b, null);
+        if(occ && !occ.mort) tuer(occ, null);
+        miseAJour(DT);
+      }
+    } finally { window.tenterInterceptions = intercept0; }
+    return res;
+  }
+}
+window.testerRegles = testerRegles;
+
+// ---------------------------------------------------------------------
+//  Lot « règles » en ligne (1er décembre 2026, cahier travaux/regles/CAHIER-REGLES.md § 5), mode ?echo. Page :
+//    front-de-sel.html?echo&perte=0&verif   (camps J, I, K au moins ; I est le camp de l'invité), attendre echo.pret, puis
+//    window.RES = null; testerReglesEnLigne('reg').then(r => window.RES = r)   → aussi dans RESULTATS.reg
+//  Mené en temps réel par le minuteur du Worker, sur le modèle de testerImmeublesEnLigne. Étapes, mises en place dans le
+//  monde de l'hôte par les seules données du moteur :
+//    1. K (ordinateur) reçoit quatre fantassins, vus par l'invité ; l'hôte détruit ses bâtiments : K éliminé, ses unités
+//       tombent à 0 chez l'invité en quelques instantanés ; effectifs de chaque camp égaux chez l'hôte et l'invité au
+//       même instant (comparés pendant tout l'essai). Sur une carte qui a des immeubles (troisième passe ; page
+//       ?echo&carte=couronneVarenne&camps=8&perte=0&verif) : un cinquième fantassin de K occupe un immeuble ; chez
+//       l'invité, il doit mourir (effets de mort, marqué mort) sans jamais être revu dehors ;
+//    2. riposte en route d'une unité de l'invité : un Ours de I (indestructible) reçoit de l'invité un ordre de
+//       déplacement le long d'un couloir dégagé ; un bunker hostile (indestructible) le frappe au passage : il tire
+//       (dégâts chez l'hôte) et arrive ;
+//    2 bis (seconde passe, 1er décembre 2026). J (camp de l'hôte) confié à l'ordinateur comme après le départ de son
+//       joueur, puis éliminé : ses unités meurent chez l'hôte et tombent à 0 chez l'invité ; statistiques de l'hôte
+//       (pertes, ennemis détruits) égales à celles d'avant le contrôle d'élimination ;
+//    3. le camp de l'invité (I) éliminé chez l'hôte : ses unités tombent à 0 chez l'invité, qui se voit éliminé
+//       (élimination stable) et dont les ordres sont refusés (« spectateur »). En dernier : la partie de l'invité s'achève.
+// ---------------------------------------------------------------------
+function testerReglesEnLigne(cle){
+  if(modeReseau !== 'echo' || !echo.pret || !mondes)
+    return Promise.resolve([{nom:'page ?echo&perte=0&verif prête', ok:false, detail:{modeReseau, pret:echo.pret}}]);
+  const H = mondes.hote, V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail});
+  const campsH = dansMonde(H, () => campsEnJeu());
+  if(!campsH.includes('K') || !campsH.includes('I'))
+    return Promise.resolve([{nom:'page : camps I et K présents chez l’hôte', ok:false, detail:campsH}]);
+  if(cle) RESULTATS[cle] = 'en cours';
+  echo.piloteExterne = true;
+  window.enregistrerVictoire = () => {};
+  const tirer0 = window.tirer, tirsH = [];
+  window.tirer = function(u, c){ tirsH.push({u:u.id, c:c ? c.id : null}); return tirer0.apply(this, arguments); };
+  // Effets de mort joués dans le monde de l'invité seulement (troisième passe : occupant d'un camp éliminé).
+  const mortsEffets0 = window.effetsDeMort, mortsInvite = new Set();
+  window.effetsDeMort = function(e){ if(roleMonde === 'invite' && e && e.id != null) mortsInvite.add(e.id); return mortsEffets0.apply(this, arguments); };
+  const M = {erreurs:[], popComp:0, popEcart:0, popEcartDetail:null};
+  // Effectifs : population de chaque camp chez l'hôte à chaque pas, comparée à celle de l'instantané affiché par
+  // l'invité au même instant de jeu.
+  const histo = [];
+  echo.apresPasHote = () => { histo.push({T:temps, pop:Object.assign({}, population)}); if(histo.length > 120) histo.shift(); };
+  echo.apresPasInvite = () => {
+    const s0 = invite.courant; if(!s0) return;
+    const h = histo.find(x => Math.abs(x.T - s0.T) < 0.0015); if(!h) return;
+    for(const c of s0.camps){
+      M.popComp++;
+      const e = Math.abs((c.population || 0) - (h.pop[c.camp] || 0));
+      if(e > M.popEcart){ M.popEcart = e; M.popEcartDetail = {camp:c.camp, invite:c.population, hote:h.pop[c.camp], T:s0.T}; }
+    }
+  };
+  const tempsHote = () => dansMonde(H, () => temps);
+  const iI = id => invite.index.get(id);
+  const unitesInvite = camp => [...invite.index.values()].filter(e => e.est === 'unite' && e.camp === camp && !e.mort).length;
+  const unitesHote = camp => dansMonde(H, () => ents.filter(e => e.est === 'unite' && e.camp === camp && !e.mort).length);
+  let phase = 0, phaseT = tempsHote(), pas = 0;
+  const debut = performance.now();
+  const suite = () => { phase++; phaseT = tempsHote(); };
+  const delaiDepasse = s => tempsHote() - phaseT > s;
+  const ids = {}, info = {};
+  return new Promise(fin => {
+    let arret = null, fini = false;
+    const terminer = raison => {
+      if(fini) return; fini = true;
+      if(arret) arret();
+      echo.apresPasHote = echo.apresPasInvite = null; echo.piloteExterne = false;
+      window.tirer = tirer0; window.effetsDeMort = mortsEffets0;
+      if(raison) verdict('déroulé complet (' + raison + ')', false, {phase, info});
+      verdict('effectifs (population) de chaque camp égaux chez l’invité et chez l’hôte au même instant, pendant tout l’essai', M.popComp > 100 && M.popEcart === 0,
+        {comparaisons:M.popComp, ecartMax:M.popEcart, pire:M.popEcartDetail});
+      verdict('aucune erreur pendant l’essai', !M.erreurs.length, M.erreurs);
+      const res = {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, dureeReelle:Math.round((performance.now() - debut)/100)/10, info};
+      if(cle) RESULTATS[cle] = res;
+      fin(res);
+    };
+    const etape = () => {
+      if(phase === 0){
+        // Quatre fantassins pour K, près de son QG, chez l'hôte.
+        ids.k = dansMonde(H, () => {
+          const q = ents.find(e => e.camp === 'K' && e.type === 'qg' && !e.mort);
+          return [0, 1, 2, 3].map(n => { const p = pointLibre(q.x + (n - 1.5)*30, q.y + q.rayon + 60); const u = creerUnite('conscrit', 'K', p.x, p.y); u.ordre = null; return u.id; });
+        });
+        // (Troisième passe.) Sur une carte qui a des immeubles : un cinquième fantassin de K entre dans l'immeuble neutre
+        // le plus proche de son QG.
+        ids.occK = dansMonde(H, () => {
+          const q = ents.find(e => e.camp === 'K' && e.type === 'qg' && !e.mort);
+          const b = ents.filter(e => estImmeuble(e) && !e.mort && !e.ruine && e.camp === 'N').sort((a, c) => dist(a, q) - dist(c, q))[0];
+          if(!b) return null;
+          const p = pointLibre(b.x, b.y + b.rayon + 30), u = creerUnite('conscrit', 'K', p.x, p.y); u.ordre = null;
+          return entrerImmeuble(u, b) === false ? null : u.id;
+        });
+        suite();
+      } else if(phase === 1){
+        if(ids.k.every(id => iI(id)) && (!ids.occK || invite.dedans.has(ids.occK))){
+          if(ids.occK) info.occObjet = invite.dedans.get(ids.occK);
+          info.kAvant = {hote:unitesHote('K'), invite:unitesInvite('K')};
+          dansMonde(H, () => { for(const e of ents) if(!e.mort && e.camp === 'K' && e.est === 'batiment' && !estAnnexe(e)) tuer(e, null); });
+          info.appliquesDestruction = invite.appliques;
+          suite();
+        } else if(delaiDepasse(8)) terminer('fantassins de K jamais vus chez l’invité');
+      } else if(phase === 2){
+        const elimH = dansMonde(H, () => !!camps.K.elimine);
+        if(elimH && info.appliquesElim == null){ info.appliquesElim = invite.appliques; info.hoteKApres = unitesHote('K'); }
+        if(elimH && unitesInvite('K') === 0 && camps.K && camps.K.elimine){
+          info.instantanes = invite.appliques - info.appliquesElim;
+          verdict('K éliminé chez l’hôte : ses unités meurent (' + info.kAvant.hote + ' → ' + info.hoteKApres + ') ; chez l’invité elles tombent à 0 en ' + info.instantanes + ' instantané(s) appliqué(s), K marqué éliminé',
+            info.kAvant.hote >= 4 && info.kAvant.invite >= 4 && info.hoteKApres === 0 && info.instantanes <= 10 && ids.k.every(id => !iI(id)), info);
+          if(ids.occK){
+            const o = info.occObjet;
+            verdict('occupant d’immeuble de K éliminé, chez l’invité : retiré des occupants, marqué mort, effets de mort joués (jamais revu dehors)',
+              !invite.dedans.has(ids.occK) && !iI(ids.occK) && o && o.mort === true && !o.dans && mortsInvite.has(ids.occK),
+              {id:ids.occK, dedans:invite.dedans.has(ids.occK), mort:o && o.mort, effetsDeMort:mortsInvite.has(ids.occK)});
+          } else info.occupant = 'carte sans immeuble : cas non joué';
+          suite();
+        } else if(delaiDepasse(8)) terminer('unités de K jamais tombées à 0 chez l’invité (' + JSON.stringify({elimH, invite:unitesInvite('K'), elimInvite:!!(camps.K && camps.K.elimine)}) + ')');
+      } else if(phase === 3){
+        // Riposte en route : couloir dégagé chez l'hôte, Ours de I, bunker d'un camp hostile à I.
+        const r = dansMonde(H, () => {
+          const hostileA = campsEnJeu().find(id => id !== 'I' && !camps[id].elimine && hostile('I', id));
+          const loin = (x, y) => ents.every(e => e.mort || Math.hypot(e.x - x, e.y - y) > 600);
+          for(let y = 440; y < HAUT - 200; y += 40) for(let x = 200; x < LARG - 900; x += 40){
+            if(!loin(x, y) || !loin(x + 700, y) || !loin(x + 350, y - 150)) continue;
+            let ok = true;
+            for(let k = 0; ok && k <= 700; k += 20) for(const dy of [-40, 0, 40, -130]) if(!libre(x + k, y + dy)){ ok = false; break; }
+            if(!ok) continue;
+            const t = BATIMENTS.bunker.taille, c = Math.round((x + 350)/TUILE - t/2), rr = Math.round((y - 130)/TUILE - t/2);
+            if(!hostileA || !emplacementValide('bunker', c, rr, true)) continue;
+            const b = creerBatiment('bunker', hostileA, c, rr, true); b.pv = b.pvMax = 1e6;
+            const u = creerUnite('ours', 'I', x, y); u.pv = u.pvMax = 1e6; u.ordre = null;
+            return {b:b.id, u:u.id, x, y, hostile:hostileA};
+          }
+          return null;
+        });
+        if(!r){ terminer('aucun couloir dégagé chez l’hôte'); return; }
+        Object.assign(ids, {bunker:r.b, ours:r.u}); info.couloir = r;
+        suite();
+      } else if(phase === 4){
+        if(iI(ids.ours)){
+          const o = executerOrdre('I', {type:'droit', ids:[ids.ours], x:info.couloir.x + 700, y:info.couloir.y, cibleId:null});
+          info.ordreInvite = {ok:o.ok, envoye:o.envoye};
+          suite();
+        } else if(delaiDepasse(8)) terminer('Ours de I jamais vu chez l’invité');
+      } else if(phase === 5){
+        const e = dansMonde(H, () => { const u = entiteParId(ids.ours), b = entiteParId(ids.bunker); return {ordre:u.ordre && u.ordre.type, x:u.x, y:u.y, recus:1e6 - u.pv, degats:1e6 - b.pv}; });
+        if(e.ordre) info.ordreVu = info.ordreVu || e.ordre;
+        const arrive = !e.ordre && info.ordreVu && Math.hypot(e.x - info.couloir.x - 700, e.y - info.couloir.y) < 40;
+        if(arrive){
+          const n = tirsH.filter(t => t.u === ids.ours && t.c === ids.bunker).length;
+          verdict('riposte en route d’une unité de l’invité : ordre de déplacement envoyé par l’invité (« ' + info.ordreVu + ' » chez l’hôte), bunker hostile à portée : tirs et dégâts chez l’hôte, unité arrivée',
+            info.ordreInvite.ok && info.ordreInvite.envoye && info.ordreVu === 'aller' && e.recus > 0 && n > 0 && e.degats > 0, {ordre:info.ordreInvite, ordreHote:info.ordreVu, tirs:n, degatsBunker:Math.round(e.degats*10)/10, recus:Math.round(e.recus*10)/10});
+          dansMonde(H, () => { const b = entiteParId(ids.bunker); if(b) tuer(b, null); });
+          suite();
+        } else if(delaiDepasse(25)) terminer('Ours de I jamais arrivé (' + JSON.stringify(e) + ')');
+      } else if(phase === 6){
+        // (Seconde passe, 1er décembre 2026.) Camp repris par l'ordinateur après le départ de son joueur : J (le camp de
+        // l'hôte, seul autre camp humain du mode ?echo) confié à l'ordinateur, puis éliminé 3 s plus tard.
+        dansMonde(H, () => confierCampAOrdinateur('J', 'difficile'));
+        suite();
+      } else if(phase === 7){
+        if(tempsHote() - phaseT < 3) return;
+        info.jAvant = {hote:unitesHote('J'), invite:unitesInvite('J'), ia:dansMonde(H, () => !!camps.J.ia)};
+        dansMonde(H, () => { for(const e of ents) if(!e.mort && e.camp === 'J' && e.est === 'batiment' && !estAnnexe(e)) tuer(e, null); });
+        // Statistiques de l'hôte juste avant le contrôle d'élimination (les destructions de bâtiments, elles, comptent).
+        info.statsAvant = dansMonde(H, () => JSON.stringify(campsEnJeu().map(id => [id, statsDe(id).perdues, statsDe(id).detruites])));
+        suite();
+      } else if(phase === 8){
+        const elimH = dansMonde(H, () => !!camps.J.elimine);
+        if(elimH && info.statsElim == null) info.statsElim = dansMonde(H, () => JSON.stringify(campsEnJeu().map(id => [id, statsDe(id).perdues, statsDe(id).detruites])));
+        if(elimH && unitesInvite('J') === 0 && camps.J && camps.J.elimine){
+          verdict('camp repris par l’ordinateur (J, après le départ de son joueur) puis éliminé : ses unités meurent chez l’hôte et tombent à 0 chez l’invité',
+            info.jAvant.ia && info.jAvant.hote > 0 && info.jAvant.invite > 0 && unitesHote('J') === 0, {avant:info.jAvant});
+          verdict('statistiques de fin chez l’hôte : « pertes » et « ennemis détruits » de chaque camp égaux à ceux d’avant le contrôle d’élimination (les unités de J, mortes, ne comptent pas)',
+            info.statsAvant === info.statsElim, {avant:info.statsAvant, aLElimination:info.statsElim});
+          suite();
+        } else if(delaiDepasse(10)) terminer('élimination de J jamais vue chez l’invité (' + JSON.stringify({elimH, invite:unitesInvite('J')}) + ')');
+      } else if(phase === 9){
+        // Le camp de l'invité éliminé chez l'hôte.
+        info.iAvant = {hote:unitesHote('I'), invite:unitesInvite('I')};
+        dansMonde(H, () => { for(const e of ents) if(!e.mort && e.camp === 'I' && e.est === 'batiment' && !estAnnexe(e)) tuer(e, null); });
+        suite();
+      } else if(phase === 10){
+        const elimH = dansMonde(H, () => !!camps.I.elimine);
+        if(elimH && info.appliquesElimI == null) info.appliquesElimI = invite.appliques;
+        if(elimH && unitesInvite('I') === 0 && camps.I && camps.I.elimine && eliminationStable('I')){
+          const refus = executerOrdre('I', {type:'arret', ids:[ids.ours]});
+          verdict('camp de l’invité (I) éliminé : ses unités tombent à 0 chez l’hôte et chez l’invité, l’invité se voit éliminé (élimination stable) et ses ordres sont refusés (spectateur)',
+            info.iAvant.hote > 0 && unitesHote('I') === 0 && !refus.ok && refus.code === 'elimine', {avant:info.iAvant, instantanes:invite.appliques - info.appliquesElimI, refus});
+          terminer();
+        } else if(delaiDepasse(10)) terminer('élimination de I jamais vue chez l’invité (' + JSON.stringify({elimH, invite:unitesInvite('I'), elimInvite:!!(camps.I && camps.I.elimine)}) + ')');
+      }
+    };
+    const tic = () => {
+      if(fini) return;
+      const du = Math.min(4, Math.floor((performance.now() - debut)/50) - pas);
+      for(let k = 0; k < du && !fini; k++){ pasEcho(0.05); pas++; }
+      if(!fini) etape();
+    };
+    arret = Reseau.minuteur(50, () => { try { tic(); } catch(e){ M.erreurs.push(e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); terminer('erreur'); } });
+  });
+}
+window.testerReglesEnLigne = testerReglesEnLigne;
 
 // ---------------------------------------------------------------------
 //  Lot « confort » (29 novembre 2026) : cinq demandes du propriétaire du 28 novembre. À lancer depuis la page de
@@ -7418,7 +8157,8 @@ function mesureAssauts(liste, duree, opts){
     const orig = {}; for(const n of noms) orig[n] = window[n];
     window.majIA = function(){ const r = orig.majIA.apply(this, arguments); echantillonner(); return r; };
     window.tuer = function(c, auteur){
-      if(c && !c.mort){
+      // (1er décembre 2026, lot règles, troisième passe : mort de règle 1, tuer(u, null, true), non comptée.)
+      if(c && !c.mort && arguments[2] !== true){
         for(const Ep of Object.values(enCours)){
           const m = Ep.membres.get(c.id);
           if(m){ Ep.pertes += m.cout; Ep.morts.push({t:temps, v:m.cout}); }
