@@ -1585,7 +1585,8 @@
 
   // Missile de frappe : descend du ciel en diagonale (venant du nord-ouest : il entre par le haut de l'écran) et
   // touche à la fin. Missile de galerie de tir (champ galerie de l'effet, novembre 2026) : il part du lanceur
-  // dressé devant la galerie de son camp et retombe en cloche sur le point visé.
+  // monté de la trappe de la galerie de son camp (2 décembre 2026 ; avant : dressé devant l'abri) et retombe en
+  // cloche sur le point visé.
   // Parcours par forEach + rappel fixe (état de l'image dans nMis… / dtMis) : aucune allocation par image.
   // (st.modele : 0 frappe, 1 Aiguille, 2 Brisant, 3 lourd de Halden, 4 lourd de Karsk ; lot B, 22 novembre 2026)
   let nMis = 0, nAig = 0, nBri = 0, nLH = 0, nLK = 0, dtMis = 0;
@@ -1722,25 +1723,22 @@
         }
       } catch(err){ /* tables absentes : un lanceur */ }
       let x0 = b ? b.x : e.x0, y0 = b ? b.y : e.y0;
-      if(e.lourd === true && nombre(x0) && nombre(y0)){
-        // Missile lourd (lot B, 22 novembre 2026) : un seul lanceur sort, sur la première voie (rang 0), même chez
-        // Karsk. Il est dressé à la verticale un peu plus au nord que le léger (31 au lieu de 34 : son axe est
-        // décalé par le berceau) ; hauteur : le milieu du missile dressé (r3d-batiments.js, galerie, réduite de
-        // 10 %). Cloche : celle du moteur (hauteurRencontre de jeu.js, lourd), plafonnée à 760.
-        const K = n > 1, hL = K ? 22 : 26;
-        y0 += 31; if(K) x0 -= 10.8;
-        const d = Math.hypot(e.x - x0, e.y - y0);
-        st = {t:0, duree, modele:K ? 4 : 3, lourd:true, hLanceur:hL, sx:x0, sy:sol(x0, y0) + hL, sz:y0, ex:e.x, ey:H, ez:e.y,
-          apex:Math.max(420, Math.min(760, d*0.45)), acc:0, parti:false};
-      } else if(nombre(x0) && nombre(y0)){
-        // Lanceur dressé sur le tablier, au sud de la galerie (voir le modèle : r3d-batiments.js, galerie) ;
-        // deux voies chez Karsk. Hauteur : le milieu du missile dressé (modèle réduit de 10 %).
-        const rang = e.galerie > 1 ? 1 : 0, hL = n > 1 ? 21 : 25;
-        y0 += 34; if(n > 1) x0 += rang ? 10.8 : -10.8;
-        const d = Math.hypot(e.x - x0, e.y - y0);
-        st = {t:0, duree, modele:n > 1 ? 2 : 1, hLanceur:hL, sx:x0, sy:sol(x0, y0) + hL, sz:y0, ex:e.x, ey:H, ez:e.y,
-          apex:Math.max(200, Math.min(560, d*0.3)), acc:0, parti:false};
+      // 2 décembre 2026, lot allure : trappe enterrée. Le vol part du milieu du missile posé sur sa table (point
+      // calculé depuis le modèle : R3D.Batiments.departGalerie), sans saut entre le missile posé et le missile en vol.
+      // Lourd : table du centre (Karsk) ou unique (Halden) ; léger : table du rang (salve de Karsk : 0 puis 1).
+      let dep = null;
+      try {
+        const type = b ? b.type : (typeof camps !== 'undefined' && camps[e.camp] ? FACTIONS[camps[e.camp].faction].galerie : null);
+        if(type && R3D.Batiments && R3D.Batiments.departGalerie) dep = R3D.Batiments.departGalerie(type, e.camp, e.galerie > 1 ? 1 : 0, e.lourd === true);
+      } catch(err){ dep = null; }
+      if(dep && nombre(x0) && nombre(y0)){
+        const sx = x0 + dep.x, sz = y0 + dep.z, Sb = sol(x0, y0), d = Math.hypot(e.x - sx, e.y - sz), lourd = e.lourd === true;
+        st = {t:0, duree, modele:lourd ? (n > 1 ? 4 : 3) : (n > 1 ? 2 : 1), hLanceur:dep.y, sx, sy:Sb + dep.y, sz, ex:e.x, ey:H, ez:e.y,
+          apex:lourd ? Math.max(420, Math.min(760, d*0.45)) : Math.max(200, Math.min(560, d*0.3)), acc:0, parti:false};
+        if(lourd) st.lourd = true;
       }
+      // (Sans point de départ connu — modèle absent — : repli sur le missile de frappe ci-dessous. Les anciens
+      // points en dur, au sud de l'ancien abri, ont été retirés avec lui : 2 décembre 2026, lot allure.)
     }
     if(!st) st = {t:0, duree, modele:0, sx:e.x - 320, sy:H + 680, sz:e.y - 220, ex:e.x, ey:H, ez:e.y, acc:0};
     st.px = st.sx; st.py = st.sy; st.pz = st.sz;
@@ -2310,6 +2308,7 @@
         const o = i*5, t = DEM[o];
         if(t === 0) fumeeExterne(DEM[o+1], DEM[o+2], DEM[o+3], DEM[o+4]);
         else if(t === 1) poussiereExterne(DEM[o+1], DEM[o+2], DEM[o+4]);
+        else if(t === 3) fumeeGriseExterne(DEM[o+1], DEM[o+2], DEM[o+3], DEM[o+4]);
         else feuExterne(DEM[o+1], DEM[o+2], DEM[o+3], DEM[o+4]);
       }
     }
@@ -2323,6 +2322,17 @@
     while(n-- > 0 && budgetExterne > 0){
       budgetExterne--;
       emettre(G.fumeeNoire, x + alea(-3, 3), H + h, y + alea(-3, 3), alea(-4, 4), alea(14, 26), alea(-4, 4), (10 + 7*I)*alea(0.8, 1.2), (0.75 + 0.15*I)*Q.vie);
+    }
+  }
+  // 2 décembre 2026, lot allure : bouffée de fumée grise (trappe des galeries de tir : ouverture, pied du lanceur,
+  // fermeture). Une demande = une bouffée (l'appelant ne demande qu'au franchissement d'un seuil), densité de la
+  // qualité (nb), budget de l'image ; h : hauteur au-dessus du sol.
+  function fumeeGriseExterne(x, y, h, intensite){
+    const I = Math.max(0.1, Math.min(3, intensite));
+    const H = sol(x, y); solCourant = H;
+    for(let j = nb(1 + 2*I); j > 0 && budgetExterne > 0; j--){
+      budgetExterne--;
+      emettre(G.fumeeGrise, x + alea(-3, 3), H + h, y + alea(-3, 3), alea(-9, 9), alea(6, 16), alea(-9, 9), (9 + 5*I)*alea(0.8, 1.2));
     }
   }
   function poussiereExterne(x, y, intensite){
@@ -2528,6 +2538,7 @@
     emettreFumee(x, y, h, intensite){ demander(0, x, y, h, intensite); },
     emettrePoussiere(x, y, intensite){ demander(1, x, y, 0, intensite); },
     emettreFeu(x, y, h, intensite){ demander(2, x, y, h, intensite); },
+    emettreFumeeGrise(x, y, h, intensite){ demander(3, x, y, h, intensite); },   // 2 décembre 2026, lot allure
 
     // Qualité : appliquée d'office quand R3D.qualite change ; peut aussi être forcée ici.
     definirQualite(q){ appliquerQualite(q); },

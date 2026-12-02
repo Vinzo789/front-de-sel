@@ -282,13 +282,13 @@ const BATIMENTS = {
       lourd:{cout:900, temps:240, degats:2500, rayon:130, dispersion:0, vol:8}},
     // (Descriptions courtes : au-delà d'environ 170 signes, la fiche de 1280 × 720 n'affiche plus la ligne d'état.)
     // (22 novembre 2026, lot B : les descriptions disent le missile lourd ; le missile d'avant est le « léger ».)
-    desc:'Propre à Halden. Galerie enterrée : un missile précis, ou un lourd, n’importe où. Fermée, intouchable ; vulnérable 17,5 s à chaque tir. Jamais réparée.'},
+    desc:'Propre à Halden. Galerie enterrée : un missile précis, ou un lourd, n’importe où. Fermée, intouchable ; vulnérable 19,5 s à chaque tir. Jamais réparée.'},
   terrier:{nom:'Terrier des Brisants', taille:3, pv:1900, cout:1000, temps:45, requiert:'usine',
     // (1er décembre 2026, lot règles, règle 3 : 900 par missile, 1 800 la salve (600 et 1 200 du 20 novembre au
     // 1er décembre, 330 avant) ; lourd 2 500 (1 800 avant). Demandes du propriétaire.)
     galerie:{lanceurs:2, coutMissile:220, tempsMissile:60, degats:900, rayon:95, dispersion:45,
       lourd:{cout:800, temps:220, degats:2500, rayon:160, dispersion:30, vol:8}},
-    desc:'Propre à Karsk. Galerie enterrée : une salve de deux missiles, ou un lourd, n’importe où. Fermée, intouchable ; vulnérable 17,5 s à chaque tir. Jamais réparée.'},
+    desc:'Propre à Karsk. Galerie enterrée : une salve de deux missiles, ou un lourd, n’importe où. Fermée, intouchable ; vulnérable 19,5 s à chaque tir. Jamais réparée.'},
   // Défense antimissile, lot A (19 novembre 2026, cahier des charges § 11) : les deux camps, mêmes règles, derrière
   // la même option que les galeries (galeriesActives). Placées après les galeries : l'ordre des bâtiments existants
   // ne change pas. Bâtiments ordinaires (vulnérables, réparables) ; pas de champ « arme » : ils ne tirent sur rien
@@ -358,7 +358,7 @@ function estGalerie(e){ return !!(e && e.def && e.def.galerie); }
 // Galerie fermée (novembre 2026) : terminée et hors cycle de tir. Règle « porte close, rien ne passe » :
 // elle ne reçoit alors aucun dégât et n'est jamais prise pour cible (peutCibler, explosionZone,
 // impactProjectile, infliger, fonctions de cible de l'ordinateur), jugé au moment du coup. En chantier ou
-// ouverte (cycle de 17,5 s depuis le 19 novembre 2026, 16 s avant), c'est un bâtiment ordinaire. Fonction pure ; toujours fausse sans galerie, ce qui
+// ouverte (cycle de 19,5 s depuis le 2 décembre 2026, lot allure ; 17,5 s depuis le 19 novembre, 16 s avant), c'est un bâtiment ordinaire. Fonction pure ; toujours fausse sans galerie, ce qui
 // laisse tous ces filtres sans effet quand aucune galerie n'existe.
 function galerieFermee(e){ return estGalerie(e) && !e.enCours && !!e.gal && e.gal.t0 === null; }
 // Défense antimissile (19 novembre 2026) : Batterie Parasol, Radar de veille (fonctions pures ; fausses pour tout
@@ -2508,19 +2508,23 @@ function activerPouvoir(campId, cle, x, y, gratuit){
 // 19 novembre 2026 (défense antimissile, cahier § 11.3) : cycle allongé de 1,5 s, pour laisser au défenseur le
 // temps de décider s'il intercepte (accord du propriétaire). Avant : départs à 8 et 8,6 s, rabat 10,5, rentrée
 // 13,5, fermeture 16. r3d-batiments.js a son propre CYCLE_GALERIE : les deux doivent rester d'accord.
+// 2 décembre 2026, lot allure : la galerie est enterrée sous une trappe à deux vantaux (demande du propriétaire du
+// 28 novembre). Il a accordé « 1 seconde pour l'ouverture et une seconde pour la fermeture » : le cycle passe de 17,5 à
+// 19,5 s ; départs 10,5 et 11,1 s (+1 s), fermeture à 19,5 s (+2 s). Avant : ouverture 3, sortie 6, levée 8, départs
+// 9,5 et 10,1, rabat 12, rentrée 15, fermeture 17,5.
 const CYCLE_GALERIE = {
-  ouverture:3,        // 0 → 3 : les rideaux blindés s'ouvrent
-  sortie:6,           // 3 → 6 : le ou les lanceurs sortent (autant que de missiles engagés)
-  levee:8,            // 6 → 8 : les missiles se dressent (puis restent dressés jusqu'au départ)
-  departs:[9.5, 10.1],   // départ du 1er missile, puis du 2e (Karsk, s'il y en a deux)
+  ouverture:4,        // 0 → 4 : les deux vantaux de la trappe pivotent de 180° et se couchent à plat
+  sortie:7.5,         // 4 → 7,5 : le ou les lanceurs montent de la fosse (autant que de missiles engagés)
+  levee:8.5,          // 7,5 → 8,5 : verrouillage en position de tir (puis attente jusqu'au départ)
+  departs:[10.5, 11.1],  // départ du 1er missile, puis du 2e (Karsk, s'il y en a deux) ; écart de 0,6 s gardé
   vol:5,              // durée du vol, quelle que soit la distance : tout tir est annoncé 5 s avant l'impact
-  rabat:12,           // 10,1 → 12 : les berceaux se rabattent
-  rentree:15,         // 12 → 15 : les lanceurs rentrent
-  duree:17.5,         // 15 → 17,5 : les rideaux se ferment ; à 17,5, la galerie est fermée, de nouveau intouchable
+  rabat:12.5,         // 11,1 → 12,5 : le lanceur vide attend
+  rentree:16,         // 12,5 → 16 : les lanceurs redescendent dans la fosse
+  duree:19.5,         // 16 → 19,5 : les vantaux se referment ; à 19,5, la galerie est fermée, de nouveau intouchable
 };
 const MOTIF_SANS_GALERIES = 'Galeries de tir désactivées dans cette partie.';
-// Nombre écrit à la française (virgule décimale) pour les textes : 9.5 → « 9,5 », 17.5 → « 17,5 ». Fonction pure.
-// (Le cycle de 16 s n'avait que des dates entières dans ses textes ; celui de 17,5 s, non.)
+// Nombre écrit à la française (virgule décimale) pour les textes : 10.5 → « 10,5 », 19.5 → « 19,5 ». Fonction pure.
+// (Le cycle de 16 s n'avait que des dates entières dans ses textes ; ceux de 17,5 s et de 19,5 s, non.)
 function nombreFr(v){ return String(v).replace('.', ','); }
 // Raison pour laquelle cette galerie ne peut pas commander un missile maintenant, ou null (fonction pure :
 // lit l'état, n'écrit rien). Un missile à la fois en fabrication ; stock + commandes ≤ nombre de lanceurs.
@@ -4376,7 +4380,7 @@ function meilleurGroupe(camp, delai){
 //                    rembourse au moins ses missiles ») ;
 //   attenteSeul    : s au-delà desquelles un seul missile prêt part sans attendre le second (Karsk) ;
 //   retenueValeur, retenueRayon : il n'ouvre pas si des unités ennemies valant plus de retenueValeur (somme
-//                    des prix) sont à moins de retenueRayon px de sa galerie (17,5 s de vulnérabilité) ;
+//                    des prix) sont à moins de retenueRayon px de sa galerie (19,5 s de vulnérabilité depuis le 2 décembre 2026) ;
 //   retenueAir     : px ; un appareil ennemi capable de frapper au sol à cette distance interdit l'ouverture
 //                    (0 : pas de contrôle ; Ultra seulement) ;
 //   recherche      : s d'attente après une recherche de cible infructueuse (économie de calcul).
@@ -4979,7 +4983,7 @@ function degatsAttendusGalerie(G, n, e, d){
 }
 // Valeur, en crédits, de ce qu'un tir ôte à une entité ennemie (fonction pure). Bâtiments d'abord, pondérés
 // selon leur rôle (aéroport, usine, défenses, QG ; le QG, sans prix, vaut 1 500), avec un bonus s'il est
-// détruit ; unités ensuite, comptées à moitié (14,5 s séparent l'ouverture de l'impact : elles ont pu partir).
+// détruit ; unités ensuite, comptées à moitié (15,5 s séparent l'ouverture de l'impact depuis le 2 décembre 2026 : elles ont pu partir).
 function valeurCibleGalerie(e, deg){
   if(deg <= 0) return 0;
   const part = Math.min(1, deg / Math.max(1, e.pv));
@@ -4995,7 +4999,7 @@ function valeurCibleGalerie(e, deg){
 // delai (facultatif) : s entre l'ordre de tir et le dernier impact (delaiTirGalerie) ; une galerie adverse
 // ouverte qui se sera refermée d'ici là n'est ni visée ni comptée. (Correction du 19 novembre 2026 : sans ce
 // filtre, le tir ordinaire pouvait viser une galerie ouverte depuis plus de 3 s, refermée 13 s plus tard à
-// l'impact (chiffres du cycle de 16 s de l'époque ; 14,5 s depuis l'allongement du cycle), et gaspiller ses missiles sur une porte close.)
+// l'impact (chiffres du cycle de 16 s de l'époque ; 14,5 s après l'allongement du 19 novembre, 15,5 s depuis le lot allure du 2 décembre 2026), et gaspiller ses missiles sur une porte close.)
 function ciblesGalerieIA(id, delai){
   const cibles = [], neutres = [];
   for(const e of ents){
@@ -5060,7 +5064,7 @@ function appareilMenacantPres(id, x, y, rayon){
   return ents.some(e => e.est === 'unite' && !e.mort && e.def.aerien && e.def.sol && e.def.forme !== 'vaisseauMere' &&
     (!e.def.avion || enVol(e)) && hostile(id, e.camp) && Math.hypot(e.x - x, e.y - y) < rayon);
 }
-// Motif de retenue du tir (texte pour le journal), ou null : ouvrir, c'est offrir 17,5 s de vulnérabilité.
+// Motif de retenue du tir (texte pour le journal), ou null : ouvrir, c'est offrir 19,5 s de vulnérabilité.
 function retenueGalerieIA(id, b, R){
   if(valeurEnnemiePres(id, b.x, b.y, R.retenueRayon) > R.retenueValeur) return 'ennemis près de la galerie';
   if(R.retenueAir > 0 && appareilMenacantPres(id, b.x, b.y, R.retenueAir)) return 'appareil ennemi à proximité';
@@ -5093,7 +5097,7 @@ function tirGalerieIA(id, bats){
 }
 
 // ---------- 9.4. Riposte à une galerie hostile ouverte (19 novembre 2026) ----------
-// Une galerie adverse en cycle de tir (b.galT non nul) est vulnérable 17,5 s (CYCLE_GALERIE.duree). Tout joueur le sait : l'alerte
+// Une galerie adverse en cycle de tir (b.galT non nul) est vulnérable 19,5 s (CYCLE_GALERIE.duree ; 17,5 s avant le 2 décembre 2026). Tout joueur le sait : l'alerte
 // « Galerie ennemie en ouverture ! » donne sa position, la minicarte la marque. L'ordinateur s'en sert :
 // petit pouvoir à cible (Normale et au-dessus), super-arme et contre-tir de sa propre galerie (Difficile, Ultra).
 // Délai entre l'ordre d'un pouvoir à cible et son DERNIER impact (s), relevé dans activerPouvoir (à tenir en
@@ -5163,13 +5167,16 @@ function pouvoirsRiposteGalerieIA(id, C, ouvertes, R){
   return false;
 }
 // Contre-tir : sa galerie fermée, au moins un missile prêt, tire sur une galerie adverse ouverte si le DERNIER
-// missile engagé peut arriver avant qu'elle se referme (départ 9,5 s ou 10,1 s, vol 5 s, marge 0,5 s, fermeture
-// à 17,5 s : il faut l'ordre dans les 2,5 premières secondes de l'ouverture adverse pour un missile, 1,9 s pour
-// deux ; ces deux limites n'ont pas changé avec l'allongement du cycle du 19 novembre 2026, tout ayant glissé de 1,5 s). Tous les
+// missile engagé peut arriver avant qu'elle se referme (départ 10,5 s ou 11,1 s, vol 5 s, marge 0,5 s, fermeture
+// à 19,5 s : il faut l'ordre dans les 3,5 premières secondes de l'ouverture adverse pour un missile, 2,9 s pour
+// deux). Ces limites n'avaient pas changé avec l'allongement du 19 novembre 2026 (2,5 et 1,9 s, tout ayant glissé de
+// 1,5 s) ; le lot allure du 2 décembre 2026 les allonge d'une seconde (départ +1 s, fermeture +2 s). Calcul : 19,5 −
+// 0,5 − (10,5 + 5) = 3,5 ; 19,5 − 0,5 − (11,1 + 5) = 2,9. Le contre-tir n'emploie que des missiles légers (stock) :
+// un lourd prêt n'y part jamais, même si, depuis ce lot, il arriverait à temps (18,5 + 0,5 < 19,5). Tous les
 // missiles prêts partent, sans attendre le second lanceur. L'ordinateur réfléchit toutes les 0,8 s (majIA) :
 // il voit l'ouverture au plus 0,85 s après, donc toujours à temps ; aucune cadence n'est changée pour cela.
 // La retenue du tir ordinaire (ennemis près de sa galerie, appareil pour Ultra) s'applique aussi : ouvrir,
-// c'est offrir 17,5 s de vulnérabilité. Un point qui toucherait un neutre est écarté (valeurZoneGalerie nulle).
+// c'est offrir 19,5 s de vulnérabilité. Un point qui toucherait un neutre est écarté (valeurZoneGalerie nulle).
 function contreTirGalerieIA(id, bats, ouvertes, R){
   const b = galerieDuCamp(bats);
   if(!b || b.gal.t0 !== null || b.gal.stock < 1) return false;

@@ -157,9 +157,9 @@
       // (Batterie Parasol : caisson tourné vers le sud-est, alvéoles et coiffes face à la caméra)
       angleT:type === 'parasol' ? 1.05 : Math.PI*0.75, tirT:-99, recharge:0, scan:0, cible:null, rang:0, kills:0,
       // Galerie de tir (novembre 2026) : photographiée ouverte, lanceurs sortis et missiles dressés
-      // (fermée, ce n'est qu'une butte : le bouton ne dirait rien). 7,9 s : missiles presque dressés,
-      // encore sur leur berceau (départ à 9,5 s depuis la défense antimissile).
-      galT:D.galerie ? 7.9 : null,
+      // (fermée, ce n'est qu'une dalle : le bouton ne dirait rien). 2 décembre 2026, lot allure : 9 s, table en haut de
+      // course (montée finie à 8,5 s), missiles encore posés (départ à 10,5 s).
+      galT:D.galerie ? 9 : null,
       // Batterie Parasol (novembre 2026) : photographiée au tir, caisson levé, intercepteur sortant de son
       // alvéole dans sa flamme (b.intT = heure du tir ; les vignettes sont rendues à l'heure 0).
       // Batterie Zénith (lot B, 22 novembre 2026) : de même, l'intercepteur à peine sorti de son tube, flamme

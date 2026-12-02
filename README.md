@@ -31,7 +31,7 @@ la bibliothèque 3D three.js est chargée au démarrage.
 - « Galeries de tir », à cocher sur le même écran (et, en ligne, par l'hôte
   dans le salon) : un abri enterré d'où sortent des lanceurs de
   missiles. Fermé, il est intouchable ; on ne peut le détruire que pendant les
-  17,5 secondes où il tire. Pour s'en défendre : la Batterie Parasol et ses
+  19,5 secondes où il tire. Pour s'en défendre : la Batterie Parasol et ses
   radars de veille, qui tentent d'abattre les missiles en vol. La galerie peut
   aussi fabriquer un missile lourd, plus cher et plus lent, qui vole en haute
   altitude : seule la Batterie Zénith peut l'arrêter (15 % de chances sans

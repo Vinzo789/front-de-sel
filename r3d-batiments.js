@@ -2475,210 +2475,261 @@
   }
 
   // --------------------------------------------------- GALERIES DE TIR (novembre 2026, escarmouche)
-  // « Galerie Aiguille » (Halden, type aiguille : un lanceur) et « Terrier des Brisants » (Karsk, type
-  // terrier : deux lanceurs). Abri enterré, fixe : butte de terre sous filet de camouflage, avant-corps
-  // de béton au sud, un rideau blindé et une voie ferrée par lanceur, tablier. Chaque chariot lanceur
-  // sort sur ses rails, dresse son missile, tire, puis rentre. Emprise 120 × 120 (3 × 3 cases) ; le
-  // modèle est réduit de 10 % (reduireModele), à la demande du propriétaire.
-  // Rien d'un silo ni d'un toit ouvrant : l'entrée est horizontale, dans le flanc de la butte.
-  // Animation « galerie » (voir majBatiment), pilotée par deux champs que le moteur pose à chaque pas :
-  //   b.galT : secondes écoulées depuis l'ordre de tir (0 à 17,5), null ou absent quand elle est fermée ;
-  //   b.galN : nombre de lanceurs engagés dans le cycle (absent : tous).
-  // Rôles : 'rideau' (s'enroule dans le linteau) et 'chariot' (coulisse vers le sud ; enfant : berceau
-  // qui se dresse ; son « eclair » : le missile, escamoté une fois parti). Les instants du cycle
-  // (CYCLE_GALERIE) doivent rester ceux du moteur (jeu.js).
-  // Novembre 2026 (défense antimissile, cahier des charges § 11.3) : cycle allongé de 1,5 s pour laisser
-  // au défenseur le temps de décider. Les missiles sont dressés à 8 s comme avant, puis attendent sur
-  // leur berceau jusqu'au départ (9,5 s, puis 10,1 s pour le second) ; tout ce qui suit est décalé de 1,5 s.
-  const CYCLE_GALERIE = {ouvert:3, sorti:6, dresse:8, depart:9.5, ecart:0.6, rabattu:12, rentre:15, ferme:17.5};
-  function galerie(m, P, K){
-    const B = m.statique, n = K ? 2 : 1, voies = n === 2 ? [-12, 12] : [0];
-    const L = n === 2 ? 29 : 17.5;            // demi-largeur de l'avant-corps et du tablier
-    const w = n === 2 ? 1 : 0.86;             // butte un peu plus étroite pour un seul lanceur
-    const terre = K ? '#857752' : '#8a7c58', terre2 = K ? '#786b4a' : '#7d7151';
-    const beton = K ? P.beton : '#b4b0a4', beton2 = K ? P.beton2 : '#98958a';
-    const coque = K ? P.olive : P.panneau, coque2 = K ? P.oliveF : P.panneau2, sombre = K ? '#3a3a30' : P.acierF;
-    // Butte : trois assises de terre en gradins adoucis, au nord de l'emprise ; l'avant-corps de béton
-    // sort de son flanc sud.
-    B.piece('opaque', gPyr(0.7), terre, 0, 4.5, -22, 116*w, 9, 76, 0, 0, 0, {ao:0.4, varia:0.05});
-    B.piece('opaque', gPyr(0.72), terre2, 0, 12.5, -21, 82*w, 7, 54, 0, 0, 0, {ao:0.2});
-    B.piece('opaque', gPyr(0.62), terre, 0, 18, -21, 58*w, 4, 38, 0, 0, 0, {ao:0.15});
-    const assise = (x, z, cz, dx, dz, k) => { const u = Math.max(Math.abs(x)/dx, Math.abs(z - cz)/dz); return Math.max(0, Math.min(1, (1 - u)/(1 - k))); };
-    const hButte = (x, z) => {
-      let h = 9*assise(x, z, -22, 58*w, 38, 0.7);
-      const a2 = assise(x, z, -21, 41*w, 27, 0.72); if(a2 > 0) h = Math.max(h, 9 + 7*a2);
-      const a3 = assise(x, z, -21, 29*w, 19, 0.62); if(a3 > 0) h = Math.max(h, 16 + 4*a3);
-      return h;
-    };
-    // Filet de camouflage drapé sur le sommet ; cailloux au pied ; touffes sur les pentes
-    B.nappe('filet', -33*w, -45, 33*w, -3, 14, 9, (x, z) => hButte(x, z) + 1.1 + Math.sin(x*0.45)*0.5 + Math.cos(z*0.6)*0.45, FILET);
-    for(let i = 0; i < 16; i++){
-      const a = Math.PI*(0.5 + i/15) + (B.h() - 0.5)*0.15, s = 2.4 + B.h()*3.6;   // arc nord (ouest, nord, est)
-      B.piece('opaque', gCaillou(), i % 3 ? '#8d8876' : '#746f5e', -Math.sin(a)*(57*w + B.h()*3), s*0.3, -22 + Math.cos(a)*(37 + B.h()*3), s, s*0.7, s, B.h(), B.h()*3, 0, {ao:0.2});
-    }
-    for(let i = 0; i < 26; i++){
-      const x = (B.h() - 0.5)*108*w, z = -57 + B.h()*68, s = 2.2 + B.h()*2.2;
-      if((Math.abs(x) < 36*w && z > -47 && z < 0) || (Math.abs(x) < L + 5 && z >= 0)) continue;   // ni sous le filet, ni sur l'avant-corps
-      if(hButte(x, z) < 0.6) continue;
-      B.piece('opaque', gPyr(0.12), i % 2 ? '#4f5b36' : '#5d6340', x, hButte(x, z) + s*0.35, z, s, s*0.9, s, 0, B.h()*3, 0, {ao:0.3});
-    }
-    // Bouches d'aération et mât
-    for(const [x, z] of [[-12*w, -24], [10*w, -31]]){
-      B.cyl('metal', sombre, x, hButte(x, z) - 0.4, z, 1.5, 3.4, 8, {ao:0.2});
-      B.cyl('metal', K ? '#4a4a3a' : P.acier, x, hButte(x, z) + 3, z, 2.2, 0.7, 8, {ao:0});
-    }
-    B.cyl('metal', sombre, 31*w, hButte(31*w, -34) - 0.5, -34, 0.45, 15, 6, {ao:0});
-    B.boiteC('feux', '#ff3626', 31*w, hButte(31*w, -34) + 15, -34, 1.2, 1.2, 1.2);
-    // Avant-corps de béton encastré dans le flanc sud : corniche, garde-corps, trappes de visite
-    B.boite('opaque', beton, -L, 0, -8, L, 17, 16, {ao:0.35});
-    B.boite('opaque', beton2, -L - 1.5, 17, -9, L + 1.5, 18.6, 17.6, {ao:0});
-    B.boite('opaque', beton2, -L - 1.5, 18.6, 16.4, L + 1.5, 19.9, 17.6, {ao:0});
-    B.boite(K ? 'opaque' : 'emis', P.accent, -L - 1.6, 16.1, 17.2, L + 1.6, 16.9, 17.7, {ao:0});     // liseré de camp
-    for(const x of (n === 2 ? [-2, 17] : [8])){ B.boite('metal', sombre, x - 3, 18.6, 7, x + 3, 19.1, 12, {ao:0}); B.boite('metal', K ? '#4a4a3a' : P.acier, x - 2.2, 19.1, 7.8, x + 2.2, 19.3, 11.2, {ao:0}); }
-    B.decal(-L + 9, 18.7, 8, 8, 8, R_EMBLEME);
-    // Murs en aile le long du tablier
-    for(const s of [-1, 1]){
-      B.boite('opaque', beton, s*L, 0, 16, s*(L + 4), 9, 38, {ao:0.3});
-      B.boite('opaque', beton2, s*L, 0, 38, s*(L + 4), 4.6, 57, {ao:0.3});
-      B.boite('opaque', P.accent, s*(L - 0.1), 8.2, 16, s*(L + 4.1), 9.1, 38.1, {ao:0});
-      B.boiteC('feux', '#ffb02e', s*(L + 2), 9.9, 37, 1.3, 1.3, 1.3);
-    }
-    // Baies du portail (fond sombre), pilier central, linteau qui loge les rideaux blindés
-    B.boite('opaque', '#0b0c0d', voies[0] - 11.5, 1, 16, voies[n - 1] + 11.5, 15, 16.25, {ao:0});
-    if(n === 2) B.boite('opaque', beton2, -0.6, 1, 16, 0.6, 15, 17.3, {ao:0.2});
-    B.boite('metal', sombre, -L, 15, 16, L, 16.1, 18, {ao:0});
-    // Tablier, voies, traverses, plaques de tir noircies, butoirs
-    B.boite('opaque', P.dalle, -L, 0, 16, L, 1, 57, {ao:0.1});
-    for(const xc of voies){
-      for(let z = 19; z <= 54; z += 4.4) B.boite('opaque', '#544c40', xc - 6.6, 1, z - 0.7, xc + 6.6, 1.22, z + 0.7, {ao:0});
-      for(const dx of [-5, 5]) B.boite('metal', '#2a2d30', xc + dx - 0.45, 1, 16.3, xc + dx + 0.45, 1.5, 55.5, {ao:0});
-      B.boite('opaque', '#46423c', xc - 8.5, 1, 29, xc + 8.5, 1.1, 49, {ao:0});
-      B.boite('opaque', '#e8c23a', xc - 6, 1, 55.5, xc + 6, 3.2, 56.6, {ao:0});
-      B.boite('opaque', '#2a2d30', xc - 2, 1, 55.4, xc + 2, 3.3, 56.7, {ao:0});
-    }
-    for(const z of [18.4, 54.6]) B.boite('opaque', '#e8c23a', -L + 5, 1, z - 0.5, L - 5, 1.07, z + 0.5, {ao:0});
-    // Abords, selon le camp
-    if(K){
-      for(const s of [-1, 1]){
-        const cx = L + 17;
-        for(let i = 0; i < 5; i++){ const a0 = 0.25 + i*0.5, a1 = a0 + 0.5; sacs(B, s*(cx - Math.cos(a0)*9), 42 + Math.sin(a0)*9, s*(cx - Math.cos(a1)*9), 42 + Math.sin(a1)*9, 2, 0); }
-        caisse(B, s*(L + 15), 0, 30, 3, P.olive, 0.15*s); caisse(B, s*(L + 11), 0, 33, 2.6, P.olive, -0.2);
-        fut(B, s*(L + 20), 0, 31, s > 0 ? P.rouille : P.olive);
-      }
-    } else {
-      for(const s of [-1, 1]){
-        const cx = L + 17;
-        B.cyl('metal', P.acierC, s*cx, 0, 50, 0.45, 15, 6, {ao:0}); B.boite('emis', P.lumiere, s*cx - 1.8, 14.6, 49.3, s*cx + 1.8, 15.3, 50.7, {ao:0});
-        B.boite('metal', P.acierF, s*(L + 11), 0, 26, s*(L + 17), 6, 33, {ao:0.25}); B.boite('emis', '#7dff9a', s*(L + 14) - 0.6, 3.8, 33, s*(L + 14) + 0.6, 4.6, 33.12, {ao:0});
-      }
-    }
-    m.corps = [-41*w, -48, 41*w, 16, 17];
-    m.points = [[0, 18, 6], [-20*w, 16, -22], [voies[0] + 2, 6, 30]];
-    // Rideaux blindés (un par voie) : ils s'enroulent dans le linteau
-    voies.forEach((xc, rang) => {
-      const D = new Bati(0, 'metal');
-      D.boite('metal', coque2, -11.5, -14, 0, 11.5, 0, 0.8, {ao:0.25});
-      for(let y = -13; y < 0; y += 2) D.boite('metal', sombre, -11.5, y, 0.8, 11.5, y + 0.35, 1.05, {ao:0});
-      D.boite('metal', P.accent, -11.5, -5.2, 0.8, 11.5, -3.6, 1.1, {ao:0});
-      D.boite('metal', '#e8c23a', -11.5, -14, 0.8, 11.5, -12.9, 1.1, {ao:0});
-      m.anims.push({type:'galerie', role:'rideau', rang, x:xc, y:15, z:16.45, bati:D});
-    });
-    // Chariots lanceurs, berceau et missile. Halden : l'« Aiguille », long et effilé, blanc à bande
-    // de camp ; Karsk : le « Brisant », plus court et plus trapu, olive à pointe rouge.
+  // « Galerie Aiguille » (Halden, type aiguille : un lanceur) et « Terrier des Brisants » (Karsk, type terrier : deux
+  // lanceurs). Emprise 120 × 120 (3 × 3 cases) ; modèle réduit de 10 % (reduireModele), à la demande du propriétaire.
+  // Animation « galerie » (voir majBatiment), pilotée par les champs que le moteur pose à chaque pas :
+  //   b.galT : secondes écoulées depuis l'ordre de tir (0 à 19,5), null ou absent quand elle est fermée ;
+  //   b.galN : nombre de lanceurs engagés dans le cycle (absent : tous) ; b.galLourd : cycle du missile lourd.
+  // Les instants du cycle (CYCLE_GALERIE) doivent rester ceux du moteur (jeu.js) : un essai compare les deux tables
+  // (testerGaleries ; table exposée en lecture, R3D.Batiments.CYCLE_GALERIE).
+  // Historique : novembre 2026, butte de terre à portail, rideaux blindés et chariots sur rails ; 19 novembre, cycle
+  // allongé à 17,5 s (défense antimissile) ; 2 décembre 2026, lot allure (demande du propriétaire du 28 novembre, cahier
+  // travaux/galeries-allure/CAHIER-ALLURE.md) : cycle de 19,5 s (ouverture 4, sortie 7,5, levée 8,5, départs 10,5 et
+  // 11,1, rabat 12,5, rentrée 16, fermeture 19,5) et TRAPPE ENTERRÉE pour les deux camps (galerieTrappe, plus bas) :
+  // la butte, le portail, les rideaux et les rails ont disparu (ancien modèle : historique git, version 54).
+  const CYCLE_GALERIE = {ouvert:4, sorti:7.5, dresse:8.5, depart:10.5, ecart:0.6, rabattu:12.5, rentre:16, ferme:19.5};
+  // 2 décembre 2026, lot allure : berceau et missiles repris tels quels de l'ancien modèle (mêmes pièces, mêmes cotes :
+  // missiles validés), posés désormais sur les tables élévatrices de la trappe enterrée (galerieTrappe).
+  function berceauGalerie(coque, sombre){
+    const R = new Bati(0, 'metal');
+    R.boite('metal', sombre, -1.7, -0.5, -1, 1.7, 0.7, 18, {ao:0});
+    for(const z of [3.5, 13]){ R.boite('metal', coque, -3.9, 0.3, z, 3.9, 1.2, z + 1.4, {ao:0}); for(const x of [-3.9, 3.2]) R.boite('metal', coque, x, 1.2, z, x + 0.7, 4.8, z + 1.4, {ao:0}); }
+    R.boite('metal', sombre, -2.8, -0.6, -1.8, 2.8, 2.4, 1.4, {ao:0});
+    return R;
+  }
+  function missileLegerGalerie(P, K){
     const corpsM = K ? '#6f6d49' : '#dfe2e4', pointe = K ? P.accentF : '#2f353b';
     const rM = K ? 2.9 : 2.4, lM = K ? 25 : 31, lP = K ? 6.6 : 9.4;      // rayon, longueur du corps, longueur de la pointe
-    const z0 = 14 - (-4 + 2 + lM + lP);                                // au repos, la pointe reste derrière le rideau
-    voies.forEach((xc, rang) => {
-      const C = new Bati(0, 'metal');
-      C.boite('metal', coque2, -6.6, 1.4, -14, 6.6, 3.2, 14, {ao:0.2});
-      C.boite('metal', sombre, -5.6, 3.2, -13.4, 5.6, 3.9, 13.4, {ao:0});
-      C.boite('metal', P.accent, -6.7, 2, -14.05, 6.7, 2.6, 14.05, {ao:0});
-      for(const z of [-9.5, -5.5, 5.5, 9.5]) for(const x of [-5, 5]) C.cylH('metal', '#1c1e20', x, 1.25, z, 1.25, 1.1, 'x', 10);
-      C.boite('metal', coque, -4.4, 3.9, -13.4, 4.4, 6.4, -8.6, {ao:0.15});                            // armoire de commande (arrière)
-      for(const x of [-3.9, 3.9]) C.boite('metal', sombre, x - 0.7, 3.9, -5.8, x + 0.7, 6.6, -2.2, {ao:0});   // paliers du berceau
-      C.boite('metal', sombre, -2.6, 3.9, 10.4, 2.6, 5.4, 11.8, {ao:0});                               // appui avant du missile couché
-      for(const z of [-12.4, 12.4]) for(const x of [-7.6, 7.6]) C.boite('metal', sombre, x - 0.8, 0.4, z - 0.8, x + 0.8, 3, z + 0.8, {ao:0});   // vérins d'appui
-      const R = new Bati(0, 'metal');
-      R.boite('metal', sombre, -1.7, -0.5, -1, 1.7, 0.7, 18, {ao:0});
-      for(const z of [3.5, 13]){ R.boite('metal', coque, -3.9, 0.3, z, 3.9, 1.2, z + 1.4, {ao:0}); for(const x of [-3.9, 3.2]) R.boite('metal', coque, x, 1.2, z, x + 0.7, 4.8, z + 1.4, {ao:0}); }
-      R.boite('metal', sombre, -2.8, -0.6, -1.8, 2.8, 2.4, 1.4, {ao:0});
-      // Missile (canal « opaque » : peinture mate, claire, lisible de loin)
-      const M = new Bati(0, 'opaque');
-      M.cylH('opaque', corpsM, 0, 0, 2 + lM/2, rM, lM, 'z', 14);
-      M.piece('opaque', gCone(14), pointe, 0, 0, 2 + lM + lP/2, 2*rM, lP, 2*rM, Math.PI/2, 0, 0, {ao:0});
-      M.cylH('opaque', P.accent, 0, 0, 2 + lM*0.82, rM + 0.12, 2.6, 'z', 14);
-      if(!K) M.cylH('opaque', P.accent, 0, 0, 2 + lM*0.66, rM + 0.12, 1, 'z', 14);
-      M.cylH('opaque', '#2a2d30', 0, 0, 8, rM + 0.12, 1.4, 'z', 14);
-      M.cylH('opaque', '#18191a', 0, 0, 1.1, rM*0.72, 1.8, 'z', 10);
-      const e = rM + 1.1;
-      for(const [x, y, sx, sy] of [[e, 0, 3.4, 0.35], [-e, 0, 3.4, 0.35], [0, e, 0.35, 3.4], [0, -e, 0.35, 3.4]]) M.piece('opaque', gBoite(), pointe, x, y, 4.8, sx, sy, 5.4, 0, 0, 0, {ao:0});
-      // Missile LOURD (22 novembre 2026, lot B, cahier § 12.1 ; modèle validé par le propriétaire sur la maquette
-      // travaux/galerie/r3d-batiments-d.js, repris tel quel) : même chariot, même berceau, choisi par b.galLourd.
-      // Nettement plus gros, il se dresse à la VERTICALE (voir majBatiment) : l'adversaire doit le reconnaître dès
-      // la sortie du lanceur (l'alerte d'ouverture le nomme). Halden : deux étages blancs, coiffe graphite, bandes
-      // de camp ; Karsk : court et ventru, olive, coiffe rouge. Empennage en croix de Saint-André : couché, il
-      // passe sous le linteau du portail (15 de haut).
-      const G = new Bati(0, 'opaque');
-      const rG = K ? 4.6 : 4.1, yG = 3.6;
-      const cyG = (coul, za, zb, r, k) => G.piece('opaque', gCyl(16, k || 1), coul, 0, 0, (za + zb)/2, 2*r, zb - za, 2*r, Math.PI/2, 0, 0, {ao:0});
-      cyG('#18191a', -1, 0.6, rG*0.7);                                                   // tuyère
-      let lG;
-      if(K){
-        cyG(corpsM, 0.5, 26, rG); cyG('#2a2d30', 6.5, 8, rG + 0.12);
-        cyG(P.ligne, 19.4, 20.6, rG + 0.12); cyG(P.accent, 21.2, 25.2, rG + 0.14);
-        cyG(P.accentF, 26, 27.2, rG + 0.1);
-        G.piece('opaque', gCone(16), P.accent, 0, 0, 27.2 + 4.6, 2*rG, 9.2, 2*rG, Math.PI/2, 0, 0, {ao:0});
-        lG = 36.4;
-      } else {
-        cyG(corpsM, 0.5, 20, rG); cyG('#2a2d30', 5.6, 7, rG + 0.12);
-        cyG(P.accent, 13, 16.2, rG + 0.12); cyG(P.accent, 17.4, 18.4, rG + 0.12);
-        cyG('#2a2d30', 20, 21.4, rG + 0.15);                                             // jupe entre les deux étages
-        cyG(corpsM, 21.4, 33, rG, 0.82); cyG(P.accent, 28.6, 30.4, rG*0.88 + 0.1, 0.97);
-        G.piece('opaque', gCone(16), pointe, 0, 0, 33 + 6, 2*rG*0.82, 12, 2*rG*0.82, Math.PI/2, 0, 0, {ao:0});
-        lG = 45;
-      }
-      const eG = rG + (K ? 1.15 : 1.3), lA = K ? 2.3 : 2.6;
-      for(let k = 0; k < 4; k++){
-        const a = Math.PI/4 + k*Math.PI/2;
-        G.piece('opaque', gBoite(), K ? P.accentF : pointe, Math.cos(a)*eG, Math.sin(a)*eG, 4.4, lA, 0.5, 7.2, 0, 0, a, {ao:0});
-      }
-      // retraitLourd : le missile lourd, plus long, part de plus loin dans la butte (fermée, sa pointe reste
-      // derrière le rideau) ; sorti, le chariot s'arrête au même endroit que pour le léger.
-      m.anims.push({type:'galerie', role:'chariot', rang, x:xc, y:1.5, z:z0, course:42 - z0, levee:1.36, bati:C,
-        retraitLourd:Math.max(0, lG - (2 + lM + lP)) + 1,
-        enfant:{x:0, y:4.9, z:-4, bati:R, eclair:{x:0, y:3.9, z:0, bati:M}, lourd:{x:0, y:yG, z:0, bati:G}}});
-    });
-    reduireModele(m, 0.9);
+    // Missile (canal « opaque » : peinture mate, claire, lisible de loin)
+    const M = new Bati(0, 'opaque');
+    M.cylH('opaque', corpsM, 0, 0, 2 + lM/2, rM, lM, 'z', 14);
+    M.piece('opaque', gCone(14), pointe, 0, 0, 2 + lM + lP/2, 2*rM, lP, 2*rM, Math.PI/2, 0, 0, {ao:0});
+    M.cylH('opaque', P.accent, 0, 0, 2 + lM*0.82, rM + 0.12, 2.6, 'z', 14);
+    if(!K) M.cylH('opaque', P.accent, 0, 0, 2 + lM*0.66, rM + 0.12, 1, 'z', 14);
+    M.cylH('opaque', '#2a2d30', 0, 0, 8, rM + 0.12, 1.4, 'z', 14);
+    M.cylH('opaque', '#18191a', 0, 0, 1.1, rM*0.72, 1.8, 'z', 10);
+    const e = rM + 1.1;
+    for(const [x, y, sx, sy] of [[e, 0, 3.4, 0.35], [-e, 0, 3.4, 0.35], [0, e, 0.35, 3.4], [0, -e, 0.35, 3.4]]) M.piece('opaque', gBoite(), pointe, x, y, 4.8, sx, sy, 5.4, 0, 0, 0, {ao:0});
+    return M;
   }
-  function galerieHalden(m, P){ galerie(m, P, false); }
-  function galerieKarsk(m, P){ galerie(m, P, true); }
+  function missileLourdGalerie(P, K){
+    const corpsM = K ? '#6f6d49' : '#dfe2e4', pointe = K ? P.accentF : '#2f353b';
+    // Missile LOURD (22 novembre 2026, lot B, cahier § 12.1 ; modèle validé par le propriétaire sur la maquette
+    // travaux/galerie/r3d-batiments-d.js, repris tel quel), choisi par b.galLourd. 2 décembre 2026, lot allure :
+    // il monte sur la table élévatrice de la trappe (la même chez Halden, celle du centre chez Karsk), plus de
+    // chariot ni de portail. Nettement plus gros, il se dresse à la VERTICALE (voir majBatiment) : l'adversaire
+    // doit le reconnaître dès la sortie du lanceur (l'alerte d'ouverture le nomme). Halden : deux étages blancs,
+    // coiffe graphite, bandes de camp ; Karsk : court et ventru, olive, coiffe rouge. Empennage en croix de
+    // Saint-André.
+    const G = new Bati(0, 'opaque');
+    const rG = K ? 4.6 : 4.1, yG = 3.6;
+    const cyG = (coul, za, zb, r, k) => G.piece('opaque', gCyl(16, k || 1), coul, 0, 0, (za + zb)/2, 2*r, zb - za, 2*r, Math.PI/2, 0, 0, {ao:0});
+    cyG('#18191a', -1, 0.6, rG*0.7);                                                   // tuyère
+    let lG;
+    if(K){
+      cyG(corpsM, 0.5, 26, rG); cyG('#2a2d30', 6.5, 8, rG + 0.12);
+      cyG(P.ligne, 19.4, 20.6, rG + 0.12); cyG(P.accent, 21.2, 25.2, rG + 0.14);
+      cyG(P.accentF, 26, 27.2, rG + 0.1);
+      G.piece('opaque', gCone(16), P.accent, 0, 0, 27.2 + 4.6, 2*rG, 9.2, 2*rG, Math.PI/2, 0, 0, {ao:0});
+      lG = 36.4;
+    } else {
+      cyG(corpsM, 0.5, 20, rG); cyG('#2a2d30', 5.6, 7, rG + 0.12);
+      cyG(P.accent, 13, 16.2, rG + 0.12); cyG(P.accent, 17.4, 18.4, rG + 0.12);
+      cyG('#2a2d30', 20, 21.4, rG + 0.15);                                             // jupe entre les deux étages
+      cyG(corpsM, 21.4, 33, rG, 0.82); cyG(P.accent, 28.6, 30.4, rG*0.88 + 0.1, 0.97);
+      G.piece('opaque', gCone(16), pointe, 0, 0, 33 + 6, 2*rG*0.82, 12, 2*rG*0.82, Math.PI/2, 0, 0, {ao:0});
+      lG = 45;
+    }
+    const eG = rG + (K ? 1.15 : 1.3), lA = K ? 2.3 : 2.6;
+    for(let k = 0; k < 4; k++){
+      const a = Math.PI/4 + k*Math.PI/2;
+      G.piece('opaque', gBoite(), K ? P.accentF : pointe, Math.cos(a)*eG, Math.sin(a)*eG, 4.4, lA, 0.5, 7.2, 0, 0, a, {ao:0});
+    }
+    return {G, lG, yG};
+  }
+
+  // --------------------------------------------------- TRAPPE ENTERRÉE (2 décembre 2026, lot allure)
+  // Demande du propriétaire du 28 novembre (cahier § 4) ; allure du prototype (Aiguille) validée par le coordinateur
+  // le 2 décembre, avec ses retouches : vantaux gris moyen, plus de grand parvis, béton terne proche du sol, missile
+  // léger penché vers le NORD (il se détache mieux de la caméra, qui regarde du sud), lourd de Karsk au centre.
+  // Fermée : une dalle de béton basse liserée à la couleur du camp, une margelle (2,6 avant la réduction de 10 %, soit
+  // 2,3), deux vantaux blindés à plat, joint central sombre, bandes de camp, bandes de danger, emblème, grilles
+  // d'aération au ras du sol. Halden : trappe étroite, vantaux est / ouest ; Karsk : trappe large, vantaux nord / sud.
+  // À l'ouverture, chaque vantail pivote de 180° autour de sa charnière extérieure et se couche à plat sur la margelle,
+  // face intérieure (nervurée) en haut ; on voit alors le fond sombre de la fosse. Puis une table élévatrice monte de la
+  // fosse avec son missile déjà en position de tir (léger : incliné de 1,36 rad vers le nord ; lourd : vertical), et
+  // redescend après le départ. Karsk : deux tables côte à côte (rangs 0 et 1, missiles légers) et une table au centre
+  // pour le lourd ; seules les tables engagées montent (b.galN, b.galLourd).
+  // Le terrain n'a pas de trou : la « fosse » est un bloc sombre dont le dessus fait le fond de la trappe ; les tables,
+  // cachées dessous (dans ce bloc, la dalle et le sol), le traversent en montant.
+  // Pose : poseTrappe (fonction pure, exposée : R3D.Batiments.poseTrappe). Rôles d'animation : 'vantail' (cote : côté
+  // du corps du vantail dans son repère ; rotY : quart de tour pour les charnières de Karsk) et 'table' (charge :
+  // 'mixte' léger ou lourd, 'leger', 'lourd' ; course : profondeur de la fosse). Point de départ du vol :
+  // departGalerie (r3d-effets.js, nouveauMissile). Fumées : fumeesTrappe.
+  // Coût : fermée, dalle + décalques + deux vantaux = 4 appels de dessin (comme l'ancienne Aiguille) ; aucune pièce
+  // lumineuse fixe (elle ajouterait un maillage de nuit).
+  // Réglages de la pose (TRAPPE.courbe = 'lisse' ou entrouvert = 0 : seulement pour l'essai qui prouve le verdict
+  // « pose fermée ⇔ galerieFermee » en retirant la correction ; jamais en jeu).
+  const TRAPPE = {entrouvert:0.03, courbe:'vive'};
+  // tx, tz : demi-dimensions de la trappe ; axe : direction des charnières ; mx, mz : margelle ; sx, sz : dalle.
+  const TRAPPES = {
+    halden:{tx:12.5, tz:16, axe:'z', mx:28, mz:21, sx:32, sz:36},
+    karsk: {tx:24, tz:15, axe:'x', mx:28, mz:32, sx:36, sz:36},
+  };
+  const T_DALLE = 1.4, T_MARGELLE = 2.6, T_FOND = 1.5, T_PROFONDEUR = 58, T_PIVOT = 3, T_ECH = 0.9;
+  // Vantail dans le repère de sa charnière (axe z, au niveau du dessus de la margelle) : corps vers -c·x, largeur w,
+  // demi-longueur lz. Dessus : blindage, deux bandes de camp, lèvre sombre au joint ; dessous (visible ouvert) : nervures.
+  function vantail(c, w, lz, coul){
+    const V = new Bati(0, 'metal'), xa = -c*0.15, xj = -c*(w - 0.25), x0 = Math.min(xa, xj), x1 = Math.max(xa, xj);
+    const rg = (u, v) => [Math.min(u, v), Math.max(u, v)];
+    V.boite('metal', coul.base, x0, -0.9, -lz, x1, 0, lz, {ao:0.15});
+    for(const [za, zb] of [[-lz + 1.2, -1], [1, lz - 1.2]]) V.boite('metal', coul.panneau, x0 + 1, 0, za, x1 - 1, 0.18, zb, {ao:0.1});
+    for(const f of [-0.53, 0.53]) V.boite('metal', coul.accent, x0 + 0.6, 0.18, f*lz - 1.1, x1 - 0.6, 0.26, f*lz + 1.1, {ao:0});
+    const [ja, jb] = rg(xj, xj + c*0.9);
+    V.boite('metal', '#1c1e20', ja, 0, -lz, jb, 0.3, lz, {ao:0});
+    const nr = Math.max(3, Math.round(2*lz/6));
+    for(let i = 0; i < nr; i++){ const z = -lz + 2 + i*(2*lz - 4)/(nr - 1); V.boite('metal', coul.sombre, x0 + 0.8, -1.4, z - 0.4, x1 - 0.8, -0.9, z + 0.4, {ao:0}); }
+    const [ra, rb] = rg(xj + c*0.6, xj + c*1.6);
+    V.boite('metal', coul.sombre, ra, -1.4, -lz + 0.6, rb, -0.9, lz - 0.6, {ao:0});
+    const [ya, yb] = rg(xj, xj + c*0.5);
+    V.boite('metal', '#e8c23a', ya, -1.2, -lz, yb, -0.9, lz, {ao:0});
+    return V;
+  }
+  // Table élévatrice : plateau (bords jaunes), paliers du berceau, déflecteur de jet au sud (le missile penche vers le
+  // nord, sa tuyère est au sud du pivot), bande de camp sur le chant.
+  function tableElevatrice(P, coul, lx, lz){
+    const C = new Bati(0, 'metal'), zP = T_PIVOT;
+    C.boite('metal', coul.table, -lx, -2.5, -lz, lx, 0, lz, {ao:0.2});
+    C.boite('metal', '#3a3f44', -lx + 1.2, 0, -lz + 1.2, lx - 1.2, 0.1, lz - 1.2, {ao:0});
+    for(const s of [-1, 1]){
+      C.boite('metal', '#e8c23a', s*lx - 0.6, 0, -lz, s*lx + 0.6, 0.14, lz, {ao:0});
+      C.boite('metal', '#e8c23a', -lx, 0, s*lz - 0.6, lx, 0.14, s*lz + 0.6, {ao:0});
+    }
+    for(const x of [-3.9, 3.9]) C.boite('metal', coul.sombre, x - 0.7, 0, zP - 1.8, x + 0.7, 3.6, zP + 1.8, {ao:0});
+    C.piece('metal', gBoite(), coul.sombre, 0, 1.6, Math.min(lz - 3, zP + 10), 9, 0.6, 4, 0.7, 0, 0, {ao:0});
+    C.boite('metal', P.accent, -lx, -1.6, -lz - 0.05, lx, -0.9, lz + 0.05, {ao:0});
+    return C;
+  }
+  function galerieTrappe(m, P, K){
+    const B = m.statique, D = TRAPPES[K ? 'karsk' : 'halden'], tx = D.tx, tz = D.tz, yD = T_DALLE, yM = T_MARGELLE;
+    const coul = K ? {beton:'#9b9583', beton2:'#8b8574', base:P.oliveF, panneau:P.olive, sombre:'#3a3a30', table:P.oliveF, accent:P.accent}
+                   : {beton:'#a29c89', beton2:'#928c7a', base:'#6c7177', panneau:'#80868c', sombre:P.acierF, table:P.panneau2, accent:P.accent};
+    // Dalle (jupe jusqu'à -8 : sur un terrain en pente, elle ne flotte pas) et liseré de camp sur son pourtour
+    B.boite('opaque', coul.beton, -D.sx, -8, -D.sz, D.sx, yD, D.sz, {ao:0.3, varia:0.04});
+    for(const s of [-1, 1]){
+      B.boite('opaque', P.accent, s*(D.sx - 1.4) - 0.9, yD, -D.sz, s*(D.sx - 1.4) + 0.9, yD + 0.06, D.sz, {ao:0});
+      B.boite('opaque', P.accent, -D.sx, yD, s*(D.sz - 1.4) - 0.9, D.sx, yD + 0.06, s*(D.sz - 1.4) + 0.9, {ao:0});
+    }
+    // Margelle autour de la trappe (les vantaux ouverts s'y couchent)
+    B.boite('opaque', coul.beton2, -D.mx, yD, -D.mz, D.mx, yM, -tz, {ao:0.2});
+    B.boite('opaque', coul.beton2, -D.mx, yD, tz, D.mx, yM, D.mz, {ao:0.2});
+    for(const s of [-1, 1]) B.boite('opaque', coul.beton2, s*tx, yD, -tz, s*D.mx, yM, tz, {ao:0.2});
+    // Fosse : bloc sombre, dessus au fond de la trappe ; parois intérieures sombres au-dessus
+    B.boite('opaque', '#0b0c0d', -tx, -8, -tz, tx, T_FOND, tz, {ao:0});
+    B.boite('opaque', '#24272a', -tx, T_FOND, -tz, tx, yM - 0.02, -tz + 0.35, {ao:0});
+    B.boite('opaque', '#24272a', -tx, T_FOND, tz - 0.35, tx, yM - 0.02, tz, {ao:0});
+    for(const s of [-1, 1]) B.boite('opaque', '#24272a', s*(tx - 0.35), T_FOND, -tz, s*tx, yM - 0.02, tz, {ao:0});
+    // Bandes de danger le long des deux bords sans charnière ; charnières au ras de la margelle
+    if(D.axe === 'z'){
+      for(const s of [-1, 1]) B.decal(0, yM + 0.03, s*(tz + 2.3), 2*tx + 6, 4, R_DANGER);
+      for(const s of [-1, 1]) for(const z of [-11, 0, 11]) B.cylH('metal', coul.sombre, s*tx, yM, z, 0.5, 5, 'z', 8, {ao:0});
+    } else {
+      for(const s of [-1, 1]) B.decal(s*(tx + 2.3), yM + 0.03, 0, 2*tz + 6, 4, R_DANGER, Math.PI/2);
+      for(const s of [-1, 1]) for(const x of [-18, -6, 6, 18]) B.cylH('metal', coul.sombre, x, yM, s*tz, 0.5, 5, 'x', 8, {ao:0});
+    }
+    // Emblème et deux grilles d'aération au ras du sol, sur la dalle hors de la margelle
+    const grille = (x, z, long) => {        // long : grille allongée le long de x (sinon de z)
+      const a = long ? 4.5 : 2.5, c = long ? 2.5 : 4.5;
+      B.boite('metal', coul.sombre, x - a, yD, z - c, x + a, yD + 0.5, z + c, {ao:0});
+      for(let k = 0; k < 4; k++){
+        const o = -1.7 + k*1.15;
+        if(long) B.boite('metal', P.acier, x - 3.8, yD + 0.5, z + o - 0.25, x + 3.8, yD + 0.75, z + o + 0.25, {ao:0});
+        else B.boite('metal', P.acier, x + o - 0.25, yD + 0.5, z - 3.8, x + o + 0.25, yD + 0.75, z + 3.8, {ao:0});
+      }
+    };
+    if(K){ B.decal(-32, yD + 0.08, 24, 6.5, 6.5, R_EMBLEME); grille(32, -14, false); grille(32, 14, false); }
+    else { B.decal(-19, yD + 0.08, 28, 9, 9, R_EMBLEME); grille(-17, -29, true); grille(17, -29, true); }
+    m.corps = [-D.sx, -D.sz, D.sx, D.sz, 4];
+    m.points = [[0, 3, 0], [-D.sx*0.6, 3, -D.sz*0.75], [D.sx*0.6, 3, D.sz*0.75]];
+    // Vantaux. Karsk : même vantail, tourné d'un quart de tour (rotY) pour que ses charnières suivent x.
+    for(const s of [-1, 1]){
+      if(D.axe === 'z') m.anims.push({type:'galerie', role:'vantail', cote:s, rotY:0, x:s*tx, y:yM, z:0, bati:vantail(s, tx, tz - 0.4, coul)});
+      else m.anims.push({type:'galerie', role:'vantail', cote:-s, rotY:Math.PI/2, x:0, y:yM, z:s*tz, bati:vantail(-s, tz, tx - 0.4, coul)});
+    }
+    // Tables. centre : milieu du missile le long de son axe, depuis son repère (départ du vol : departGalerie).
+    const cL = K ? 16.9 : 21.3, cG = K ? 17.7 : 22, tables = [];
+    const table = (x, rang, charge, lx, lz) => {
+      const en = {x:0, y:2.4, z:T_PIVOT, bati:berceauGalerie(K ? P.olive : P.panneau, coul.sombre)};
+      if(charge !== 'lourd') en.eclair = {x:0, y:3.9, z:0, centre:cL, bati:missileLegerGalerie(P, K)};
+      if(charge !== 'leger'){ const L = missileLourdGalerie(P, K); en.lourd = {x:0, y:L.yG, z:0, centre:cG, bati:L.G}; }
+      m.anims.push({type:'galerie', role:'table', rang, charge, x, y:yM + 0.2, z:0, course:T_PROFONDEUR, levee:1.36,
+        bati:tableElevatrice(P, coul, lx, lz), enfant:en});
+      tables.push({x:x*T_ECH, lx:lx*T_ECH, lz:lz*T_ECH, rang, charge});
+    };
+    if(K){ table(-12, 0, 'leger', 11.3, tz - 0.7); table(12, 1, 'leger', 11.3, tz - 0.7); table(0, 0, 'lourd', 11.3, tz - 0.7); }
+    else table(0, 0, 'mixte', tx - 0.7, tz - 0.7);
+    reduireModele(m, T_ECH);
+    m.trappe = {tx:tx*T_ECH, tz:tz*T_ECH, axe:D.axe, margelle:yM*T_ECH, tables};   // pour les fumées (fumeesTrappe)
+  }
+  function galerieHalden(m, P){ galerieTrappe(m, P, false); }
+  function galerieKarsk(m, P){ galerieTrappe(m, P, true); }
   // Réduit un modèle autour de son centre au sol : géométries, pièces animées et repères.
   function reduireBati(B, k){ for(const c in B.canaux){ const p = B.canaux[c].p; for(let i = 0; i < p.length; i++) p[i] *= k; } }
   function reduireModele(m, k){
     reduireBati(m.statique, k);
     m.corps = m.corps.map(v => v*k); m.points = m.points.map(p => p.map(v => v*k)); m.cheminees = m.cheminees.map(p => p.map(v => v*k));
     for(const a of m.anims){
-      a.x *= k; a.y *= k; a.z *= k; if(a.course) a.course *= k; if(a.retraitLourd) a.retraitLourd *= k; if(a.bati) reduireBati(a.bati, k);
+      a.x *= k; a.y *= k; a.z *= k; if(a.course) a.course *= k; if(a.bati) reduireBati(a.bati, k);
       const e = a.enfant;
       if(!e) continue;
       e.x *= k; e.y *= k; e.z *= k; if(e.bati) reduireBati(e.bati, k);
-      if(e.eclair){ e.eclair.x *= k; e.eclair.y *= k; e.eclair.z *= k; if(e.eclair.bati) reduireBati(e.eclair.bati, k); }
-      if(e.lourd){ e.lourd.x *= k; e.lourd.y *= k; e.lourd.z *= k; if(e.lourd.bati) reduireBati(e.lourd.bati, k); }   // missile lourd (lot B)
+      if(e.eclair){ e.eclair.x *= k; e.eclair.y *= k; e.eclair.z *= k; if(e.eclair.centre) e.eclair.centre *= k; if(e.eclair.bati) reduireBati(e.eclair.bati, k); }
+      if(e.lourd){ e.lourd.x *= k; e.lourd.y *= k; e.lourd.z *= k; if(e.lourd.centre) e.lourd.centre *= k; if(e.lourd.bati) reduireBati(e.lourd.bati, k); }   // missile lourd (lot B)
     }
   }
-  // Pose de la galerie à l'instant b.galT de son cycle (hors cycle : fermée).
-  const _poseG = {t:-1, n:0, porte:0, sortie:0, levee:0};
   function lissG(a, b, t){ const k = Math.max(0, Math.min(1, (t - a)/(b - a))); return k*k*(3 - 2*k); }
-  function poseGalerie(b){
-    // (Number.isFinite : une valeur non numérique donnerait des matrices corrompues, donc une scène cassée)
-    const t = Number.isFinite(b.galT) ? b.galT : -1, g = _poseG, C = CYCLE_GALERIE;
-    g.t = t; g.n = typeof b.galN === 'number' ? b.galN : 9;
-    if(t < 0 || t >= C.ferme){ g.t = -1; g.porte = g.sortie = g.levee = 0; return g; }
-    g.porte = lissG(0, C.ouvert, t) - lissG(C.rentre, C.ferme, t);
-    g.sortie = lissG(C.ouvert, C.sorti, t) - lissG(C.rabattu, C.rentre, t);
-    // (les berceaux se rabattent après le dernier départ possible : depart + ecart)
-    g.levee = lissG(C.sorti, C.dresse, t) - lissG(C.depart + C.ecart, C.rabattu, t);
+  // 2 décembre 2026, lot allure : pose de la trappe enterrée (les deux galeries), FONCTION PURE de (galT, galN) ; elle
+  // écrit dans `sortie` si on lui en donne un (rendu : un objet réutilisé), sinon dans un objet neuf (essais).
+  // Règle du cahier § 3 : pose fermée ⇔ galT nul (non numérique), c'est-à-dire exactement quand le moteur dit la
+  // galerie fermée (galerieFermee). Dès que galT est un nombre — 0 compris, et au-delà de la fermeture (chez l'invité,
+  // galT est borné à la durée du cycle tant que l'hôte n'a pas annoncé la fermeture) — les vantaux sont décollés d'au
+  // moins `entrouvert` (3 % de 180°, environ 5°). Pas de palier mort : ouverture qui part vite (1 − (1 − k)²), fermeture
+  // qui finit vite (1 − k²) ; la pose fermée n'arrive qu'avec galT nul.
+  //   vantaux : 0 fermés à plat … 1 ouverts à plat (180°) ; table : 0 au fond de la fosse … 1 en haut ;
+  //   n : lanceurs engagés (absent : tous) ; ouverte : faux seulement pour galT nul.
+  function poseTrappe(galT, galN, sortie){
+    const g = sortie || {}, C = CYCLE_GALERIE, e = TRAPPE.entrouvert;
+    g.n = typeof galN === 'number' ? galN : 9;
+    if(!Number.isFinite(galT)){ g.ouverte = false; g.t = -1; g.vantaux = 0; g.table = 0; return g; }
+    const t = Math.max(0, galT);
+    let v;
+    if(TRAPPE.courbe === 'lisse') v = lissG(0, C.ouvert, t) - lissG(C.rentre, C.ferme, t);   // (essai de retrait seulement)
+    else if(t < C.ouvert){ const k = t/C.ouvert; v = 1 - (1 - k)*(1 - k); }
+    else if(t < C.rentre) v = 1;
+    else { const k = Math.min(1, (t - C.rentre)/(C.ferme - C.rentre)); v = 1 - k*k; }
+    g.ouverte = true; g.t = t;
+    g.vantaux = e + (1 - e)*v;
+    g.table = lissG(C.ouvert, C.dresse, t) - lissG(C.rabattu, C.rentre, t);
     return g;
+  }
+  const _poseT = {};
+  // Point de départ du vol d'un missile de galerie (2 décembre 2026, lot allure) : milieu du missile posé sur sa table en
+  // haut de course, dans le repère du bâtiment (x est, y hauteur au-dessus du sol du bâtiment, z sud), modèle réduit
+  // compris. Lu par nouveauMissile (r3d-effets.js) : le missile en vol prend la place du missile posé, sans saut.
+  // Calculé depuis le modèle lui-même (table, berceau, missile, inclinaison) : il suit toute retouche du modèle.
+  function departGalerie(type, fac, rang, lourd){
+    const m = modele(type, fac);
+    let d = null;
+    for(const a of m.anims) if(a.type === 'galerie' && a.role === 'table'){
+      if(lourd ? a.charge !== 'leger' : a.charge !== 'lourd' && a.rang === (rang || 0)){ d = a; break; }
+    }
+    if(!d || !d.enfant) return null;
+    const e = d.enfant, E = lourd ? e.lourd : e.eclair;
+    if(!E) return null;
+    // Repère du berceau : demi-tour autour de y (le missile penche vers le nord), puis inclinaison th autour de x
+    // (rotation.set(th, π, 0), ordre XYZ : y d'abord, x ensuite), comme dans majBatiment.
+    const th = lourd ? Math.PI/2 : d.levee, y0 = E.y, z0 = -(E.z + (E.centre || 0));
+    return {x:d.x + e.x - E.x, y:d.y + e.y + y0*Math.cos(th) - z0*Math.sin(th), z:d.z + e.z + y0*Math.sin(th) + z0*Math.cos(th)};
   }
 
   // =================================================================
@@ -3308,6 +3359,10 @@
       // Batteries Parasol et Zénith : pose de repos dès l'instanciation (le fantôme de placement n'est pas animé par
       // majBatiment : sans cela, son caisson resterait couché et son intercepteur invisible).
       if(a.type === 'lanceur'){ p.rotation.y = -Math.PI/2; if(enfant) enfant.rotation.z = a.elevRepos; if(eclair) eclair.scale.setScalar(1); }
+      // 2 décembre 2026, lot allure : tables des galeries cachées au repos, vantaux de Karsk tournés (son pivot est posé en haut de course :
+      // sans cela, le fantôme de placement, que majBatiment n'anime pas, la montrerait sur les vantaux fermés).
+      if(a.type === 'galerie' && a.role === 'table') p.visible = false;
+      if(a.type === 'galerie' && a.role === 'vantail') p.rotation.y = a.rotY || 0;   // charnières de Karsk le long de x
       return {def:a, pivot:p, enfant, eclair, lourd};
     });
     return {groupe:g, meshes, anims};
@@ -3430,6 +3485,47 @@
   function fumee(x, y, h, k){ const e = E(); if(e && e.emettreFumee) e.emettreFumee(x, y, h, k); }
   function feu(x, y, h, k){ const e = E(); if(e && e.emettreFeu) e.emettreFeu(x, y, h, k); }
 
+  // Fumées de la trappe des galeries (2 décembre 2026, lot allure, cahier § 4) : petit nuage le long du joint et des
+  // charnières à l'ouverture, fumée au pied des lanceurs engagés de la levée (8,5 s) au départ, souffle de poussière
+  // discret à la fermeture. Déclenchées au FRANCHISSEMENT d'un seuil de b.galT, avec l'état du bâtiment côté rendu
+  // (s.galPrec) : rien à dt = 0, rien si le temps saute (invité qui rejoint en cours de cycle, instantané en retard :
+  // écart de plus de 0,5 s ou retour en arrière), rien en chantier ; la vignette (dt = 0, aucun état précédent) n'en
+  // a pas. Rien ne passe par le moteur ni par le réseau ; la densité suit la qualité (nb, dans r3d-effets.js).
+  function fumeesTrappe(s, b, dt){
+    const T = s.m.trappe, cur = Number.isFinite(b.galT) ? b.galT : null, prev = s.galPrec, E = R3D.Effets;
+    s.galPrec = cur;
+    if(!(dt > 0) || s.chantier || cur === null || !E || !E.emettreFumeeGrise) return;
+    let p0;
+    if(prev === null || prev === undefined){ if(cur > 0.4) return; p0 = -1e-6; }   // vrai début de cycle seulement
+    else { if(cur < prev || cur - prev > 0.5) return; p0 = prev; }
+    const C = CYCLE_GALERIE, passe = x => p0 < x && cur >= x;
+    const fg = (x, z, h, k) => E.emettreFumeeGrise(b.x + x, b.y + z, h, k);
+    // 1. Ouverture : bouffées le long du joint et des charnières (au premier instant, puis deux plus légères)
+    for(const [seuil, k] of [[0, 1.8], [0.5, 1.1], [1.1, 0.7]]) if(passe(seuil)){
+      for(const f of [-0.6, 0, 0.6]){
+        if(T.axe === 'z'){ fg(0, f*T.tz, T.margelle, k); fg(-T.tx, f*T.tz, T.margelle, k*0.6); fg(T.tx, f*T.tz, T.margelle, k*0.6); }
+        else { fg(f*T.tx, 0, T.margelle, k); fg(f*T.tx, -T.tz, T.margelle, k*0.6); fg(f*T.tx, T.tz, T.margelle, k*0.6); }
+      }
+    }
+    // 2. Pied des lanceurs engagés : une bouffée par coin de table toutes les 0,3 s, de la levée au dernier départ
+    const n = typeof b.galN === 'number' ? b.galN : 9, lourd = b.galLourd === true;
+    const fin = C.depart + (lourd ? 0 : C.ecart*(Math.min(2, n) - 1)) + 0.2;
+    const q = t => Math.floor((t - C.dresse)/0.3);
+    if(cur >= C.dresse && p0 < fin && q(Math.min(cur, fin)) > q(Math.max(p0, C.dresse - 1e-6))){
+      for(const tb of T.tables){
+        const engagee = tb.charge === 'lourd' ? lourd : tb.charge === 'leger' ? !lourd && tb.rang < n : tb.rang < n;
+        if(!engagee) continue;
+        for(const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) fg(tb.x + sx*tb.lx*0.8, sz*tb.lz*0.8, T.margelle + 0.5, 0.8);
+      }
+    }
+    // 3. Fermeture : souffle de poussière discret le long des bords, peu avant que les vantaux claquent
+    if(passe(C.ferme - 0.5) && E.emettrePoussiere){
+      for(const f of [-0.7, 0, 0.7]){
+        if(T.axe === 'z'){ E.emettrePoussiere(b.x - T.tx*1.1, b.y + f*T.tz, 0.5); E.emettrePoussiere(b.x + T.tx*1.1, b.y + f*T.tz, 0.5); }
+        else { E.emettrePoussiere(b.x + f*T.tx, b.y - T.tz*1.1, 0.5); E.emettrePoussiere(b.x + f*T.tx, b.y + T.tz*1.1, 0.5); }
+      }
+    }
+  }
   function majBatiment(s, b, temps, dt){
     const H = R3D.hauteurSol(b.x, b.y), m = s.m, phL = phaseLumieres(b.x, b.y);
     s.racine.position.set(b.x, H, b.y);
@@ -3475,6 +3571,7 @@
       s.tChem -= dt;
       if(s.tChem <= 0){ s.tChem = 0.22; for(const c of m.cheminees) fumee(b.x + c[0], b.y + c[2], H + c[1], 0.45); }
     }
+    if(m.trappe) fumeesTrappe(s, b, dt);   // galeries de tir (2 décembre 2026, lot allure)
     // Animations
     for(const a of s.inst.anims){
       const d = a.def;
@@ -3485,20 +3582,20 @@
       else if(d.type === 'porte') a.pivot.scale.y = Math.max(0.06, 1 - 0.94*s.activite);
       else if(d.type === 'pont') a.pivot.position.z = d.z + Math.sin(temps*0.45 + s.phase*6.28)*d.amplitude*s.activite;
       else if(d.type === 'galerie'){
-        // Galeries de tir : rideaux, chariots, berceaux et missiles suivent le cycle (b.galT, b.galN).
-        const g = poseGalerie(b), actif = d.rang < g.n;   // lanceur engagé dans ce cycle
-        if(d.role === 'rideau') a.pivot.scale.y = Math.max(0.04, 1 - 0.96*(actif ? g.porte : 0));
+        // Galeries de tir (trappe enterrée, 2 décembre 2026, lot allure) : vantaux et tables suivent poseTrappe.
+        const p = poseTrappe(b.galT, b.galN, _poseT);
+        if(d.role === 'vantail') a.pivot.rotation.set(0, d.rotY || 0, -d.cote*Math.PI*p.vantaux);
         else {
-          // Lanceur dessiné seulement quand il sort : fermé, il est enfoui dans la butte (12 appels de dessin
-          // gagnés par Terrier fermé) ; en chantier, la coupe le laisserait voir.
-          a.pivot.visible = actif && g.t >= 0 && !s.chantier;
-          // Lot B (22 novembre 2026) : b.galLourd (vrai pendant tout un cycle de tir lourd) choisit le missile lourd.
-          // Plus long, il part de plus loin dans la butte (retraitLourd) et se dresse à la VERTICALE ; sorti, le
-          // chariot s'arrête au même endroit. Sans ce champ : exactement la pose d'avant.
-          const lourd = b.galLourd === true && !!a.lourd, zr = d.z - (lourd ? d.retraitLourd || 0 : 0);
-          a.pivot.position.z = zr + (d.z + d.course - zr)*(actif ? g.sortie : 0);
-          if(a.enfant) a.enfant.rotation.x = -(lourd ? Math.PI/2 : d.levee)*(actif ? g.levee : 0);
-          const parti = actif && g.t >= CYCLE_GALERIE.depart + CYCLE_GALERIE.ecart*d.rang;
+          const cycleLourd = b.galLourd === true;
+          const engagee = d.charge === 'lourd' ? cycleLourd : d.charge === 'leger' ? !cycleLourd && d.rang < p.n : d.rang < p.n;
+          const actif = engagee && p.ouverte && !s.chantier;
+          // Table dessinée seulement hors du fond de la fosse (fermée ou au fond, elle ne coûte aucun appel de dessin).
+          a.pivot.visible = actif && p.table > 0;
+          a.pivot.position.y = d.y - d.course*(1 - (actif ? p.table : 0));
+          const lourd = d.charge === 'lourd' || (d.charge === 'mixte' && cycleLourd && !!a.lourd);
+          // Monte déjà en position de tir, penché vers le nord (demi-tour autour de y, puis inclinaison) ; lourd vertical.
+          if(a.enfant) a.enfant.rotation.set(lourd ? Math.PI/2 : d.levee, Math.PI, 0);
+          const parti = actif && p.t >= CYCLE_GALERIE.depart + CYCLE_GALERIE.ecart*(lourd ? 0 : d.rang);
           if(a.eclair){ a.eclair.visible = !lourd; a.eclair.scale.setScalar(parti ? 0.001 : 1); }
           if(a.lourd){ a.lourd.visible = lourd; a.lourd.scale.setScalar(parti ? 0.001 : 1); }
         }
@@ -3945,6 +4042,16 @@
   R3D.Batiments = {
     // Hauteur du tarmac et de la piste de l'aéroport au-dessus du sol (les avions y roulent)
     HAUTEUR_PISTE: H_PISTE,
+    // Instants du cycle d'une galerie tels que le rendu les lit (copie : la modifier ne change rien au dessin).
+    // 2 décembre 2026, lot allure : sert à l'essai qui vérifie l'accord avec CYCLE_GALERIE de jeu.js.
+    get CYCLE_GALERIE(){ return Object.assign({}, CYCLE_GALERIE); },
+    // 2 décembre 2026, lot allure : pose de la trappe enterrée, fonction pure (objet neuf à chaque appel), pour les
+    // essais « pose fermée ⇔ galerieFermee » (cahier § 3).
+    poseTrappe(galT, galN){ return poseTrappe(galT, galN); },
+    // Point de départ du vol (nouveauMissile) : repère du bâtiment ; null si le modèle n'a pas de table pour ce tir.
+    departGalerie(type, camp, rang, lourd){ return departGalerie(type, variante(camp), rang, lourd); },
+    // Réglages de la pose, pour l'essai de retrait seulement (testerGaleries) : {entrouvert, courbe}.
+    get reglageTrappe(){ return TRAPPE; },
     init(){
       groupe = new THREE.Group(); groupe.name = 'batiments'; R3D.scene.add(groupe);
       geoProxy = new THREE.BoxGeometry(1, 1, 1);

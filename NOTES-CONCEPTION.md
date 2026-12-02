@@ -1746,6 +1746,112 @@ le compte rendu des mesures et des choix à valider ; il joue en ligne avec des 
   à 19,5 s ; rien n'a été touché à cette durée ici. Pistes : le blocage de collecteurs d'Ultra au dépôt ; un
   miroir Ultra contre Difficile sur plus de parties.
 
+### Lot « allure des galeries » (2 décembre 2026, `?v=55`) : galeries enterrées sous une trappe, cycle de 19,5 s
+
+Huitième des onze demandes du propriétaire du 28 novembre 2026, troisième des quatre lots qu'il a approuvés : « Pour
+les bâtiments lanceurs de missiles, ceux-ci doivent être cachés dans le sol. Une fois que tu lances, une trappe
+s'ouvre en deux et se déploie à 180 degrés. Il tire puis le bâtiment rentre dans le sol. Lorsque la trappe s'ouvre,
+mettre un petit effet de fumée. Aussi un peu de fumée avant que le missile décolle. Ce bâtiment peut uniquement être
+attaqué quand il sort du sol. » Ses décisions du 2 décembre (dessin en quatre étapes et animation en coupe
+approuvés) : fermée, une trace discrète au sol aux couleurs du camp ; Karsk, trappe plus large et deux lanceurs côte
+à côte ; « on peut ajouter 1 seconde pour l'ouverture et une seconde pour la fermeture », « 19.5 de vulnérabilité ».
+Cahier des charges, relevé d'avant et rapport de programmation (non publiés) : `travaux/galeries-allure/`
+(`CAHIER-ALLURE.md`, `MESURES-AVANT.md`, `RAPPORT-PROGRAMMATION.md`) ; images : `travaux/galerie/images/final-*`.
+**Ce lot change une règle** (la durée du cycle de tir), pas seulement l'image.
+
+- **Le cycle de tir passe de 17,5 à 19,5 s** (`CYCLE_GALERIE`, `jeu.js` ; copie dans `r3d-batiments.js`, un verdict
+  vérifie que les deux tables sont égales). Jalons, avant → après : ouverture de la trappe 0 → 3 devient 0 → 4 ;
+  sortie des lanceurs finie à 6 → 7,5 ; verrouillage 8 → 8,5 ; **départs 9,5 et 10,1 → 10,5 et 11,1** (écart de
+  0,6 s gardé) ; attente du lanceur vide jusqu'à 12 → 12,5 ; rentrée finie à 15 → 16 ; **fermeture 17,5 → 19,5**.
+  Vol inchangé (5 s, lourd 8 s). L'animation montrée au propriétaire disait « tir à 9 s » parce qu'elle partait d'un
+  tir à 8 s ; le vrai cycle tirait à 9,5 s : retenu, une seconde de plus avant le départ et une après.
+- **Ce qui bouge pour le joueur** : le missile part une seconde plus tard (10,5 s après l'ordre) ; la galerie reste
+  exposée deux secondes de plus ; impacts à 15,5 / 16,1 s (lourd 18,5 s) ; la fenêtre d'interception (de l'ordre de
+  tir au départ) dure 10,5 s au lieu de 9,5 ; l'ordinateur peut contre-tirer sur une galerie ouverte s'il donne
+  l'ordre dans les 3,5 s (un missile) ou 2,9 s (deux), au lieu de 2,5 et 1,9 ; ses ripostes par pouvoir ont 2 s de
+  plus. Nouveau et non compensé : un missile lourd ordonné dans la première demi-seconde d'une ouverture adverse
+  atteint la galerie encore ouverte (18,5 + 0,5 < 19,5 ; avant, 17,5 = 17,5 : impossible). Le contre-tir de
+  l'ordinateur n'emploie que des légers ; son tir ordinaire au lourd peut, lui, tomber sur ce cas (lu par le
+  relecteur, pas vu en partie).
+- **Moteur** : seuls les nombres de `CYCLE_GALERIE` et des textes changent (fiches « vulnérable 19,5 s »,
+  commentaires). Tout le reste en dérive déjà (`delaiTirGalerie`, `resteOuvertureGalerie`, propositions
+  d'interception, fiche, infobulle « Tirer », notification « départ dans 10,5 s »). `galerieFermee` n'est pas
+  touchée. `reseau.js` : un commentaire (l'âge du cycle, u16 en 1/50 s, contient 19,5 s = 975) ; `PROTO` reste 2.
+- **Image** (`r3d-batiments.js`) : l'ancien abri (butte, portail, rideaux, rails, chariots) est supprimé. Les deux
+  galeries sont une dalle basse au ras du sol, liserée à la couleur du camp, avec deux vantaux blindés, joint
+  central sombre, bandes de danger, grilles d'aération, emblème. À l'ordre de tir les vantaux pivotent de 180°
+  autour de leur charnière extérieure et se couchent à plat ; une table élévatrice monte de la fosse (4 → 8,5 s)
+  avec le missile déjà en position de tir (léger penché vers le nord, lourd vertical) ; elle redescend (12,5 → 16 s)
+  et la trappe se referme (16 → 19,5 s). Terrier des Brisants : trappe plus large, deux tables côte à côte ; un
+  léger seul part du rang 0 ; le lourd, des deux camps, d'une table unique (au centre chez Karsk). Le terrain n'a
+  pas de trou : la fosse est un bloc sombre au niveau de la margelle, les pièces sous le sol sont cachées par le
+  terrain. Emprise 3 × 3 et réduction de 10 % inchangées. Missiles (léger et lourd) repris tels quels.
+- **Image et règle coïncident** : la pose est une fonction pure, `R3D.Batiments.poseTrappe(galT, galN)`. Elle n'est
+  « fermée » que si `galT` est nul, donc exactement quand `galerieFermee` est vraie ; dès que `galT` est un nombre
+  (0 compris, et au-delà de 19,5 chez l'invité qui attend l'annonce de l'hôte) les vantaux sont entrouverts d'au
+  moins 3 % (environ 5°). Ouverture qui démarre vite, fermeture qui finit vite. Deux verdicts nouveaux, à pas de
+  temps irrégulier : chez l'hôte (`testerGaleries`) et chez l'invité (`testerGaleriesEnLigne`, 1 766 poses
+  comparées, 0 désaccord). Preuve par retrait : plancher mis à 0, seuls ces verdicts échouent (vu par l'agent et
+  par le relecteur). Limite : ils vérifient la fonction de pose, pas le dessin qui s'en sert.
+- **Fumées** (`r3d-effets.js`, système de particules existant, `emettreFumeeGrise`) : nuage à l'ouverture de la
+  trappe, fumée au pied du lanceur de 8,5 s au départ, souffle léger à la fermeture. Déclenchées par franchissement
+  de seuil, état par bâtiment côté rendu (`s.galPrec`) : rien à `dt = 0`, rien si le temps saute de plus de 0,5 s
+  ou recule, rien en chantier ni en vignette ; densité selon la qualité. Rien ne passe par le moteur ni le réseau.
+- **Départ du missile en vol** : `nouveauMissile` prend son point de départ dans le modèle
+  (`R3D.Batiments.departGalerie`), plus dans des nombres écrits en dur ; les anciens points (au sud de l'ancien
+  abri) ont été retirés après la relecture. Sans saut de position entre le missile posé et le missile en vol (vu
+  par l'agent à 0,002 s du départ).
+- **Poids** (appels de dessin / triangles, relevés par l'agent) : Aiguille fermée 4 / 1 992 → 4 / 798, à 9 s
+  7 / 2 894 → 7 / 1 368 ; Terrier fermé 4 / 2 510 → 4 / 934, à 9 s 10 / 4 202 → 10 / 1 962. Mêmes appels, environ
+  moitié moins de triangles.
+- **Références** (vues par l'orchestrateur, code final, pages neuves, serveur sans cache) : les six empreintes
+  sont identiques à la version 54 (`7d442efb`, `8677a6d5`, `4864d7fc`, `e9dcb24e`, `a83f12c2`, `7eed3271`). Celle
+  qui joue avec la case cochée (`e9dcb24e`) ne change pas parce qu'aucun missile n'y est tiré : **elle ne prouve
+  rien sur les 19,5 s**. Case décochée, rien ne s'exécute du changement.
+- **Série « missiles »** (douze parties d'ordinateurs avec galeries données au départ, 900 s ; rapportée par
+  l'agent, trois parties sur douze rejouées par l'orchestrateur avec les mêmes empreintes `42d4e7f7`, `24d42fed`,
+  `4d2f152c`) : avant → après, **91 → 86 missiles légers partis, 41 → 33 bâtiments détruits par missile**, aucun
+  lourd, contrôle anti-triche à 0. Les douze empreintes changent toutes (attendu : chaque tir part une seconde plus
+  tard) et sont identiques avant et après le changement d'image (le rendu ne touche pas au moteur). Douze parties
+  ne permettent pas de dire si les galeries sont devenues moins fortes.
+- **Verdicts d'essai adaptés** : seuls les chiffres du cycle sont échangés (départs, impacts, fermeture, bornes
+  +1 ou +2 s selon le jalon) ; les essais de limite du contre-tir sont déplacés à la nouvelle limite (3,3 / 3,7 s
+  et 2,8 / 3,2 s, même écart qu'avant), aucun n'est supprimé. Tableau complet dans le rapport de programmation. Le
+  relecteur les a relus un à un : aucun assouplissement. Un cas à connaître : les boucles de `testerDefense`
+  passent de 17,6 à 18,6 s (et non 19,6) parce que le résultat d'interception n'est lisible que 6 s ; aucun de ces
+  verdicts ne lit la fermeture.
+- **Vu passer par l'orchestrateur**, code final, pages neuves : `avecGraine(7, () => testerGaleries())` 75 sur 75
+  (73 + tables du cycle + image ⇔ règle) ; `avecGraine(7, () => testerDefense())` 84 sur 84 ; `testerRegles()` 28
+  sur 28 ; `testerImmeubles()` 47 sur 47 ; `testerExtracteurs()` 29 sur 29 ; en ligne `testerGaleriesEnLigne()` 20
+  sur 20 (19 + image ⇔ règle chez l'invité) et `testerDefenseEnLigne()` 21 sur 21, console sans erreur sur la
+  première. **Rapporté par l'agent, non rejoué par l'orchestrateur** : `testerConfort()` 69 sur 69,
+  `testerUltra()` 2 sur 3 (même échec assumé « UU H(J) g1 », même empreinte) et 4 sur 4, en ligne grande carte 19,
+  immeubles 17, règles 7, confort 12.
+- **Vu en image par l'orchestrateur** (captures dans le jeu, Port-Calmes, 1280 × 800) : Aiguille et Terrier
+  fermés à la caméra habituelle, ouverture avec fumée, lanceurs sortis, chantier (grue et échafaudage). Vus par
+  l'agent seulement : tir, salve, lourd, fermeture, états abîmé et critique, décombres, nuit, qualité Basse,
+  fantôme de placement, vignette, clic réel sur la galerie fermée, terrain en pente.
+- **Relecture indépendante** (lecture seule) : aucun défaut bloquant. Corrigé ensuite par l'orchestrateur : accents
+  encodés deux fois dans neuf lignes de commentaires neufs ; anciennes branches de `nouveauMissile` devenues
+  fausses, retirées. Laissé tel quel : `R3D.Batiments.reglageTrappe` (crochet d'essai qui donne l'objet de réglage
+  de la pose, modifiable depuis la console ; il ne change que l'image).
+- **En ligne** : l'hôte applique la durée ; un invité resté en version 54 verrait la trappe fermée deux secondes
+  trop tôt et des décomptes faux : chaque joueur doit recharger la page. Jamais essayé entre deux versions.
+- **Limites connues** : au départ, le missile léger bascule d'un coup de « penché vers le nord » à « vers la
+  cible » (le vol existant n'est pas modifié ; visible de près, à peine à la caméra habituelle) ; la fumée au pied
+  du lanceur de Halden se voit peu (grise sur le fond sombre de la fosse), celle de Karsk se voit bien ; le volume
+  de clic est bas (3,6 de haut) : on clique la dalle, pas le missile dressé ; à l'état abîmé, feu et fumée partent
+  du centre de la trappe ; la galerie n'a aucun feu de nuit (le liseré de camp suffit, d'après les captures de
+  l'agent).
+- **Non vérifié** : le jeu à la souris et à l'œil par un humain ; d'autres cartes que Port-Calmes à l'image ; un
+  écran plus petit que 1280 × 800 ; un vrai salon entre deux ordinateurs ; le missile lourd en partie
+  d'ordinateurs ; l'effet des 19,5 s sur la force des galeries au-delà de douze parties.
+- **Choix faits sans le propriétaire, à valider** : le minutage détaillé (départ à 10,5 s plutôt que 9 s) ; l'écart
+  de 0,6 s gardé entre les deux missiles de Karsk (l'animation montrée disait 1 s) ; vantaux gris moyen ; parvis
+  de béton réduit et terni ; missile léger penché vers le nord ; lourd de Karsk au centre ; pas de feu de
+  balisage ; plancher de 3 % sur les vantaux ; fumées (quantité, couleur) ; `PROTO` inchangé ; ne rien compenser
+  pour le cas du lourd dans la première demi-seconde.
+
 ### Ordinateur Difficile et Ultra : tous les bâtiments, plus de demi-tour (27 novembre 2026, `?v=51`)
 
 Demande du propriétaire (26 novembre 2026) : « À partir de difficile et ultra, il faut que l'ennemi utilise tous

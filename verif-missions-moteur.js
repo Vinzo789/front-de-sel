@@ -1156,13 +1156,14 @@ function partieGaleriesSurveillee(liste, duree, graine){
   // (Étape 2 du lot 3 : partieRejouable, pour que la partie ne dépende plus de ce qui a tourné avant dans la page.)
   try { res = partieRejouable(() => avecGraine(graine, () => partieGaleries(liste, duree))); }
   finally { window.miseAJour = mj; }
-  // Ce que chaque ordinateur a fait de ses occasions (journal daté) : contre-tir dans les 3 s, pouvoir dans
-  // la durée d'ouverture (CYCLE_GALERIE.duree : 17,5 s depuis le 19 novembre 2026, 16 s avant), ou retenue notée
-  // dans les 3 s (le contre-tir est alors refusé par la règle du tir ordinaire).
+  // Ce que chaque ordinateur a fait de ses occasions (journal daté) : contre-tir dans les 4 s, pouvoir dans
+  // la durée d'ouverture (CYCLE_GALERIE.duree : 19,5 s depuis le 2 décembre 2026, 17,5 s depuis le 19 novembre, 16 s
+  // avant), ou retenue notée dans les 4 s (le contre-tir est alors refusé par la règle du tir ordinaire).
+  // (2 décembre 2026, lot allure : fenêtre 3 → 4 s, la limite du contre-tir passant de 2,5 à 3,5 s ; toujours limite + 0,5.)
   for(const o of S.occasions){
     const J = (etatsIA[o.camp] && etatsIA[o.camp].galerie || {journal:[]}).journal;
     const dans = (quoi, s) => J.some(l => l.quoi === quoi && l.cibleId === o.cibleId && l.t >= o.t - 0.1 && l.t <= o.t + s);
-    o.contreFait = dans('contreTir', 3); o.retenue = dans('retenue', 3); o.pouvoirFait = dans('ripostePouvoir', CYCLE_GALERIE.duree);
+    o.contreFait = dans('contreTir', 4); o.retenue = dans('retenue', 4); o.pouvoirFait = dans('ripostePouvoir', CYCLE_GALERIE.duree);
   }
   const ripostes = {};
   for(const id of Object.keys(res.galeries)){
@@ -1897,8 +1898,17 @@ function testerGaleriesEnLigne(cle){
     histo.push(h); if(histo.length > 120) histo.shift();
   };
   const M = {ecarts:0, comparaisons:0, ecartsEx:[], galT:[], missiles:new Set(), marqueurs:new Set(), missilesParCamp:{}, erreurs:[], lignes:{},
-    pvQGJ:[], pvEcart:0, lourds:new Set(), galLourdVu:false, lourdEx:null};
+    pvQGJ:[], pvEcart:0, lourds:new Set(), galLourdVu:false, lourdEx:null, poses:0, posesEcarts:0, posesOuvertes:0, posesEx:[]};
   echo.apresPasInvite = () => {
+    // 2 décembre 2026, lot allure (cahier § 3) : chez l'invité aussi, à chaque pas (pas réels, donc irréguliers), la trappe
+    // est fermée à l'image (R3D.Batiments.poseTrappe, vantaux à 0) exactement quand galerieFermee le dit.
+    if(window.R3D && R3D.Batiments && R3D.Batiments.poseTrappe) for(const b of invite.index.values()){
+      if(!b || b.mort || b.enCours || !b.gal || !estGalerie(b)) continue;
+      const fermeImage = R3D.Batiments.poseTrappe(b.galT, b.galN).vantaux === 0;
+      M.poses++;
+      if(fermeImage !== galerieFermee(b)){ M.posesEcarts++; if(M.posesEx.length < 4) M.posesEx.push({id:b.id, galT:r2(b.galT), t0:b.gal.t0}); }
+      if(!fermeImage) M.posesOuvertes++;
+    }
     // Effets recréés chez l'invité : chacun compté une fois (objets distincts).
     for(const f of effets){
       if(f.type === 'missile' && f.galerie && f.lourd && !M.lourds.has(f)){ M.lourds.add(f); M.lourdEx = {camp:f.camp, galerie:f.galerie, duree:f.duree, lourd:f.lourd}; }
@@ -1937,9 +1947,12 @@ function testerGaleriesEnLigne(cle){
       if(raison) verdict('déroulé complet (' + raison + ')', false, {phase});
       const g = M.galT;
       let monotone = true; for(let i = 1; i < g.length; i++) if(g[i] < g[i - 1] - 1e-9) monotone = false;
-      verdict('invité : galT du terrier avance de 0 à 17,5 sans reculer, puis null (fermée)',
-        g.length > 100 && g[0] <= 0.3 && Math.max(...g) >= 17.3 && Math.max(...g) <= 17.5 && monotone && invite.index.get(G.terrier) && invite.index.get(G.terrier).galT === null,
+      // (2 décembre 2026, lot allure : 17,5 → 19,5 et 17,3 → 19,3, la fermeture passant à 19,5 s.)
+      verdict('invité : galT du terrier avance de 0 à 19,5 sans reculer, puis null (fermée)',
+        g.length > 100 && g[0] <= 0.3 && Math.max(...g) >= 19.3 && Math.max(...g) <= 19.5 && monotone && invite.index.get(G.terrier) && invite.index.get(G.terrier).galT === null,
         {mesures:g.length, premier:g[0], max:g.length ? Math.max(...g) : null, monotone});
+      verdict('image ⇔ règle (invité) : à chaque pas, trappe fermée à l’image exactement quand galerieFermee est vraie (galeries ouvertes vues)',
+        M.poses > 100 && M.posesEcarts === 0 && M.posesOuvertes > 50, {poses:M.poses, ecarts:M.posesEcarts, ouvertes:M.posesOuvertes, exemples:M.posesEx});
       verdict('invité : un missile de galerie par tir, recréé une fois (I : 1, J : 1), avec point de départ ; deux marqueurs « galerie »',
         M.missilesParCamp.I === 1 && M.missilesParCamp.J === 1 && M.marqueurs.size === 2 && M.premierMissile && M.premierMissile.x0 != null,
         {missiles:M.missilesParCamp, marqueurs:M.marqueurs.size, premier:M.premierMissile});
@@ -2017,7 +2030,9 @@ function testerGaleriesEnLigne(cle){
       } else if(phase === 5){
         const b = invite.index.get(G.terrier);
         if(b && b.galT != null && tirT === null){ tirT = performance.now(); M.lignes.ouverture = ligneEtatGalerie(b, true); }
-        if(b && b.galT != null && b.galT > 11 && !M.lignes.impact) M.lignes.impact = ligneEtatGalerie(b, true);
+        // (Relevé « Impact dans » après le second départ : galT > 12 depuis le 2 décembre 2026, lot allure, départs à
+        // 10,5 et 11,1 s ; > 11 avec les départs à 9,5 et 10,1 s.)
+        if(b && b.galT != null && b.galT > 12 && !M.lignes.impact) M.lignes.impact = ligneEtatGalerie(b, true);
         if(tirT !== null && b && b.galT === null && performance.now() - tirT > 15000){
           M.lignes.apres = ligneEtatGalerie(b, true);
           M.pvQGJ.push({invite:invite.index.get(prep.qJ.id).pv, hote:dansMonde(H, () => entiteParId(prep.qJ.id).pv), pvMax:invite.index.get(prep.qJ.id).pvMax});
@@ -2059,7 +2074,8 @@ function testerGaleriesEnLigne(cle){
       } else if(phase === 9){
         const b = invite.index.get(G.terrier);
         if(b && b.galT != null && b.galT > 1 && !M.lignes.cycleLourd) M.lignes.cycleLourd = ligneEtatGalerie(b, true);
-        if(b && M.galLourdVu && b.galT === null && b.gal.t0 === null && performance.now() - tirT > 19000){
+        // (Attente d'au moins 21 s réelles depuis le tir : 19 s avec le cycle de 17,5 s ; + 2 s, lot allure du 2 décembre 2026.)
+        if(b && M.galLourdVu && b.galT === null && b.gal.t0 === null && performance.now() - tirT > 21000){
           const lH = dansMonde(H, () => entiteParId(G.terrier).galLourd);
           verdict('lot B : chez l’invité, galLourd vrai pendant le cycle puis faux, un missile lourd recréé une fois (lourd, durée 8), fiche « Lourd : … (vulnérable) »',
             M.lourds.size === 1 && M.lourdEx && M.lourdEx.duree === 8 && M.lourdEx.galerie === 1 && M.lourdEx.camp === 'I' && b.galLourd === false && lH === false
@@ -2218,8 +2234,9 @@ function testerDefenseEnLigne(cle){
             titre:(el('defense') && el('defense').querySelector('.titre') || {}).textContent};
           const pris = toucheDefense('i');
           const loc = propositionEnCours('I', FENETRE_DEFENSE.fermees);
-          verdict('invité : deux propositions (J et K), fenêtre « 2 galeries ennemies en ouverture », décompte raccourci (< 9,5 − 0,35), « Intercepter » noté tout de suite',
-            info.proposition.affiche === 'proposition' && /^2 galeries ennemies/.test(info.proposition.titre || '') && p.departDans <= 9.5 - 0.35 + 1e-6 && p.departDans > 7
+          // (2 décembre 2026, lot allure : départ à 10,5 s ; bornes 9,5 − 0,35 et 7 portées à 10,5 − 0,35 et 8.)
+          verdict('invité : deux propositions (J et K), fenêtre « 2 galeries ennemies en ouverture », décompte raccourci (< 10,5 − 0,35), « Intercepter » noté tout de suite',
+            info.proposition.affiche === 'proposition' && /^2 galeries ennemies/.test(info.proposition.titre || '') && p.departDans <= 10.5 - 0.35 + 1e-6 && p.departDans > 8
               && pris && loc && loc.armees === 2, Object.assign({armeesApres:loc && loc.armees}, info.proposition));
           suite();
         } else if(delaiDepasse(6)) terminer('propositions jamais reçues par l’invité');
@@ -2230,7 +2247,8 @@ function testerDefenseEnLigne(cle){
       } else if(phase === 7){
         // Attendre la fin des trois missiles (J : 1, K : 2) et des rencontres, puis comparer les résultats.
         const E = hoteE(), R = E ? Object.values(E.resultats) : [];
-        const fini3 = R.length === 2 && R.every(r => r.missiles === r.n && r.tires === r.rencontres) && dansMonde(H, () => temps) > info.hoteOui + 12;
+        // (+12 → +13 le 2 décembre 2026, lot allure : rencontres une seconde plus tard, départs à 10,5 et 11,1 s.)
+        const fini3 = R.length === 2 && R.every(r => r.missiles === r.n && r.tires === r.rencontres) && dansMonde(H, () => temps) > info.hoteOui + 13;
         if(fini3 && !info.fini3) info.fini3 = performance.now();
         const Ei = camps.I.interception, ok = fini3 && R.every(r => Ei && Ei.resultats[r.cle] && compteurs(Ei.resultats[r.cle]) === compteurs(r));
         // L'invité voit tout avec son retard d'affichage (0,15 s) plus le trajet : jusqu'à 3 s pour rejoindre l'hôte.
@@ -2340,7 +2358,7 @@ function testerDefenseEnLigne(cle){
           info.propositionLourde = {genre:p.genre, lourd:p.lourd, chances:Math.round(p.chances), munitions:p.munitions, departDans:r2(p.departDans), titre:txt.slice(0, 80)};
           const pris = toucheDefense('i');
           verdict('lot B : invité, proposition « missile lourd » pour sa Zénith (75 %, 1 munition), fenêtre « … — missile lourd », « Batterie Zénith », décompte raccourci ; « Intercepter » noté',
-            p.genre === 'zenith' && /missile lourd/.test(txt) && /Batterie Zénith/.test(txt) && Math.round(p.chances) === 75 && p.munitions === 1 && p.departDans <= 9.5 - 0.35 + 1e-6 && pris,
+            p.genre === 'zenith' && /missile lourd/.test(txt) && /Batterie Zénith/.test(txt) && Math.round(p.chances) === 75 && p.munitions === 1 && p.departDans <= 10.5 - 0.35 + 1e-6 && pris,
             info.propositionLourde);
           suite();
         } else if(delaiDepasse(6)) terminer('proposition lourde jamais reçue par l’invité');
@@ -2350,7 +2368,8 @@ function testerDefenseEnLigne(cle){
         else if(delaiDepasse(4)) terminer('réponse à la proposition lourde jamais notée chez l’hôte');
       } else if(phase === 20){
         const E = hoteE(), R = E ? Object.values(E.resultats).filter(r => r.genre === 'zenith') : [];
-        const fini = R.length === 1 && R[0].tires === 1 && R[0].rencontres === 1 && dansMonde(H, () => temps) > info.lourdOui + 16;
+        // (+16 → +17 le 2 décembre 2026, lot allure : départ du lourd à 10,5 s au lieu de 9,5.)
+        const fini = R.length === 1 && R[0].tires === 1 && R[0].rencontres === 1 && dansMonde(H, () => temps) > info.lourdOui + 17;
         if(fini && !info.finiZ) info.finiZ = performance.now();
         const Ei = camps.I.interception, ri = Ei && R.length ? Ei.resultats[R[0].cle] : null;
         if(fini && ((ri && compteurs(ri) === compteurs(R[0])) || performance.now() - info.finiZ > 3000)){
@@ -3166,8 +3185,9 @@ function testerGaleries(quoi, numero){
         && debut.I[0] === 0 && debut.I[1] === 2 && debut.I[2] === 0, debut);
       V('cycle : alerte Espace posée chez l’adversaire sur la galerie qui s’ouvre', alerteI && alerteJ, {alerteI:alertes.I, alerteJ:alertes.J});
       // (Cycle allongé de 1,5 s le 19 novembre 2026 : départs à 9,5 et 10,1 s, fermeture à 17,5 s ; avant 8, 8,6 et 16.)
-      V('cycle J : départ à 9,5 s, impact à 14,5 s', pret(departs('J'), [9.5]) && pret(iJ.map(z => r2(z.t - t0)), [14.5]), {departs:departs('J'), impacts:iJ.map(z => r2(z.t - t0))});
-      V('cycle I : départs à 9,5 et 10,1 s, impacts à 14,5 et 15,1 s', pret(departs('I'), [9.5, 10.1]) && pret(iI.map(z => r2(z.t - t0)), [14.5, 15.1]),
+      // (2 décembre 2026, lot allure : départs à 10,5 et 11,1 s, impacts à 15,5 et 16,1 s, fermeture à 19,5 s.)
+      V('cycle J : départ à 10,5 s, impact à 15,5 s', pret(departs('J'), [10.5]) && pret(iJ.map(z => r2(z.t - t0)), [15.5]), {departs:departs('J'), impacts:iJ.map(z => r2(z.t - t0))});
+      V('cycle I : départs à 10,5 et 11,1 s, impacts à 15,5 et 16,1 s', pret(departs('I'), [10.5, 11.1]) && pret(iI.map(z => r2(z.t - t0)), [15.5, 16.1]),
         {departs:departs('I'), impacts:iI.map(z => r2(z.t - t0))});
       const effOk = id => journal.effets.filter(e => e.type === 'missile' && e.p.galerie && e.p.camp === id).every(e => e.p.duree === 5 && e.p.x0 === (id === 'J' ? gJ : gI).x && e.p.y0 === (id === 'J' ? gJ : gI).y)
         && marqueurs(id).length === departs(id).length && marqueurs(id).every(m => m.p.duree === 5 && m.p.r === (id === 'J' ? gJ : gI).def.galerie.rayon);
@@ -3176,9 +3196,18 @@ function testerGaleries(quoi, numero){
       V('cycle : impact = explosionZone missileGalerie, auteur {camp, est:galerie, galerie:true}, bord 0,5',
         iJ.concat(iI).every(z => z.auteur.est === 'galerie' && z.auteur.galerie === true) && iJ.every(z => z.r === 70 && z.deg === BATIMENTS.aiguille.galerie.degats) && iI.every(z => z.r === 95 && z.deg === BATIMENTS.terrier.galerie.degats),
         iJ.concat(iI).map(z => [z.auteur.camp, z.r, z.deg]));
-      V('cycle : fermeture à 17,5 s, b.galT suit le temps du cycle puis null, b.galN = n puis 0', Math.abs(fermeture.J - 17.5) <= EPS && Math.abs(fermeture.I - 17.5) <= EPS && suiviOk.J && suiviOk.I
+      V('cycle : fermeture à 19,5 s, b.galT suit le temps du cycle puis null, b.galN = n puis 0', Math.abs(fermeture.J - 19.5) <= EPS && Math.abs(fermeture.I - 19.5) <= EPS && suiviOk.J && suiviOk.I
         && gJ.galT === null && gI.galT === null && gJ.galN === 0 && gI.galN === 0 && galerieFermee(gJ) && galerieFermee(gI),
         {fermeture, suiviOk, ecarts:ecarts.slice(0, 4)});
+      // 2 décembre 2026, lot allure : r3d-batiments.js a sa propre table des instants du cycle (noms différents) ; elle doit
+      // dire exactement la même chose que celle du moteur, sans quoi l'image mentirait sur l'état de la galerie.
+      {
+        const C = CYCLE_GALERIE, R = window.R3D && R3D.Batiments && R3D.Batiments.CYCLE_GALERIE;
+        const paires = R ? [[R.ouvert, C.ouverture], [R.sorti, C.sortie], [R.dresse, C.levee], [R.depart, C.departs[0]], [R.depart + R.ecart, C.departs[1]],
+          [R.rabattu, C.rabat], [R.rentre, C.rentree], [R.ferme, C.duree]] : [];
+        V('cycle : le rendu (r3d-batiments.js) et le moteur ont les mêmes instants (ouverture, sortie, levée, deux départs, rabat, rentrée, fermeture)',
+          !!R && paires.every(([a, b]) => Math.abs(a - b) < 1e-9), {rendu:R || null, moteur:C});
+      }
       const dI = pvI - qI.pv, dJ = pvJ - qJ.pv;
       // (Dégâts lus dans la table depuis le 20 novembre 2026 : 1 700 pour l'Aiguille, 900 par Brisant depuis le 1er décembre
       // 2026, lot règles ; 1 200 et 600 du 20 novembre au 1er décembre ; avant, 600 et 330.)
@@ -3186,6 +3215,39 @@ function testerGaleries(quoi, numero){
         {qgI:r1(dI), qgJ:r1(dJ), pointsImpactI:iI.map(z => [Math.round(z.x - qJ.x), Math.round(z.y - qJ.y)])});
       V('dispersion : Aiguille au point visé, Terrier à 45 px au plus', iJ.every(z => z.x === qI.x && z.y === qI.y) && iI.every(z => Math.hypot(z.x - qJ.x, z.y - qJ.y) <= 45.001),
         iI.map(z => r1(Math.hypot(z.x - qJ.x, z.y - qJ.y))));
+    }
+
+    // 3 bis. (2 décembre 2026, lot allure, cahier § 3) L'image dit la règle : à chaque pas (pas irréguliers, liste fixe,
+    // aucun tirage), la trappe est fermée à l'image (R3D.Batiments.poseTrappe, fonction pure du rendu : vantaux à 0)
+    // exactement quand galerieFermee le dit, et décollée d'au moins 3 % sinon. Contrôlé aussi juste avant et juste après
+    // l'ordre (galT = 0). Retrait de la correction (R3D.Batiments.reglageTrappe.entrouvert = 0, avec ou sans
+    // courbe = 'lisse') : ce verdict doit échouer (relevé dans travaux/galeries-allure/RAPPORT-PROGRAMMATION.md).
+    {
+      scene();
+      const gJ = poserGalerie('J'), gI = poserGalerie('I'), qJ = qg('J'), qI = qg('I');
+      gJ.gal.stock = 1; gI.gal.stock = 2;
+      const pose = window.R3D && R3D.Batiments && R3D.Batiments.poseTrappe;
+      const PAS = [0.013, 0.05, 0.097, 0.031, 0.2, 0.004, 0.071, 0.15, 0.033];
+      const bilan = {pas:0, desaccords:0, exemples:[], ouvMin:Infinity};
+      const controler = () => {
+        for(const g of [gJ, gI]){
+          const p = pose(g.galT, g.galN), fermeImage = p.vantaux === 0;
+          bilan.pas++;
+          if(fermeImage !== galerieFermee(g)){ bilan.desaccords++; if(bilan.exemples.length < 4) bilan.exemples.push([g.camp, g.galT === null ? null : r2(g.galT), r2(p.vantaux)]); }
+          else if(!fermeImage) bilan.ouvMin = Math.min(bilan.ouvMin, p.vantaux);
+        }
+      };
+      if(pose){
+        controler();
+        executerOrdre('J', {type:'tirGalerie', id:gJ.id, x:qI.x, y:qI.y});
+        executerOrdre('I', {type:'tirGalerie', id:gI.id, x:qJ.x, y:qJ.y});
+        controler();
+        const t0 = temps; let k = 0;
+        while(temps - t0 < CYCLE_GALERIE.duree + 1.5){ miseAJour(PAS[k++ % PAS.length]); controler(); }
+      }
+      V('image ⇔ règle (hôte) : à chaque pas irrégulier, trappe fermée à l’image exactement quand galerieFermee est vraie, décollée d’au moins 3 % sinon',
+        !!pose && bilan.desaccords === 0 && bilan.ouvMin >= 0.03 - 1e-9 && bilan.pas > 300,
+        {pas:bilan.pas, desaccords:bilan.desaccords, exemples:bilan.exemples, ouvertureMin:Number.isFinite(bilan.ouvMin) ? r2(bilan.ouvMin) : null});
     }
 
     // 4. Dégâts : collecteur de 520 PV au centre d'une salve du Terrier (survit) ; son camp et ses alliés épargnés.
@@ -3269,7 +3331,7 @@ function testerGaleries(quoi, numero){
       V('ouverte : vulnérable (peutCibler, infliger, explosionZone)', peutCibler(u2, gJ) && dInf === 100 && dZone > 0, {peutCibler:peutCibler(u2, gJ), infliger:dInf, zone:r1(dZone)});
       u2.mort = true;
       // Grêle de I à 380 px : une salve tirée 4,5 s avant la fermeture (arrivée avant elle) porte ; une salve tirée
-      // 1 s avant la fermeture (17,5 s depuis le 19 novembre 2026 ; 11,5 et 15 s avec l'ancien cycle de 16 s) est
+      // 1 s avant la fermeture (19,5 s depuis le 2 décembre 2026, 17,5 s depuis le 19 novembre ; 11,5 et 15 s avec l'ancien cycle de 16 s) est
       // encore en vol à la fermeture et se perd.
       const grele = unite('grele', 'I', gJ.x + 380, gJ.y); grele.recharge = 1e9;
       while(temps - t0 < CYCLE_GALERIE.duree - 4.5 - 1e-6) miseAJour(DT);
@@ -3463,7 +3525,9 @@ function testerGaleries(quoi, numero){
       const rJ = executerOrdre('J', {type:'tirGalerie', id:gJ.id, x:qI.x, y:qI.y}), rI = executerOrdre('I', {type:'tirGalerie', id:gI.id, x:qJ.x, y:qJ.y});
       const t0 = temps, debut = [gJ.galN, gJ.galLourd, gJ.gal.lourd, gI.galN, gI.galLourd, gI.gal.lourd, gI.gal.n];
       const pasI = pasIrreguliers(43), suivi = {J:true, I:true}, fermeture = {J:null, I:null};
-      while(temps - t0 < 19.5){
+      // (2 décembre 2026, lot allure : fenêtre portée de 19,5 à 20,5 s, soit toujours départ + 10 s ; elle couvre la
+      // fermeture, désormais à 19,5 s.)
+      while(temps - t0 < 20.5){
         miseAJour(pasI());
         for(const [id, g] of [['J', gJ], ['I', gI]]){
           if(fermeture[id] !== null) continue;
@@ -3476,11 +3540,11 @@ function testerGaleries(quoi, numero){
       const explosions = journal.effets.filter(e => e.type === 'explosion' && e.p.grande);
       const impacts = id => journal.zones.filter(z => z.arme === 'missileGalerie' && z.auteur && z.auteur.camp === id);
       const mJ = missiles('J'), mI = missiles('I'), iJ = impacts('J'), iI = impacts('I');
-      V('lourd : tir accepté, un seul lanceur même pour Karsk (galN 1, n 1), galLourd vrai tout le cycle puis faux à la fermeture (17,5 s)',
-        rJ.ok && rI.ok && debut.join() === '1,true,0,1,true,0,1' && suivi.J && suivi.I && dansPas(fermeture.J, 17.5) && dansPas(fermeture.I, 17.5) && !gJ.gal.cycleLourd && !gI.gal.cycleLourd,
+      V('lourd : tir accepté, un seul lanceur même pour Karsk (galN 1, n 1), galLourd vrai tout le cycle puis faux à la fermeture (19,5 s)',
+        rJ.ok && rI.ok && debut.join() === '1,true,0,1,true,0,1' && suivi.J && suivi.I && dansPas(fermeture.J, 19.5) && dansPas(fermeture.I, 19.5) && !gJ.gal.cycleLourd && !gI.gal.cycleLourd,
         {debut, suivi, fermeture});
-      V('lourd à pas irréguliers : un missile par galerie (lourd:true, galerie:1, durée 8, depuis la galerie), départ à 9,5 s, impact 8 s plus tard ; marqueur et explosion au rayon du lourd',
-        mJ.length === 1 && mI.length === 1 && [mJ[0], mI[0]].every(e => e.p.lourd === true && e.p.galerie === 1 && e.p.duree === 8 && dansPas(e.t - t0, 9.5))
+      V('lourd à pas irréguliers : un missile par galerie (lourd:true, galerie:1, durée 8, depuis la galerie), départ à 10,5 s, impact 8 s plus tard ; marqueur et explosion au rayon du lourd',
+        mJ.length === 1 && mI.length === 1 && [mJ[0], mI[0]].every(e => e.p.lourd === true && e.p.galerie === 1 && e.p.duree === 8 && dansPas(e.t - t0, 10.5))
         && mJ[0].p.x0 === gJ.x && mI[0].p.y0 === gI.y && iJ.length === 1 && iI.length === 1 && dansPas(iJ[0].t - mJ[0].t, 8) && dansPas(iI[0].t - mI[0].t, 8)
         && marqueurs('J').length === 1 && marqueurs('J')[0].p.r === 130 && marqueurs('J')[0].p.duree === 8 && marqueurs('I')[0].p.r === 160
         && explosions.some(e => e.p.r === 130) && explosions.some(e => e.p.r === 160),
@@ -3544,7 +3608,7 @@ function testerGaleries(quoi, numero){
   // ----------------------------------------------------------------- riposte et esquive (lot 2, 19 novembre 2026)
   // Scènes courtes (cahier § 9.4 et 9.5) : règle du temps restant pour les pouvoirs (Facile et Ultra), petit
   // pouvoir et super-arme sur une galerie ouverte selon le niveau, contre-tir décidé par l'ordinateur lui-même
-  // (sa boucle de réflexion tourne), limite des 2,5 s, tir ordinaire jamais gaspillé sur une galerie qui se
+  // (sa boucle de réflexion tourne), limite des 3,5 s (2,5 s avant le lot allure du 2 décembre 2026), tir ordinaire jamais gaspillé sur une galerie qui se
   // refermera, esquive de Difficile (et pas de Normale).
   function essaisRiposte(){
     const bats = id => ents.filter(e => e.camp === id && e.est === 'batiment' && !e.mort);
@@ -3563,8 +3627,8 @@ function testerGaleries(quoi, numero){
 
     // 1. Temps restant (tous niveaux) : Facile (pouvoirsIA, meilleurGroupe) et Ultra (meilleureZoneUltra).
     //    Galerie de I loin de sa base, un conscrit à côté : densité 3 (seuil du petit pouvoir) avec la galerie,
-    //    1 sans elle. À galT ≈ 3, la Frappe (impact à 1,2 s) peut la toucher ; à 1,5 s de la fermeture (galT ≈ 16
-    //    depuis le cycle de 17,5 s du 19 novembre 2026, 14,5 avant ; moins que 1,2 + 1), non.
+    //    1 sans elle. À galT ≈ 3, la Frappe (impact à 1,2 s) peut la toucher ; à 1,5 s de la fermeture (galT ≈ 18
+    //    depuis le cycle de 19,5 s du 2 décembre 2026, 16 avec celui de 17,5 s, 14,5 avant ; moins que 1,2 + 1), non.
     {
       scene();
       const gI = poserLoin('I', 650);
@@ -3648,7 +3712,8 @@ function testerGaleries(quoi, numero){
       const pvAvant = gJ.pv;
       const ok = executerOrdre('J', {type:'tirGalerie', id:gJ.id, x:qg('I').x, y:qg('I').y}).ok, t0 = temps;
       let fermeT = null;
-      while(temps - t0 < 20){ miseAJour(DT); if(fermeT === null && gJ.galT === null) fermeT = temps; }
+      // (2 décembre 2026, lot allure : 20 → 22 s, soit toujours fermeture + 2,5 s.)
+      while(temps - t0 < 22){ miseAJour(DT); if(fermeT === null && gJ.galT === null) fermeT = temps; }
       const ct = journalIA('I').find(l => l.quoi === 'contreTir');
       const coups = (journal.degats.get(gJ.id) || []).filter(parGalerie);
       // (1er décembre 2026, lot règles, seconde passe, décision de l'orchestrateur : à 900 par missile, la salve peut
@@ -3672,9 +3737,11 @@ function testerGaleries(quoi, numero){
       journal = null;
     }
 
-    // 4. Limite du contre-tir : Halden Difficile (K, un missile) contre la galerie de I ouverte depuis 2,3 s
-    //    (14,5 + 0,5 < 15,2 restantes, cycle de 17,5 s ; 13 + 0,5 < 13,7 avec celui de 16 s) : tir ; depuis 2,7 s :
-    //    pas de tir. Karsk (deux missiles) : 1,9 s au plus. Limites inchangées par l'allongement du cycle.
+    // 4. Limite du contre-tir : Halden Difficile (K, un missile) contre la galerie de I ouverte depuis 3,3 s
+    //    (15,5 + 0,5 < 16,2 restantes, cycle de 19,5 s) : tir ; depuis 3,7 s : pas de tir. Karsk (deux missiles) : 2,9 s
+    //    au plus (essais à 2,8 et 3,2 s). 2 décembre 2026, lot allure : limites portées de 2,5 et 1,9 s à 3,5 et 2,9 s
+    //    (départ +1 s, fermeture +2 s) ; les quatre essais glissent d'une seconde avec elles (avant : 2,3 / 2,7 et 1,8 / 2,2),
+    //    à la même distance de la limite (± 0,2 s pour Halden, − 0,1 / + 0,3 s pour Karsk).
     {
       const essai = (camp, a) => {
         scene();
@@ -3686,13 +3753,14 @@ function testerGaleries(quoi, numero){
         riposteGalerieIA(camp, camps[camp], bats(camp));
         return {galT, tir:g.gal.t0 !== null};
       };
-      const h23 = essai('K', 2.3), h27 = essai('K', 2.7), k18 = essai('I', 1.8), k22 = essai('I', 2.2);
-      V('contre-tir : seulement si le dernier missile arrive avant la fermeture adverse (Halden : avant 2,5 s d’ouverture ; Karsk, deux missiles : avant 1,9 s)',
-        h23.tir && !h27.tir && k18.tir && !k22.tir, {halden:[h23, h27], karsk:[k18, k22]});
+      const h33 = essai('K', 3.3), h37 = essai('K', 3.7), k28 = essai('I', 2.8), k32 = essai('I', 3.2);
+      V('contre-tir : seulement si le dernier missile arrive avant la fermeture adverse (Halden : avant 3,5 s d’ouverture ; Karsk, deux missiles : avant 2,9 s)',
+        h33.tir && !h37.tir && k28.tir && !k32.tir, {halden:[h33, h37], karsk:[k28, k32]});
     }
 
     // 5. Tir ordinaire (§ 9.3, correction de l'étape 1) : une galerie ouverte depuis 5 s n'est plus une cible
-    //    (refermée avant l'impact, 14,5 s plus tard ; 13 s avec l'ancien cycle) ; ouverte depuis 1 s, elle l'est.
+    //    (refermée avant l'impact, 15,5 s plus tard depuis le 2 décembre 2026 ; 14,5 s puis 13 s avec les cycles
+    //    d'avant) ; ouverte depuis 1 s, elle l'est.
     {
       scene();
       const gI = poserLoin('I', 650);
@@ -4189,15 +4257,19 @@ function testerDefense(quoi, numero){
       bJ.para.stock = stockJ; gI.gal.stock = missiles;
       return {bJ, gI, cible:qg('J')};
     };
-    // Cycle : ordre de tir de I sur (x, y), réponse de J (undefined : aucune), 17,6 s de jeu ; pendant(t) appelée
+    // Cycle : ordre de tir de I sur (x, y), réponse de J (undefined : aucune), 18,6 s de jeu ; pendant(t) appelée
     // à chaque pas.
+    // 2 décembre 2026, lot allure : cycle de 19,5 s, départs à 10,5 et 11,1 s. Toutes les dates de cette série
+    // (départs, rencontres, impacts, relevés, durée de jeu 17,6 → 18,6 s) glissent de +1 s, comme le départ. (Pas +2 s
+    // pour la durée de jeu : un résultat reste lisible 6 s, DUREE_RESULTAT ; « réussie » lue en fin de jeu, 5,1 s après
+    // la rencontre, aurait été effacée à 6,1 s. La galerie n'est pas encore refermée à la fin : aucun verdict ne le lit.)
     const cycle = (gI, x, y, reponse, pendant) => {
       ecouter();
       const ordre = executerOrdre('I', {type:'tirGalerie', id:gI.id, x, y}), t0 = temps;
       const p0 = propositionEnCours('J');
       const rep = reponse === undefined ? null : executerOrdre('J', {type:'repondreInterception', oui:reponse});
       const issues = [], A = {};
-      for(let k = 0; k < Math.round(17.6/DT); k++){
+      for(let k = 0; k < Math.round(18.6/DT); k++){
         miseAJour(DT);
         const t = temps - t0;
         if(pendant) pendant(t, A);
@@ -4221,19 +4293,19 @@ function testerDefense(quoi, numero){
       // (Le marqueur est relevé juste avant et juste après la rencontre : à la fin du cycle, il aurait expiré de toute façon.)
       const marqueur = () => { const m = journal.effets.find(e => e.type === 'marqueur' && e.p.pouvoir === 'galerie'); return m ? m.f.vie : null; };
       const pvQG = cible.pv, c = cycle(gI, cible.x, cible.y, true, (t, A) => {
-        if(A.stock95 == null && t >= 9.6) A.stock95 = bJ.para.stock;
-        if(A.vieAvant == null && t >= 12.3) A.vieAvant = marqueur();
-        if(A.vieApres == null && t >= 12.7) A.vieApres = marqueur();
+        if(A.stock95 == null && t >= 10.6) A.stock95 = bJ.para.stock;
+        if(A.vieAvant == null && t >= 13.3) A.vieAvant = marqueur();
+        if(A.vieApres == null && t >= 13.7) A.vieApres = marqueur();
       });
       forcees = {};
       V('réussite : proposition à l’ordre de tir (sans réponse, 1 missile, 25 % sans radar), réponse acceptée',
         c.ordre.ok && c.p0 && c.p0.reponse === null && c.p0.n === 1 && c.p0.radars === 0 && orig.chancesInterception('J') === 25 && c.rep && c.rep.ok, {p0:c.p0, rep:c.rep});
-      V('réussite : un intercepteur au départ (9,5 s, rencontre à 3 s), une munition dépensée, b.intT posé', c.inter.length === 1 && Math.abs(c.inter[0].t - 9.5) <= EPS && c.inter[0].duree === 3
+      V('réussite : un intercepteur au départ (10,5 s, rencontre à 3 s), une munition dépensée, b.intT posé', c.inter.length === 1 && Math.abs(c.inter[0].t - 10.5) <= EPS && c.inter[0].duree === 3
         && c.inter[0].reussi === true && c.A.stock95 === 1 && bJ.para.stock === 1 && typeof bJ.intT === 'number', {inter:c.inter, stock:bJ.para.stock, intT:bJ.intT});
       V('réussite : missile abattu (abattuA = 3), aucun impact, QG intact, marqueur effacé', c.missiles.length === 1 && c.missiles[0].abattuA === 3 && c.impacts.length === 0
         && cible.pv === pvQG && c.marqueurs.length === 1 && c.A.vieAvant > 1 && c.A.vieApres <= 0,
         {abattuA:c.missiles.map(m => m.abattuA), impacts:c.impacts, marqueur:[c.A.vieAvant, c.A.vieApres].map(v => v == null ? v : r2(v))});
-      V('réussite : issue « en vol » puis « réussie » à la rencontre (12,5 s) ; messages au défenseur et au tireur', issueA(c, 12.4) === 'enVol' && issueA(c, 12.7) === 'reussie'
+      V('réussite : issue « en vol » puis « réussie » à la rencontre (13,5 s) ; messages au défenseur et au tireur', issueA(c, 13.4) === 'enVol' && issueA(c, 13.7) === 'reussie'
         && c.msg('J', /Interception réussie/) === 1 && c.msg('I', /Missile intercepté/) === 1, {issues:c.issues});
     }
     // B. Échec (0 %).
@@ -4242,8 +4314,8 @@ function testerDefense(quoi, numero){
       forcees = {J:0};
       const pvQG = cible.pv, c = cycle(gI, cible.x, cible.y, true);
       forcees = {};
-      V('échec : intercepteur tiré, munition dépensée, impact à 14,5 s, QG touché, « manquée »', c.inter.length === 1 && c.inter[0].reussi === false && bJ.para.stock === 1
-        && c.impacts.length === 1 && Math.abs(c.impacts[0] - 14.5) <= EPS && cible.pv < pvQG && issueA(c, 12.7) === 'manquee' && c.msg('J', /Interception manquée/) === 1 && c.msg('I', /intercepté/) === 0,
+      V('échec : intercepteur tiré, munition dépensée, impact à 15,5 s, QG touché, « manquée »', c.inter.length === 1 && c.inter[0].reussi === false && bJ.para.stock === 1
+        && c.impacts.length === 1 && Math.abs(c.impacts[0] - 15.5) <= EPS && cible.pv < pvQG && issueA(c, 13.7) === 'manquee' && c.msg('J', /Interception manquée/) === 1 && c.msg('I', /intercepté/) === 0,
         {inter:c.inter, impacts:c.impacts, issues:c.issues});
     }
     // C. Hors zone : point d'impact à plus de 560 px (plus la dispersion) de la batterie.
@@ -4252,7 +4324,7 @@ function testerDefense(quoi, numero){
       const loin = Math.hypot(p.x - bJ.x, p.y - bJ.y);
       const c = cycle(gI, p.x, p.y, true);
       V('hors zone : rien de tiré ni dépensé, l’impact a lieu, issue « horsZone »', loin > 560 + 45 && c.inter.length === 0 && bJ.para.stock === 2 && c.impacts.length === 1
-        && issueA(c, 10) === 'horsZone' && c.msg('J', /hors de la zone/) === 1, {distance:Math.round(loin), impacts:c.impacts, issues:c.issues});
+        && issueA(c, 11) === 'horsZone' && c.msg('J', /hors de la zone/) === 1, {distance:Math.round(loin), impacts:c.impacts, issues:c.issues});
     }
     // D. Sans autorisation (aucune réponse), puis « laisser passer ».
     for(const reponse of [undefined, false]){
@@ -4264,7 +4336,7 @@ function testerDefense(quoi, numero){
     {
       const {gI, cible} = prepa(0, 1), c = cycle(gI, cible.x, cible.y, true);
       V('sans munition : réponse acceptée, rien de tiré, l’impact a lieu, issue « sansMunition »', c.rep && c.rep.ok && c.inter.length === 0 && c.impacts.length === 1
-        && issueA(c, 10) === 'sansMunition' && c.msg('J', /Aucune munition prête/) === 1, {impacts:c.impacts, issues:c.issues});
+        && issueA(c, 11) === 'sansMunition' && c.msg('J', /Aucune munition prête/) === 1, {impacts:c.impacts, issues:c.issues});
     }
     // F. Salve de deux missiles : deux munitions → deux tirs ; une seule → un sur deux.
     {
@@ -4273,23 +4345,23 @@ function testerDefense(quoi, numero){
       const c = cycle(gI, cible.x, cible.y, true);
       forcees = {};
       const r = resultatInterception('J');
-      V('salve : deux munitions, deux intercepteurs (9,5 et 10,1 s), aucun impact, « réussie »', c.p0.n === 2 && c.inter.length === 2 && Math.abs(c.inter[1].t - 10.1) <= EPS && bJ.para.stock === 0
-        && c.impacts.length === 0 && issueA(c, 13.2) === 'reussie', {inter:c.inter, issues:c.issues, r});
+      V('salve : deux munitions, deux intercepteurs (10,5 et 11,1 s), aucun impact, « réussie »', c.p0.n === 2 && c.inter.length === 2 && Math.abs(c.inter[1].t - 11.1) <= EPS && bJ.para.stock === 0
+        && c.impacts.length === 0 && issueA(c, 14.2) === 'reussie', {inter:c.inter, issues:c.issues, r});
       const P = prepa(1, 2);
       forcees = {J:100};
       const c2 = cycle(P.gI, P.cible.x, P.cible.y, true);
       forcees = {};
-      V('salve : une seule munition, un abattu sur deux, un impact (15,1 s), « partielle »', c2.inter.length === 1 && P.bJ.para.stock === 0 && c2.impacts.length === 1
-        && Math.abs(c2.impacts[0] - 15.1) <= EPS && issueA(c2, 13.2) === 'partielle', {inter:c2.inter, impacts:c2.impacts, issues:c2.issues});
+      V('salve : une seule munition, un abattu sur deux, un impact (16,1 s), « partielle »', c2.inter.length === 1 && P.bJ.para.stock === 0 && c2.impacts.length === 1
+        && Math.abs(c2.impacts[0] - 16.1) <= EPS && issueA(c2, 14.2) === 'partielle', {inter:c2.inter, impacts:c2.impacts, issues:c2.issues});
     }
     // Corrections du 20 novembre 2026 (constats du contrôle du lot A).
     {
       // Salve : le caisson ne retombe pas au second tir (b.intT reste l'heure du premier).
       const {bJ, gI, cible} = prepa(2, 2);
       forcees = {J:100};
-      const c = cycle(gI, cible.x, cible.y, true, (t, A) => { if(t >= 10.3 && A.intT === undefined) A.intT = r2(bJ.intT - (temps - t)); });
+      const c = cycle(gI, cible.x, cible.y, true, (t, A) => { if(t >= 11.3 && A.intT === undefined) A.intT = r2(bJ.intT - (temps - t)); });
       forcees = {};
-      V('salve : le caisson reste levé au second tir (b.intT garde l’heure du premier, 9,5 s)', c.inter.length === 2 && Math.abs(c.A.intT - 9.5) <= EPS, {intT:c.A.intT, inter:c.inter});
+      V('salve : le caisson reste levé au second tir (b.intT garde l’heure du premier, 10,5 s)', c.inter.length === 2 && Math.abs(c.A.intT - 10.5) <= EPS, {intT:c.A.intT, inter:c.inter});
     }
     {
       // Deux galeries adverses à la suite : deux propositions ouvertes, I et L valent pour toutes.
@@ -4323,7 +4395,7 @@ function testerDefense(quoi, numero){
       forcees = {};
       const rJ = Object.values(camps.J.interception.resultats)[0] || null;
       V('alliés : J sans munition, K abat au départ ; J compte le missile abattu par un allié (« réussie », pas « sans munition »)',
-        c.inter.length === 1 && c.inter[0].camp === 'K' && c.inter[0].t === 9.5 && c.impacts.length === 0 && rJ && rJ.sansMunition === 0 && rJ.parAllie === 1 && issueA(c, 13.2) === 'reussie',
+        c.inter.length === 1 && c.inter[0].camp === 'K' && c.inter[0].t === 10.5 && c.impacts.length === 0 && rJ && rJ.sansMunition === 0 && rJ.parAllie === 1 && issueA(c, 14.2) === 'reussie',
         {inter:c.inter, rJ, issues:c.issues});
     }
     {
@@ -4334,12 +4406,12 @@ function testerDefense(quoi, numero){
       ecouter();
       executerOrdre('I', {type:'tirGalerie', id:gI.id, x:cible.x, y:cible.y}); executerOrdre('J', {type:'repondreInterception', oui:true});
       const t0 = temps; let k = 0;
-      while(temps - t0 < 17.6) miseAJour([0.016, 0.031, 0.05, 0.021][k++ % 4]);
+      while(temps - t0 < 18.6) miseAJour([0.016, 0.031, 0.05, 0.021][k++ % 4]);   // (17,6 → 18,6 s, lot allure)
       forcees = {};
       const inter = journal.effets.filter(e => e.type === 'intercepteur').map(e => ({t:r2(e.t - t0), camp:e.p.camp, duree:r2(e.p.duree)}));
       const impacts = journal.zones.filter(z => z.arme === 'missileGalerie').length;
       V('alliés, pas de temps irrégulier : K tire quand même après la rencontre manquée de J, et abat',
-        inter.length === 2 && inter[1].camp === 'K' && inter[1].t >= 12.4 && inter[1].t <= 12.7 && impacts === 0 && bK.para.stock === 1, {inter, impacts, stockK:bK.para.stock});
+        inter.length === 2 && inter[1].camp === 'K' && inter[1].t >= 13.4 && inter[1].t <= 13.7 && impacts === 0 && bK.para.stock === 1, {inter, impacts, stockK:bK.para.stock});
     }
     {
       // Radar perdu : attente, puis deux reconstructions au plus (fonction de lecture radarPermisIA).
@@ -4371,9 +4443,9 @@ function testerDefense(quoi, numero){
         forcees = {};
         const rJ = c.issues.length ? c.issues[c.issues.length - 1][1] : null;
         const rK = (camps.K.interception && Object.values(camps.K.interception.resultats)[0]) || null;
-        if(cJ === 0) V('alliés : J manque, K (son allié) ne tire qu’à la rencontre manquée de J (12,5 s, rencontre 1,5 s plus tard) et abat ; pas d’impact ; J lit « réussie » (abattu par un allié)',
-          c.A.repK === true && c.inter.length === 2 && c.inter[0].camp === 'J' && !c.inter[0].reussi && c.inter[1].camp === 'K' && c.inter[1].t === 12.5 && Math.abs(c.inter[1].duree - 1.5) < 1e-6 && c.inter[1].reussi
-          && c.impacts.length === 0 && bJ.para.stock === 1 && bK.para.stock === 1 && issueA(c, 12.7) === 'manquee' && issueA(c, 13.2) === 'manquee' && issueA(c, 14.2) === 'reussie' && c.msg('J', /Notre allié a abattu/) === 1,
+        if(cJ === 0) V('alliés : J manque, K (son allié) ne tire qu’à la rencontre manquée de J (13,5 s, rencontre 1,5 s plus tard) et abat ; pas d’impact ; J lit « réussie » (abattu par un allié)',
+          c.A.repK === true && c.inter.length === 2 && c.inter[0].camp === 'J' && !c.inter[0].reussi && c.inter[1].camp === 'K' && c.inter[1].t === 13.5 && Math.abs(c.inter[1].duree - 1.5) < 1e-6 && c.inter[1].reussi
+          && c.impacts.length === 0 && bJ.para.stock === 1 && bK.para.stock === 1 && issueA(c, 13.7) === 'manquee' && issueA(c, 14.2) === 'manquee' && issueA(c, 15.2) === 'reussie' && c.msg('J', /Notre allié a abattu/) === 1,
           {repK:c.A.repK, inter:c.inter, issuesJ:c.issues, stocks:[bJ.para.stock, bK.para.stock]});
         else V('alliés : J abat, K n’a pas à tirer (munition gardée) et compte le missile abattu par son allié',
           c.inter.length === 1 && c.inter[0].camp === 'J' && c.impacts.length === 0 && bK.para.stock === 2 && rK && rK.parAllie === 1 && rJ === 'reussie',
@@ -4442,7 +4514,7 @@ function testerDefense(quoi, numero){
       ecouter();
       const r = executerOrdre('J', {type:'tirGalerie', id:gJ.id, x:qI.x, y:qI.y});
       const p = camps.I.interception && Object.values(camps.I.interception.propositions).find(x => x.galerie === gJ.id);
-      pas(11);
+      pas(12);   // (11 → 12 s le 2 décembre 2026, lot allure : départ à 10,5 s au lieu de 9,5)
       const tirs = journal.effets.filter(e => e.type === 'intercepteur' && e.p.camp === 'I').length;
       V('ordinateur : autorise d’office l’interception et tire au départ du missile', r.ok && p && p.reponse === true && tirs === 1,
         {ordre:r.ok || r.motif, reponse:p && p.reponse, tirs, galerie:gJpos, galerieMorte:gJ.mort, campJ:camps.J.elimine ? 'éliminé' : 'en jeu', t:r1(temps)});
@@ -4563,7 +4635,10 @@ function testerDefense(quoi, numero){
       const debut = {galN:gI.galN, galLourd:gI.galLourd === true, n:gI.gal.n, lourd:gI.gal.lourd};
       const rep = reponse === undefined ? null : executerOrdre('J', {type:'repondreInterception', oui:reponse});
       const issues = [], A = {}, pasI = pasIrreguliers(graine);
-      while(temps - t0 < 19.5){
+      // (2 décembre 2026, lot allure : 19,5 → 20,5 s de jeu, soit toujours départ + 10 s, comme toutes les dates de la série
+      // qui glissent de +1 s ; la galerie, fermée à 19,5 s, l'est donc encore à la fin. Relevé des chances dès le départ,
+      // 10,5 s au lieu de 9,5.)
+      while(temps - t0 < 20.5){
         miseAJour(pasI());
         const t = temps - t0;
         if(pendant) pendant(t, A);
@@ -4576,7 +4651,7 @@ function testerDefense(quoi, numero){
         impacts:journal.zones.filter(z => z.arme === 'missileGalerie').map(z => r2(z.t - t0)),
         inter:journal.effets.filter(e => e.type === 'intercepteur').map(e => ({t:r2(e.t - t0), camp:e.p.camp, duree:r2(e.p.duree), reussi:e.p.reussi, x0:e.p.x0, lourd:e.p.lourd === true, h:Math.round(e.p.h)})),
         missiles:journal.effets.filter(e => e.type === 'missile' && e.p.galerie).map(e => ({t:r2(e.t - t0), duree:e.p.duree, lourd:e.p.lourd === true, abattuA:e.f.abattuA})),
-        chances:journal.chances.filter(c => c.t >= t0 + 9.5 - 1e-6).map(c => ({t:r2(c.t - t0), camp:c.camp, genre:c.genre, vrai:r1(c.vrai)})),
+        chances:journal.chances.filter(c => c.t >= t0 + 10.5 - 1e-6).map(c => ({t:r2(c.t - t0), camp:c.camp, genre:c.genre, vrai:r1(c.vrai)})),
         msg:(camp, re) => journal.messages.filter(m => m.camp === camp && re.test(m.texte)).length, rel};
     };
     const premiere = (c, issue) => { const x = c.issues.find(([, is]) => is === issue); return x ? x[0] : null; };
@@ -4591,8 +4666,8 @@ function testerDefense(quoi, numero){
         c.ordre.ok && c.p0 && c.p0.genre === 'zenith' && c.p0.lourd === true && c.p0.chances === 15 && c.p0.radars === 0 && c.p0.n === 1 && c.debut.galN === 1 && c.debut.galLourd && c.debut.lourd === 0
         && c.A.galLourdPendant === true && P.gI.galLourd === false && c.msg('J', /ouverture : missile lourd/) === 1,
         {p0:c.p0 && {genre:c.p0.genre, lourd:c.p0.lourd, chances:c.p0.chances, n:c.p0.n}, debut:c.debut, galLourdPendant:c.A.galLourdPendant, apres:P.gI.galLourd});
-      V('lot B, Zénith à pas irréguliers : tir au départ (9,5 s), une munition, rencontre à 5 s de vol (abattuA 5), « réussie » 5 s après le tir ; aucun impact',
-        c.missiles.length === 1 && m.lourd && m.duree === 8 && dansPas(m.t, 9.5) && c.inter.length === 1 && dansPas(i0.t, 9.5) && i0.duree === 5 && i0.reussi && i0.lourd && i0.x0 === P.bZ.x
+      V('lot B, Zénith à pas irréguliers : tir au départ (10,5 s), une munition, rencontre à 5 s de vol (abattuA 5), « réussie » 5 s après le tir ; aucun impact',
+        c.missiles.length === 1 && m.lourd && m.duree === 8 && dansPas(m.t, 10.5) && c.inter.length === 1 && dansPas(i0.t, 10.5) && i0.duree === 5 && i0.reussi && i0.lourd && i0.x0 === P.bZ.x
         && m.abattuA === 5 && P.bZ.para.stock === 1 && reussie !== null && dansPas(reussie - i0.t, 5) && premiere(c, 'enVol') !== null && c.impacts.length === 0 && P.cible.pv === pv
         && c.msg('J', /Interception réussie/) === 1 && c.msg('I', /intercepté/) === 1,
         {missiles:c.missiles, inter:c.inter, issues:c.issues, impacts:c.impacts, stock:P.bZ.para.stock});
@@ -6836,9 +6911,12 @@ function testerRegles(quoi){
       {legerA:deg('léger Aiguille'), lourdA:deg('lourd Aiguille'), salveT:deg('salve Terrier'), lourdT:deg('lourd Terrier')});
   }
   // Une série : partie neuve, galerie du tireur posée près de son QG ; chaque cible posée à pleins PV au milieu du couloir
-  // (immeuble occupé et extracteur tenu : ceux de la carte), un tir au centre, 19,5 s de jeu (impact du léger à 14,5 ou
-  // 15,1 s, du lourd à 17,5 s), relevé, cible retirée. Galerie visée : ouverte 4 s après notre ordre (tir sur elle-même :
-  // une explosion épargne son propre camp), donc ouverte de 4 à 21,5 s.
+  // (immeuble occupé et extracteur tenu : ceux de la carte), un tir au centre, 20,5 s de jeu (impact du léger à 15,5 ou
+  // 16,1 s, du lourd à 18,5 s), relevé, cible retirée. Galerie visée : ouverte 4 s après notre ordre (tir sur elle-même :
+  // une explosion épargne son propre camp), donc ouverte de 4 à 23,5 s.
+  // (2 décembre 2026, lot allure : cycle de 19,5 s ; 19,5 s de jeu portés à 20,5, toujours départ + 10 s, pour que la
+  // galerie du tireur soit refermée avant la cible suivante. Avant : impacts à 14,5 / 15,1 / 17,5 s, galerie visée
+  // ouverte de 4 à 21,5 s.)
   function serie(S){
     optionGaleries = true;
     scene();
@@ -6868,7 +6946,7 @@ function testerRegles(quoi){
         if(S.lourd) gS.gal.lourd = 1; else gS.gal.stock = gS.def.galerie.lanceurs;
         const ordre = executerOrdre(S.camp, {type:'tirGalerie', id:gS.id, x:b.x, y:b.y}).ok;
         const t0 = temps; let ouverteImpact;
-        while(temps - t0 < 19.5){
+        while(temps - t0 < 20.5){
           const pvAvant = b.pv;
           miseAJour(DT);
           if(tg && !tg.gal.t0 && !tg.mort && temps - t0 >= 4 && temps - t0 < 4 + DT*1.5){ tg.gal.stock = 1; executerOrdre(tg.camp, {type:'tirGalerie', id:tg.id, x:tg.x, y:tg.y}); }

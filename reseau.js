@@ -1106,7 +1106,7 @@ function memeBat(a, b){
   return !a.rally || (a.rally[0] === b.rally[0] && a.rally[1] === b.rally[1]);
 }
 const age = (h, tq) => (h >= 0 && tq - h >= 0 && tq - h <= 255) ? tq - h : -1;
-const age16 = (h, tq) => (h >= 0 && tq - h >= 0 && tq - h <= 65535) ? tq - h : -1;   // cycle d'une galerie (17,5 s = 875)
+const age16 = (h, tq) => (h >= 0 && tq - h >= 0 && tq - h <= 65535) ? tq - h : -1;   // cycle d'une galerie (19,5 s = 975 depuis le 2 décembre 2026, lot allure ; 17,5 s = 875 avant : format inchangé)
 
 function ecrireUnite(w, q, nouveau, tq){
   const at = age(q.tir, tq), ar = age(q.rec, tq), ap = age(q.rep, tq);
