@@ -3515,7 +3515,9 @@
       for(const tb of T.tables){
         const engagee = tb.charge === 'lourd' ? lourd : tb.charge === 'leger' ? !lourd && tb.rang < n : tb.rang < n;
         if(!engagee) continue;
-        for(const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) fg(tb.x + sx*tb.lx*0.8, sz*tb.lz*0.8, T.margelle + 0.5, 0.8);
+        // (Relecture du 2 décembre 2026 : émise aux coins de la table, au ras de la fosse sombre, elle ne se voyait
+        // presque pas chez Halden. Elle sort maintenant au bord extérieur de la table, plus haut et plus fournie.)
+        for(const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) fg(tb.x + sx*tb.lx*1.15, sz*tb.lz*1.15, T.margelle + 2.5, T.tables.length > 1 ? 1.6 : 3);
       }
     }
     // 3. Fermeture : souffle de poussière discret le long des bords, peu avant que les vantaux claquent

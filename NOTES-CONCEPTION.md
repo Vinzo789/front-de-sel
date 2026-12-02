@@ -1809,8 +1809,8 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   qui joue avec la case cochée (`e9dcb24e`) ne change pas parce qu'aucun missile n'y est tiré : **elle ne prouve
   rien sur les 19,5 s**. Case décochée, rien ne s'exécute du changement.
 - **Série « missiles »** (douze parties d'ordinateurs avec galeries données au départ, 900 s ; rapportée par
-  l'agent, trois parties sur douze rejouées par l'orchestrateur avec les mêmes empreintes `42d4e7f7`, `24d42fed`,
-  `4d2f152c`) : avant → après, **91 → 86 missiles légers partis, 41 → 33 bâtiments détruits par missile**, aucun
+  l'agent, cinq parties sur douze rejouées par l'orchestrateur avec les mêmes empreintes : `42d4e7f7`, `24d42fed`,
+  `4d2f152c`, puis `4a5d8d28` et `507e2c68` après la retouche de la fumée) : avant → après, **91 → 86 missiles légers partis, 41 → 33 bâtiments détruits par missile**, aucun
   lourd, contrôle anti-triche à 0. Les douze empreintes changent toutes (attendu : chaque tir part une seconde plus
   tard) et sont identiques avant et après le changement d'image (le rendu ne touche pas au moteur). Douze parties
   ne permettent pas de dire si les galeries sont devenues moins fortes.
@@ -1824,10 +1824,15 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   (73 + tables du cycle + image ⇔ règle) ; `avecGraine(7, () => testerDefense())` 84 sur 84 ; `testerRegles()` 28
   sur 28 ; `testerImmeubles()` 47 sur 47 ; `testerExtracteurs()` 29 sur 29 ; en ligne `testerGaleriesEnLigne()` 20
   sur 20 (19 + image ⇔ règle chez l'invité) et `testerDefenseEnLigne()` 21 sur 21, console sans erreur sur la
-  première. **Rapporté par l'agent, non rejoué par l'orchestrateur** : `testerConfort()` 69 sur 69,
-  `testerUltra()` 2 sur 3 (même échec assumé « UU H(J) g1 », même empreinte) et 4 sur 4, en ligne grande carte 19,
-  immeubles 17, règles 7, confort 12.
-- **Vu en image par l'orchestrateur** (captures dans le jeu, Port-Calmes, 1280 × 800) : Aiguille et Terrier
+  première ; puis, après la retouche de la fumée au pied : `testerGaleries()` 75 sur 75 de nouveau,
+  `testerConfort()` 69 sur 69 (fenêtre 1280 × 800), `testerUltra()` sur Port-Calmes 2 sur 3 (même échec assumé
+  « UU H(J) g1 », mêmes empreintes `7b67691c`, `3f999e8d`, `c01d130b`), en ligne grande carte 19 sur 19,
+  immeubles 17 sur 17, règles 7 sur 7, confort 12 sur 12 (ce dernier à la suite de `testerConfort()` sur la même
+  page). **Rapporté par l'agent, non rejoué par l'orchestrateur** : `testerUltra()` sur Gorges, 4 sur 4.
+- **Vu en image par l'orchestrateur** (captures dans le jeu, Port-Calmes, 1280 × 800 ; celles marquées `v2-`
+  refaites par lui sur le code final, avec un vrai ordre de tir) : tir du léger de Halden et départ de son lourd,
+  lourd de Karsk sorti, vignettes des deux camps, nuit (Halden fermée), décombres (Karsk), qualité Basse (Halden),
+  Aiguille et Terrier
   fermés à la caméra habituelle, ouverture avec fumée, lanceurs sortis, chantier (grue et échafaudage). Vus par
   l'agent seulement : tir, salve, lourd, fermeture, états abîmé et critique, décombres, nuit, qualité Basse,
   fantôme de placement, vignette, clic réel sur la galerie fermée, terrain en pente.
@@ -1839,7 +1844,9 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   trop tôt et des décomptes faux : chaque joueur doit recharger la page. Jamais essayé entre deux versions.
 - **Limites connues** : au départ, le missile léger bascule d'un coup de « penché vers le nord » à « vers la
   cible » (le vol existant n'est pas modifié ; visible de près, à peine à la caméra habituelle) ; la fumée au pied
-  du lanceur de Halden se voit peu (grise sur le fond sombre de la fosse), celle de Karsk se voit bien ; le volume
+  du lanceur de Halden se voyait à peine : retouchée par l'orchestrateur après la relecture (émise au bord
+  extérieur de la table, plus haut, plus fournie chez Halden ; rendu seul), vue ensuite en image pour le léger et
+  le lourd des deux camps (`travaux/galerie/images/v2-*`), console sans erreur ; le volume
   de clic est bas (3,6 de haut) : on clique la dalle, pas le missile dressé ; à l'état abîmé, feu et fumée partent
   du centre de la trappe ; la galerie n'a aucun feu de nuit (le liseré de camp suffit, d'après les captures de
   l'agent).
