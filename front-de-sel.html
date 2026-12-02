@@ -337,6 +337,7 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
   <div><span class="lib">Durée</span><b id="hTemps">00:00</b></div>
   <div class="musique"><button id="bMusique" class="petit">Musique</button><input id="volMusique" type="range" min="0" max="100" title="Volume de la musique"></div>
   <select id="choixDifficulte" class="petit" hidden title="Difficulté des ordinateurs : le changement prend effet tout de suite (escarmouche seulement)." style="background:inherit;color:inherit;border:1px solid currentColor;border-radius:4px;padding:2px 4px;font:inherit;opacity:.85"><option value="facile" style="color:#111">Facile</option><option value="normal" style="color:#111">Normale</option><option value="difficile" style="color:#111">Difficile</option><option value="ultra" style="color:#111">Ultra</option></select>
+  <button id="bSauver" class="petit" hidden title="Sauvegarder la partie dans un des six emplacements, ou dans un fichier (escarmouche ; en ligne : l’hôte seul).">Sauvegarder</button>
   <button id="bPause" class="petit">Pause (P)</button>
   <button id="bAide" class="petit">Commandes</button>
   <button id="bAbandon" class="petit">Abandonner</button>
@@ -410,6 +411,7 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
      <div class="devise">Cinq cartes, de Port-Calmes au Val des Brunelles</div>
      <p>Une partie libre contre l’ordinateur : bâtir sa base, tenir les champs de minerai, détruire l’adversaire.</p>
      <button id="bModeEscarmouche">Choisir un camp</button>
+     <button id="bSauvegardesAccueil" style="margin-top:6px">Parties sauvegardées</button>
     </div>
    </div>
    <div class="commandes" id="texteCommandes"></div>
@@ -431,6 +433,7 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
    <div class="raccourcis" id="raccourcisCamps"></div>
    <div class="emplacements" id="emplacementsCamps"></div>
    <div class="lancerEsc"><button class="grand principal" id="bLancerEscarmouche" type="button">Lancer la partie</button>
+    <button class="grand" id="bSauvegardes" type="button">Parties sauvegardées</button>
     <span class="probleme" id="problemeCamps"></span></div>
    <h3 class="titreCartes">En ligne : 2 à 4 joueurs</h3>
    <div class="lancerEsc"><button class="grand" id="bHeberger" type="button">Héberger une partie</button>
@@ -464,6 +467,9 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
 
   <!-- Multijoueur : salon (héberger ou rejoindre), construit par jeu.js (section 11 quater) -->
   <div id="ecranSalon" class="cache salon"></div>
+
+  <!-- Parties sauvegardées (2 décembre 2026) : écran construit par sauvegarde.js -->
+  <div id="ecranSauvegardes" class="cache salon"></div>
 
   <!-- Campagne : liste des missions -->
   <div id="ecranCampagne" class="cache campagne">
@@ -509,6 +515,10 @@ if(/[?&]mission=/.test(location.search)){
  <label style="display:block;margin-top:6px" title="Images par seconde, millisecondes par image, appels de dessin, triangles et résolution, dans un coin de l’écran (touche F8)."><input type="checkbox" id="perfCase" style="accent-color:var(--accent);vertical-align:middle"> Afficher les performances (F8)</label>
  <button id="bFermerAide" class="petit" style="margin-top:16px">Reprendre</button></div></div>
 
+<!-- Fenêtre « Sauvegarder » en cours de partie (sauvegarde.js) -->
+<div id="fenetreSauvegarde" class="voile cache"><div class="boite salon" style="max-width:760px;text-align:left"><h1 style="font-size:28px">Sauvegarder la partie</h1>
+ <div id="fenetreSauvegardeCorps"></div></div></div>
+
 <div id="erreur3d" class="voile cache"><div class="boite"><h1 style="font-size:28px">Rendu 3D indisponible</h1>
  <p class="recit">Ordre and Command : IA RISE charge sa bibliothèque 3D (three.js) depuis Internet au démarrage.
  Vérifiez la connexion, puis rechargez la page. Si le problème persiste, le navigateur ne prend peut-être pas en charge WebGL.</p></div></div>
@@ -528,33 +538,34 @@ if(/[?&]mission=/.test(location.search)){
      L'ORDRE COMPTE : chaque fichier s'appuie sur ceux qui le précèdent (jeu.js en dernier).
      onerror : un fichier absent est ignoré sans bruit ; le jeu démarre sans lui quand il est facultatif
      (musique, post-traitement, envahisseurs, vignettes), sinon jeu.js affiche le message « Rendu 3D indisponible ». -->
-<script src="musique.js?v=55" onerror="void 0"></script>
-<script src="cartes.js?v=55" onerror="void 0"></script>
-<script src="campagnes/campagnes.js?v=55" onerror="void 0"></script>
-<script src="campagnes/halden-1.js?v=55" onerror="void 0"></script>
-<script src="campagnes/halden-2.js?v=55" onerror="void 0"></script>
-<script src="campagnes/halden-3.js?v=55" onerror="void 0"></script>
-<script src="campagnes/halden-4.js?v=55" onerror="void 0"></script>
-<script src="campagnes/karsk-1.js?v=55" onerror="void 0"></script>
-<script src="campagnes/karsk-2.js?v=55" onerror="void 0"></script>
-<script src="campagnes/karsk-3.js?v=55" onerror="void 0"></script>
-<script src="campagnes/karsk-4.js?v=55" onerror="void 0"></script>
-<script src="r3d-scene.js?v=55" onerror="void 0"></script>
-<script src="r3d-post.js?v=55" onerror="void 0"></script>
-<script src="r3d-unites.js?v=55" onerror="void 0"></script>
-<script src="r3d-batiments.js?v=55" onerror="void 0"></script>
-<script src="r3d-effets.js?v=55" onerror="void 0"></script>
-<script src="r3d-aliens.js?v=55" onerror="void 0"></script>
+<script src="musique.js?v=56" onerror="void 0"></script>
+<script src="cartes.js?v=56" onerror="void 0"></script>
+<script src="campagnes/campagnes.js?v=56" onerror="void 0"></script>
+<script src="campagnes/halden-1.js?v=56" onerror="void 0"></script>
+<script src="campagnes/halden-2.js?v=56" onerror="void 0"></script>
+<script src="campagnes/halden-3.js?v=56" onerror="void 0"></script>
+<script src="campagnes/halden-4.js?v=56" onerror="void 0"></script>
+<script src="campagnes/karsk-1.js?v=56" onerror="void 0"></script>
+<script src="campagnes/karsk-2.js?v=56" onerror="void 0"></script>
+<script src="campagnes/karsk-3.js?v=56" onerror="void 0"></script>
+<script src="campagnes/karsk-4.js?v=56" onerror="void 0"></script>
+<script src="r3d-scene.js?v=56" onerror="void 0"></script>
+<script src="r3d-post.js?v=56" onerror="void 0"></script>
+<script src="r3d-unites.js?v=56" onerror="void 0"></script>
+<script src="r3d-batiments.js?v=56" onerror="void 0"></script>
+<script src="r3d-effets.js?v=56" onerror="void 0"></script>
+<script src="r3d-aliens.js?v=56" onerror="void 0"></script>
 <!-- Vignettes des boutons (images des modèles 3D) : facultatif, des pictogrammes neutres le remplacent. -->
-<script src="r3d-vignettes.js?v=55" onerror="void 0"></script>
+<script src="r3d-vignettes.js?v=56" onerror="void 0"></script>
 <!-- Multijoueur (reseau.js) : aucun effet au chargement (ni connexion, ni minuteur) ; la bibliothèque MQTT
      n'est téléchargée qu'au moment d'héberger ou de rejoindre une partie. -->
-<script src="reseau.js?v=55" onerror="void 0"></script>
-<script src="jeu.js?v=55" onerror="void 0"></script>
+<script src="reseau.js?v=56" onerror="void 0"></script>
+<script src="sauvegarde.js?v=56" onerror="void 0"></script>
+<script src="jeu.js?v=56" onerror="void 0"></script>
 <!-- Outils de test (verif-missions-moteur.js) : chargés seulement avec ?verif ou &verif dans l'adresse. -->
 <script>
 if(/[?&]verif(=|&|$)/.test(location.search)){
-  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=55'; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=56'; document.body.appendChild(s);
 }
 </script>
 </body>

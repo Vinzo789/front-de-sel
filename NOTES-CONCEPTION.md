@@ -39,13 +39,14 @@ saccade.
 | `r3d-aliens.js` | Vaisseau-mère des envahisseurs, rayon, bouclier, cinématique d'arrivée |
 | `r3d-vignettes.js` | Images des boutons de construction et de la fiche de sélection, tirées des vrais modèles 3D (facultatif) |
 | `reseau.js` | Multijoueur : transport MQTT, salon, ordres, événements, codec binaire des instantanés (voir « Multijoueur ») |
+| `sauvegarde.js` | Sauvegarde et reprise des parties d'escarmouche : codec, rangement dans le navigateur, fichier, écran des emplacements (voir « Lot sauvegarde des parties ») |
 
 Principe : le moteur ne dessine rien en 3D. Il tient des listes d'entités et
 d'effets, et les modules 3D les mettent en scène à chaque image, à travers
 l'objet global `R3D`. On peut donc modifier les règles sans toucher au rendu,
 et inversement.
 
-Chaque balise `<script>` porte un numéro de version (`?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
+Chaque balise `<script>` porte un numéro de version (`?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
 l'augmenter à chaque modification d'un fichier**, sinon le navigateur garde
 l'ancienne version en mémoire.
 
@@ -1864,6 +1865,135 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   site lui-même. Chaque joueur doit recharger la page : un invité resté en version 54 voit la trappe se fermer
   2 secondes trop tôt.
 
+### Lot « sauvegarde des parties » (2 décembre 2026, `?v=56`) : six emplacements, hors ligne et en ligne
+
+Demande du propriétaire du 2 décembre 2026, mot pour mot : « Possible de prévoir une possibilité de sauvegarde des
+parts, en escarmouche en ligne et hors lignes ? Au moins pour 6 parties ». Sept décisions lui ont été soumises avant
+toute programmation ; il a répondu « Oui, tes choix » :
+
+1. six emplacements rangés dans le navigateur, plus un fichier que l'on peut enregistrer et recharger ;
+2. un septième emplacement « automatique », écrit toutes les 5 minutes ;
+3. une sauvegarde est liée à sa version du jeu : après une mise à jour, elle s'affiche « ancienne version, non
+   reprenable » (on peut encore la renommer, l'enregistrer dans un fichier ou la supprimer) ;
+4. en ligne, seul l'hôte sauvegarde, et tous les joueurs en sont avertis par un message ;
+5. reprise en ligne : l'hôte rouvre un salon (nouveau code), chacun reprend un camp ; carte, équipes, camps et
+   réglages sont ceux de la sauvegarde ; une place de joueur restée vide est tenue par l'ordinateur ;
+6. chaque emplacement montre : nom modifiable, date et heure, carte, durée de jeu, camps, hors ligne ou en ligne
+   (pas d'image) ;
+7. escarmouche seulement (ni campagnes, ni mode Surprises, ni démonstration).
+
+La règle « aucun stockage navigateur » du projet RGPD ne concerne pas ce jeu, qui rangeait déjà ses préférences dans
+le navigateur ; l'accord ci-dessus le couvre.
+
+**Comment c'est fait.**
+
+- `sauvegarde.js` (nouveau, chargé avant `jeu.js`) : objet global `Sauvegarde`.
+  - *Codec* (`coder`, `decoder`) : l'état du moteur est un graphe d'objets qui se désignent les uns les autres (une
+    unité désigne sa cible, son bâtiment, son nœud de minerai). Chaque objet est écrit une seule fois dans une
+    table et désigné par son rang (`{"$":n}`) ; les tables du jeu (`UNITES`, `BATIMENTS`, `FACTIONS`, `POUVOIRS`,
+    `DIFFICULTES`, `CYCLE_GALERIE`, `CARTE`) ne sont pas copiées mais désignées par leur chemin (`$c`) ; les nœuds
+    de minerai par leur rang (`$a`) ; `NaN`, l'infini, `-0` et `undefined` par `$f` ; `Map`, `Set` et tableaux
+    typés par `$m`, `$s`, `$t`. Une fonction ou une classe inconnue fait échouer l'écriture.
+  - *Écriture* (`capturer`) : `ents`, `projectiles`, `effets`, `evenements`, `camps`, `temps`, `prochainId`,
+    `population`, `RELATIONS`, `alliance`, `pouvoirsActifs`, `statsCamps`, `etatsIA`, `alertes`, `secoursT`,
+    `secoursCamps`, `verifT`, `popMax`, `basesCarte`, `issuePartie`, `groupes`, les nœuds de minerai, la grille et
+    la vue. Refusée (`empechement`) : hors partie, mission, démonstration, invité, mode Surprises, partie finie.
+  - *Relecture* (`probleme`, `controler`, `restaurer`) : marque du jeu, format, version, carte, puis contrôle de
+    l'état relu (types d'unités et de bâtiments connus, camps connus du jeu seulement, événements différés connus)
+    avant de toucher au moteur. Une sauvegarde refusée ne change rien.
+  - *Rangement* : IndexedDB (base `frontDeSel.sauvegardes`, clés `1` à `6` et `auto`) ; à défaut, `localStorage`
+    (clé `frontDeSel.sauvegarde.<clé>`), dont la place est comptée. Une seule copie par emplacement.
+  - *Interface* : écran « Parties sauvegardées » (menu d'accueil et écran d'escarmouche), bouton « Sauvegarder » en
+    jeu (la fenêtre met la partie en pause), suppression et remplacement en deux clics.
+- `jeu.js` : les six événements différés qui étaient des fonctions (frappe, essaim, marteau, impact d'un missile de
+  galerie, rencontre réussie ou manquée d'un intercepteur) sont devenus des actions nommées (`ACTIONS_DIFFEREES`,
+  `planifierAction`) : une fonction ne s'écrit pas dans un fichier. Mêmes calculs, même ordre, mêmes tirages. Le
+  septième (destruction du vaisseau du mode Surprises) reste une fonction : ce mode n'est pas sauvegardé.
+- La reprise recharge la page (`?carte=<carte>&reprise=<clé>`, et `&ligne=1` pour le salon), parce que le décor 3D
+  n'est construit qu'une fois par chargement ; ces paramètres sont ensuite retirés de l'adresse.
+- En ligne : `ouvrirSalonReprise`, `configSalonReprise` ; dans le salon de reprise, factions, équipes, difficulté et
+  réglages sont figés ; l'hôte choisit seulement, pour chaque camp, « joueur » ou « ordinateur ». Un ami peut donc
+  prendre un camp que l'ordinateur tenait, et inversement.
+
+**Ce que « reprendre » garantit.** La partie repart du même état, à la même heure de jeu. La suite n'est pas
+écrite d'avance : le hasard du jeu n'est pas sauvegardé (le navigateur ne le permet pas), une reprise ne rejoue donc
+pas les mêmes combats au coup près. Dans les essais, où le hasard est fixé, la partie reprise et la partie d'origine
+donnent la même empreinte à la même date.
+
+**Vérifié le 2 décembre 2026, vu par l'auteur du lot (code final, `?v=56`, serveur d'essai sans cache).**
+
+- Sans sauvegarde, rien ne change : les six références sont conformes sur pages neuves (`7d442efb`, `8677a6d5`,
+  `4864d7fc`, `e9dcb24e`, `a83f12c2`, `7eed3271`) ; `testerGaleries` 75/75, `testerDefense` 84/84 (graine 7),
+  `testerRegles` 28/28, `testerImmeubles` 47/47, `testerExtracteurs` 29/29, `testerConfort` 69/69 ; en ligne
+  (mode `?echo`) : galeries 20/20, défense 21/21, grande carte 19/19, immeubles 17/17, règles 7/7, confort 12/12.
+  (Ces suites ont été rejouées avant les dernières corrections de `sauvegarde.js` issues de la relecture ;
+  `jeu.js` n'a plus changé ensuite. Après ces corrections, en `?v=56`, ont été rejoués : les deux premières
+  références, `testerSauvegarde` sur les deux cartes et `testerSauvegardeEnLigne`.)
+- `testerSauvegarde()` (page `?verif`) : 31/31 à Port-Calmes, 32/32 sur la Couronne de Varenne. Il compte le codec
+  (13 cas), les refus (version, format, autre jeu, carte, table tronquée, unité inconnue, événement inconnu, camp
+  inventé, difficulté inconnue, empêchements) et des reprises : partie jouée jusqu'à T1, sauvegardée, poursuivie
+  jusqu'à T2 ; puis relue et poursuivie jusqu'à T2 avec le même hasard : même photo d'état, même empreinte, et la
+  sauvegarde refaite juste après la relecture est identique octet pour octet. Scénarios : duel Difficile ; Ultra
+  contre Normale à pas irréguliers ; missile de galerie en vol (deux fois) ; pouvoir en cours ; quatre camps ; huit
+  camps sur la Couronne. L'essai sait échouer : un point de vie retiré, les événements vidés, dix de réserves
+  ajoutées ou le compteur d'identifiants décalé après la relecture donnent chacun un échec.
+- `testerSauvegardeEnLigne()` (page `?echo&perte=0&verif`) : 13/13 à quatre camps et 13/13 à huit camps sur la
+  Couronne. L'hôte sauvegarde, tout le monde quitte, l'hôte repart de la sauvegarde ; son état est identique avant
+  le premier pas ; l'invité reçoit la partie, voit les mêmes entités et les mêmes réserves, et son ordre est exécuté.
+- À l'écran, hors ligne : partie sauvegardée par les boutons, retour au menu, « Reprendre » : même heure de jeu,
+  mêmes entités, mêmes réserves, mêmes points de vie, partie en pause avec son message. Renommer, supprimer (deux
+  clics), enregistrer dans un fichier et le recharger dans un autre emplacement (copie identique), fichier étranger
+  refusé. Sauvegarde d'une version précédente affichée « non reprenable ».
+- À l'écran, en ligne, deux onglets par le vrai serveur de salons : partie à trois camps (deux joueurs, un
+  ordinateur) sauvegardée par l'hôte ; salon de reprise ; l'invité reprend son camp ; l'hôte repart à la même heure
+  avec les mêmes entités et les mêmes réserves. Puis : l'invité prend le camp de l'ordinateur, et le camp de
+  l'absent est tenu par l'ordinateur. Puis : sauvegarde en ligne reprise hors ligne, et sauvegarde hors ligne
+  reprise en ligne. Le message « Partie sauvegardée par l'hôte » arrive chez l'invité pendant la pause.
+- Relecture indépendante en lecture seule (un agent) : aucun état de partie oublié, aucun changement sans
+  sauvegarde. Elle a trouvé, et le lot corrige : un fichier fourni par un tiers pouvait inventer un camp dont le nom
+  finissait dans le panneau sans échappement (exécution de code) ; une difficulté inconnue acceptée ; une ancienne
+  copie IndexedDB qui pouvait masquer la copie de secours ; un remplacement sans confirmation tant que la liste
+  n'était pas lue ; le bouton visible en fin de partie.
+
+**Non vérifié, à dire.**
+
+- Le téléchargement réel d'un fichier et le choix d'un fichier dans la fenêtre du système : l'essai a intercepté le
+  lien et fourni le fichier par programme, sans passer par les fenêtres du navigateur.
+- Le déclenchement de la sauvegarde automatique par son minuteur après 5 minutes de jeu : seule la fonction qu'il
+  appelle a été vue écrire l'emplacement « auto ».
+- Le rangement de secours (`localStorage`) et le cas d'un navigateur plein : lus, pas essayés.
+- Une reprise avec trois joueurs humains ou plus, une reprise en ligne sur la grande carte par le vrai serveur, une
+  très longue partie (les essais sauvegardent entre 5 secondes et 10 minutes de jeu).
+- Les comparaisons à l'écran en ligne ont été lues une fraction de seconde après la reprise, pas à l'instant exact
+  (l'égalité exacte est prouvée par les essais automatiques).
+- Rien n'a été joué à la souris par un humain. Rien n'a été essayé sur le site publié avant publication.
+
+**Limites connues.**
+
+- Chaque publication du jeu rend les sauvegardes précédentes non reprenables (décision 3).
+- Le mode Surprises, les campagnes et la démonstration ne se sauvegardent pas.
+- Ne sont pas sauvegardés : les traces de brûlure et les décombres au sol, les groupes d'unités des invités.
+- À la reprise en ligne, les effets visuels en cours (hors marqueurs au sol des frappes) et les propositions
+  d'interception en attente ne sont pas renvoyés aux invités.
+- Un fichier de sauvegarde n'est pas signé : un fichier reçu d'un tiers peut contenir une partie truquée (l'écran le
+  dit). Il est contrôlé avant usage, mais ce contrôle n'a été relu que par l'auteur et un agent.
+- La touche P reste active sous la fenêtre « Sauvegarder ».
+- La liste des emplacements relit les sept sauvegardes en entier à chaque ouverture (quelques centaines de Ko au
+  plus dans les essais ; 163 Ko pour huit camps).
+
+**Choix faits sans le propriétaire, à valider.**
+
+- Hors ligne, la partie reprise s'ouvre **en pause**, avec un message (« appuyez sur P pour continuer »). En ligne,
+  elle repart tout de suite.
+- La sauvegarde automatique compte 5 minutes **de jeu** (pas d'horloge) : rien ne s'écrit pendant une pause.
+- Une sauvegarde hors ligne peut être reprise en ligne, et une sauvegarde en ligne reprise hors ligne (tous les
+  autres camps sont alors tenus par l'ordinateur).
+- Dans le salon de reprise, l'hôte peut donner à un ami un camp que l'ordinateur tenait.
+- Ouvrir la fenêtre « Sauvegarder » met la partie en pause, pour tous les joueurs en ligne.
+- Bouton « Parties sauvegardées » aussi sur l'écran d'accueil ; « Charger un fichier ici » seulement sur un
+  emplacement vide ; avertissement sur les fichiers reçus d'un tiers ; nom par défaut « carte, durée ».
+- Il faut au moins un autre joueur présent pour lancer une reprise en ligne (comme pour toute partie en ligne).
+
 ### Ordinateur Difficile et Ultra : tous les bâtiments, plus de demi-tour (27 novembre 2026, `?v=51`)
 
 Demande du propriétaire (26 novembre 2026) : « À partir de difficile et ultra, il faut que l'ennemi utilise tous
@@ -2446,6 +2576,9 @@ ordinateurs ni entre deux réseaux.**
   simulées ; `duelIA`, `partieOrdinateurs` et `confierAOrdinateur` pour faire
   jouer le camp J par l'ordinateur à une difficulté donnée).
 - `?diff=ultra` (ou `facile`, `normal`, `difficile`) : difficulté imposée.
+- `?carte=<carte>&reprise=<1 à 6 ou auto>` : reprend la partie rangée dans cet emplacement (c'est l'adresse que
+  l'écran « Parties sauvegardées » ouvre) ; `&ligne=1` ouvre le salon de reprise. Essais : `testerSauvegarde()`
+  sur une page `?verif`, `testerSauvegardeEnLigne()` sur une page `?echo&perte=0&verif`.
 - `verif-missions.html`, `verif-missions-karsk.html` : contrôle statique des
   fichiers de mission.
 - `test-musique.html` : écoute des pistes une à une.

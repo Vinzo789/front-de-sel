@@ -2423,6 +2423,37 @@ function brulure(x, y, r){
 
 // ---------- Pouvoirs ----------
 function planifier(delai, fn){ evenements.push({t:delai, fn}); }
+// Événements différés NOMMÉS (2 décembre 2026, sauvegarde des parties) : {t, nom, args} au lieu d'une fonction, pour
+// qu'une partie puisse être écrite puis relue (une fonction ne s'enregistre pas). Mêmes calculs, mêmes tirages et
+// même ordre que les fonctions d'avant : seul le rangement change. args ne contient que des données de la partie
+// (entités, effets, fiches d'interception) ou des tables du jeu (pouvoir, arme).
+const ACTIONS_DIFFEREES = {
+  frappe(x, y, P, auteur){ explosionZone(x, y, P.rayon, 300, 'frappe', auteur); effet('explosion', {x, y, h:0, r:P.rayon, duree:0.9, grande:true}); brulure(x, y, P.rayon*0.8); },
+  essaim(x, y, P, auteur){
+    const a = Math.random()*Math.PI*2, d = Math.sqrt(Math.random())*P.rayon;
+    const px = x+Math.cos(a)*d, py = y+Math.sin(a)*d;
+    effet('trait', {x1:px-50, y1:py-50, h1:240, x2:px, y2:py, h2:0, duree:0.18, couleur:'#a8d8ff', largeur:1.5, arme:'drone'});
+    effet('explosion', {x:px, y:py, h:0, r:22, duree:0.4});
+    explosionZone(px, py, 50, 60, 'frappe', auteur);
+  },
+  marteau(x, y, P, auteur){
+    const a = Math.random()*Math.PI*2, d = Math.sqrt(Math.random())*P.rayon;
+    const px = x+Math.cos(a)*d, py = y+Math.sin(a)*d;
+    effet('explosion', {x:px, y:py, h:0, r:40, duree:0.7, grande:true});
+    brulure(px, py, 26);
+    explosionZone(px, py, 80, 140, 'roquette', auteur);
+  },
+  impactGalerie(fMissile, x, y, G, auteur){
+    // Abattu en vol par un second défenseur, après la rencontre manquée du premier (20 novembre 2026).
+    if(fMissile.abattuA !== undefined) return;
+    explosionZone(x, y, G.rayon, G.degats, 'missileGalerie', auteur, 0.5);
+    effet('explosion', {x, y, h:0, r:G.rayon, duree:0.9, grande:true});
+    brulure(x, y, G.rayon*0.8);
+  },
+  rencontreReussie(v, r, g, fMarqueur, credites, trajet){ rencontreReussieA(v, r, g.camp, fMarqueur, credites, trajet); },
+  rencontreManquee(v, r, impactT, trajet, S){ rencontreManquee(v, r, impactT, trajet); tirSuivantInterception(S, 0); },
+};
+function planifierAction(delai, nom, args){ evenements.push({t:delai, nom, args}); }
 // Bâtiment où arrivent les renforts : le QG, sinon n'importe quel bâtiment du camp (null si aucun).
 function batimentRenforts(campId){
   // Galerie de tir (novembre 2026) : pas un lieu d'arrivée (elle ne compte pas pour rester en vie).
@@ -2465,27 +2496,15 @@ function activerPouvoir(campId, cle, x, y, gratuit){
     case 'frappe':
       effet('marqueur', {x, y, camp:campId, r:P.rayon, duree:1.2, couleur:coul, pouvoir:cle});
       effet('missile', {x, y, duree:1.2});
-      planifier(1.2, () => { explosionZone(x, y, P.rayon, 300, 'frappe', auteur); effet('explosion', {x, y, h:0, r:P.rayon, duree:0.9, grande:true}); brulure(x, y, P.rayon*0.8); });
+      planifierAction(1.2, 'frappe', [x, y, P, auteur]);
       break;
     case 'essaim':
       effet('marqueur', {x, y, camp:campId, r:P.rayon, duree:2.2, couleur:coul, pouvoir:cle});
-      for(let k=0;k<26;k++) planifier(2.2 + k*0.11, () => {
-        const a = Math.random()*Math.PI*2, d = Math.sqrt(Math.random())*P.rayon;
-        const px = x+Math.cos(a)*d, py = y+Math.sin(a)*d;
-        effet('trait', {x1:px-50, y1:py-50, h1:240, x2:px, y2:py, h2:0, duree:0.18, couleur:'#a8d8ff', largeur:1.5, arme:'drone'});
-        effet('explosion', {x:px, y:py, h:0, r:22, duree:0.4});
-        explosionZone(px, py, 50, 60, 'frappe', auteur);
-      });
+      for(let k=0;k<26;k++) planifierAction(2.2 + k*0.11, 'essaim', [x, y, P, auteur]);
       break;
     case 'marteau':
       effet('marqueur', {x, y, camp:campId, r:P.rayon, duree:2.6, couleur:coul, pouvoir:cle});
-      for(let k=0;k<16;k++) planifier(2.6 + k*0.22, () => {
-        const a = Math.random()*Math.PI*2, d = Math.sqrt(Math.random())*P.rayon;
-        const px = x+Math.cos(a)*d, py = y+Math.sin(a)*d;
-        effet('explosion', {x:px, y:py, h:0, r:40, duree:0.7, grande:true});
-        brulure(px, py, 26);
-        explosionZone(px, py, 80, 140, 'roquette', auteur);
-      });
+      for(let k=0;k<16;k++) planifierAction(2.6 + k*0.22, 'marteau', [x, y, P, auteur]);
       break;
     case 'renforts': {
       const qg = batimentRenforts(campId);   // jamais null ici : vérifié par empechementPouvoir
@@ -2669,13 +2688,7 @@ function departMissileGalerie(b, rang, dt){
   // camp n'en est informé qu'à la rencontre. Sans proposition ouverte pour ce cycle, rien n'est fait ni tiré.
   if(tenterInterceptions(b, x, y, fMissile, fMarqueur, dt, lourd)) return;
   const auteur = {camp, est:'galerie', galerie:true};
-  planifier(vol + dt*0.5, () => {
-    // Abattu en vol par un second défenseur, après la rencontre manquée du premier (20 novembre 2026).
-    if(fMissile.abattuA !== undefined) return;
-    explosionZone(x, y, G.rayon, G.degats, 'missileGalerie', auteur, 0.5);
-    effet('explosion', {x, y, h:0, r:G.rayon, duree:0.9, grande:true});
-    brulure(x, y, G.rayon*0.8);
-  });
+  planifierAction(vol + dt*0.5, 'impactGalerie', [fMissile, x, y, G, auteur]);
 }
 // Mise à jour d'une galerie terminée et vivante (appelée par majBatiment ; une galerie détruite n'est plus
 // mise à jour : ses missiles pas encore partis sont perdus, sans remboursement). Fermée : la fabrication
@@ -3095,13 +3108,13 @@ function tirSuivantInterception(S, marge){
         }
       }
       S.i = S.file.length;
-      planifier(duree + marge, () => rencontreReussieA(v, r, g.camp, S.fMarqueur, credites, trajet));
+      planifierAction(duree + marge, 'rencontreReussie', [v, r, g, S.fMarqueur, credites, trajet]);
       return S.t0 === temps;
     }
     const impactT = S.t0 + vol;
     S.attente.push({r, trajet});
     S.i++;
-    planifier(duree + marge, () => { rencontreManquee(v, r, impactT, trajet); tirSuivantInterception(S, 0); });
+    planifierAction(duree + marge, 'rencontreManquee', [v, r, impactT, trajet, S]);
     return false;
   }
   return false;
@@ -9412,7 +9425,7 @@ function urlAvec(params){
 }
 
 // ---------- Écrans du menu ----------
-const ECRANS = ['ecranAccueil', 'ecranEscarmouche', 'ecranCampagne', 'ecranBriefing'];
+const ECRANS = ['ecranAccueil', 'ecranEscarmouche', 'ecranCampagne', 'ecranBriefing', 'ecranSauvegardes'];
 function montrerEcran(id){
   el('menu').classList.remove('cache');
   for(const e of ECRANS) el(e).classList.toggle('cache', e !== id);
@@ -10633,7 +10646,7 @@ function miseAJour(dt){
   }
   compacter(projectiles, projectileEnVol);
   const E = evenements;
-  for(let i = 0; i < E.length; i++){ const ev = E[i]; ev.t -= dt; if(ev.t <= 0){ ev.fait = true; ev.fn(); } }
+  for(let i = 0; i < E.length; i++){ const ev = E[i]; ev.t -= dt; if(ev.t <= 0){ ev.fait = true; if(ev.fn) ev.fn(); else ACTIONS_DIFFEREES[ev.nom].apply(null, ev.args); } }
   compacter(evenements, evenementAVenir);
   for(let i = 0; i < effets.length; i++) effets[i].vie -= dt;
   compacter(effets, effetVivant);
@@ -11294,6 +11307,7 @@ function lancement(){
   el('bAide').onclick = () => { if(!enPause) ordonner({type:'pause', oui:true}); el('aide').classList.remove('cache'); };
   el('bFermerAide').onclick = () => { el('aide').classList.add('cache'); if(enPause) ordonner({type:'pause', oui:false}); };
   el('bAbandon').onclick = abandonner;
+  if(typeof Sauvegarde !== 'undefined') Sauvegarde.initInterface();   // sauvegarde des parties (2 décembre 2026)
   el('objTete').onclick = basculerObjectifs;
   el('radio').onclick = () => { MS.radio.finT = temps; };
   for(const id of ['bMusique', 'bMusiqueMenu']) el(id).onclick = basculerMusique;
@@ -11402,6 +11416,7 @@ function suiteLancement(params){
   else if(/demo/.test(location.search)){ el('menu').classList.add('cache'); lancerDemo(); }
   else if(MISSION) afficherBriefing();
   else if(params.get('salon')) afficherRejoindre(params);   // lien d'invitation (?salon=CODE)
+  else if(params.get('reprise') && typeof Sauvegarde !== 'undefined') Sauvegarde.demarrerReprise(params);   // partie sauvegardée (2 décembre 2026)
   else if(params.get('carte') && CARTE.id === params.get('carte')) afficherEscarmouche();
   else if(params.get('campagne')) afficherCampagne(params.get('campagne'));
   else afficherAccueil();
@@ -12571,13 +12586,22 @@ async function lancerEcho(params){
     // alternées) ; sans ce paramètre, quatre camps comme ailleurs. Les autres cartes ne changent pas.
     const nv = parseInt(params.get('camps'), 10), maxEcho = campsMaxEnLigne(CARTE);
     if(maxEcho > 4 && nv > 4) nb = Math.min(maxEcho, nv);
-    const config = [{id:'J', faction:'halden', equipe:'A', ia:false}, {id:'I', faction:'karsk', equipe:'B', ia:false}];
+    let config = [{id:'J', faction:'halden', equipe:'A', ia:false}, {id:'I', faction:'karsk', equipe:'B', ia:false}];
     if(nb >= 4) config.push({id:'K', faction:'karsk', equipe:'C', ia:true}, {id:'L', faction:'halden', equipe:'D', ia:true});
     for(let i = 4; i < nb; i++) config.push({id:CAMPS_JOUEURS[i], faction:i % 2 ? 'karsk' : 'halden', equipe:EQUIPES_SOLO[i], ia:true});
     surprise.demandee = false;   // mode Surprises désactivé en multijoueur
-    demarrer('halden', config);
-    confierCampAOrdinateur('J', difficulte);
-    camps.I.ia = false;
+    if(echo.reprise){
+      // Reprise d'une partie sauvegardée (2 décembre 2026, outil d'essai : testerSauvegardeEnLigne) : le monde de l'hôte
+      // part de la sauvegarde, comme demarrerHote ; l'invité (I) est le seul camp tenu par un joueur.
+      mondes = null; mondeCourant = null; roleMonde = 'hote'; mondeMuet = false;
+      const r = Sauvegarde.poserReprise(echo.reprise, {campLocal:'J', tenus:['I']});
+      Sauvegarde.entrerDansPartie(r, {enLigne:true});
+      config = campsEnJeu().map(id => ({id, faction:camps[id].faction, equipe:camps[id].equipe, ia:camps[id].ia}));
+    } else {
+      demarrer('halden', config);
+      confierCampAOrdinateur('J', difficulte);
+      camps.I.ia = false;
+    }
     mondes = {hote:nouveauMonde('hote'), invite:nouveauMonde('invite')};
     mondes.hote.muet = true;
     mondeCourant = mondes.hote; roleMonde = 'hote';
@@ -12689,7 +12713,12 @@ function configSalonDefaut(){
 const TYPES_EMPL_SALON = [['humain', 'Joueur (en attente)'], ['halden', 'Ordinateur Halden'], ['karsk', 'Ordinateur Karsk'], ['aleatoire', 'Ordinateur aléatoire'], ['ferme', 'Fermé']];
 // Types proposés pour l'emplacement i des « autres » (0 = place 2) : à partir de la place 5 (grande carte), ordinateur
 // ou fermé seulement (quatre joueurs humains au plus, hôte compris ; 26 novembre 2026).
-function typesEmplSalon(i){ return i + 1 >= HUMAINS_MAX_EN_LIGNE ? TYPES_EMPL_SALON.filter(t => t[0] !== 'humain') : TYPES_EMPL_SALON; }
+function typesEmplSalon(i){
+  // Reprise d'une sauvegarde (2 décembre 2026) : le camp garde sa faction ; seul change qui le tient (joueur ou ordinateur).
+  const a = enLigne.reprise && enLigne.config ? enLigne.config.autres[i] : null;
+  if(a && a.choix) return TYPES_EMPL_SALON.filter(t => a.choix.includes(t[0]));
+  return i + 1 >= HUMAINS_MAX_EN_LIGNE ? TYPES_EMPL_SALON.filter(t => t[0] !== 'humain') : TYPES_EMPL_SALON;
+}
 // Configuration de l'écran -> emplacements de reseau.js ({camp, equipe 1-4, type, faction} ; équipes 1-8 et huit
 // emplacements sur la grande carte, 26 novembre 2026). Une place humaine au-delà de la quatrième devient fermée.
 function emplacementsSalon(cfg){
@@ -12698,7 +12727,7 @@ function emplacementsSalon(cfg){
   cfg.autres.slice(0, campsMaxEnLigne(CARTE) - 1).forEach((a, i) => {
     const camp = CAMPS_JOUEURS[i + 1], equipe = EQ.indexOf(a.equipe) + 1;
     if(a.type === 'humain' && i + 1 >= HUMAINS_MAX_EN_LIGNE) r.push({camp, equipe, type:'ferme', faction:null});
-    else if(a.type === 'humain') r.push({camp, equipe, type:'humain', faction:opposeFaction(cfg.hote.faction)});
+    else if(a.type === 'humain') r.push({camp, equipe, type:'humain', faction:a.faction || opposeFaction(cfg.hote.faction)});   // a.faction : reprise d'une sauvegarde
     else if(a.type === 'ferme') r.push({camp, equipe, type:'ferme', faction:null});
     else r.push({camp, equipe, type:'ordinateur', faction:a.type});
   });
@@ -12746,62 +12775,66 @@ function rendreSalon(){
   const notes = `<p class="note">${echapper(PHRASE_SOLO)}</p><p class="note">${echapper(PHRASE_LIMITES)}</p>`;
   if(v === 'heberger' && !S){
     const cfg = enLigne.config;
+    // Reprise d'une sauvegarde (2 décembre 2026) : camps, équipes et réglages sont ceux de la sauvegarde (listes figées).
+    const rep = enLigne.reprise, fige = rep ? ' disabled' : '';
     const lignes = [`<div class="empl"><span class="pastille" style="background:${COULEURS_CAMPS.J}"></span><b class="qui">Vous (hôte)</b>
-      <select data-k="hfaction"><option value="halden"${cfg.hote.faction === 'halden' ? ' selected' : ''}>Halden</option><option value="karsk"${cfg.hote.faction === 'karsk' ? ' selected' : ''}>Karsk</option></select>
-      ${optionsEquipes(cfg.hote.equipe, 'data-k="hequipe"')}</div>`];
+      <select data-k="hfaction"${fige}><option value="halden"${cfg.hote.faction === 'halden' ? ' selected' : ''}>Halden</option><option value="karsk"${cfg.hote.faction === 'karsk' ? ' selected' : ''}>Karsk</option></select>
+      ${optionsEquipes(cfg.hote.equipe, 'data-k="hequipe"' + fige)}</div>`];
     cfg.autres.forEach((a, i) => lignes.push(`<div class="empl${a.type === 'ferme' ? ' ferme' : ''}"><span class="pastille" style="background:${a.type === 'ferme' ? 'transparent' : COULEURS_CAMPS[CAMPS_JOUEURS[i + 1]]}"></span>
-      <b class="qui">Place ${i + 2}</b><select data-i="${i}" data-k="type">${typesEmplSalon(i).map(([t, n]) => `<option value="${t}"${t === a.type ? ' selected' : ''}>${n}</option>`).join('')}</select>
-      ${optionsEquipes(a.equipe, `data-i="${i}" data-k="equipe"${a.type === 'ferme' ? ' disabled' : ''}`)}</div>`));
-    zone.innerHTML = `<h2>Héberger une partie</h2>
-      <p class="note">Carte : <b>${echapper(CARTE.nom)}</b> (pour en changer, revenez à l’écran précédent). Les ordinateurs jouent en difficulté
-      <select id="salonDiff">${Object.keys(DIFFICULTES).map(d => `<option value="${d}"${d === difficulte ? ' selected' : ''}>${{facile:'Facile', normal:'Normale', difficile:'Difficile', ultra:'Ultra'}[d] || d}</option>`).join('')}</select>.</p>
-      ${caseGaleriesSalon()}${reglagesSalonHtml()}
+      <b class="qui">Place ${i + 2}${a.ancien ? ' <span class="note">(avant : ' + echapper(a.ancien) + ')</span>' : ''}</b><select data-i="${i}" data-k="type">${typesEmplSalon(i).map(([t, n]) => `<option value="${t}"${t === a.type ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      ${optionsEquipes(a.equipe, `data-i="${i}" data-k="equipe"${a.type === 'ferme' || rep ? ' disabled' : ''}`)}</div>`));
+    zone.innerHTML = `<h2>${rep ? 'Reprendre une partie sauvegardée, en ligne' : 'Héberger une partie'}</h2>
+      ${rep ? `<p class="note" id="salonReprise">${echapper(texteRepriseSalon())}</p>` : ''}
+      <p class="note">Carte : <b>${echapper(CARTE.nom)}</b>${rep ? '' : ' (pour en changer, revenez à l’écran précédent)'}. Les ordinateurs jouent en difficulté
+      <select id="salonDiff"${fige}>${Object.keys(DIFFICULTES).map(d => `<option value="${d}"${d === difficulte ? ' selected' : ''}>${{facile:'Facile', normal:'Normale', difficile:'Difficile', ultra:'Ultra'}[d] || d}</option>`).join('')}</select>.</p>
+      ${rep ? '' : caseGaleriesSalon() + reglagesSalonHtml()}
       <label class="champ">Votre pseudonyme<input type="text" id="salonPseudo" maxlength="16" value="${echapper(lirePseudo())}" placeholder="Hôte" autocomplete="off"></label>
       <div class="raccourcis" id="salonRacc"></div><div class="emplacements">${lignes.join('')}</div>
-      <p class="note">« Joueur (en attente) » : une place pour un ami, qui choisira Halden ou Karsk. Une place de joueur restée vide au lancement est fermée.</p>
+      <p class="note">${rep ? '« Joueur (en attente) » : une place pour l’ami qui tenait ce camp. Une place de joueur restée vide au lancement est tenue par l’ordinateur.' : '« Joueur (en attente) » : une place pour un ami, qui choisira Halden ou Karsk. Une place de joueur restée vide au lancement est fermée.'}</p>
       ${notes}<div class="boutons"><button class="grand principal" id="bOuvrirSalon" type="button"${enLigne.occupe ? ' disabled' : ''}>${enLigne.occupe ? echapper(enLigne.etapeTexte || 'Connexion au serveur…') : 'Ouvrir le salon'}</button>
       <button class="grand" id="bSalonRetour" type="button">Retour</button></div>${pied}`;
     const racc = el('salonRacc');
-    for(const [cle, nom] of raccourcisEcran()){ const b = document.createElement('button'); b.type = 'button'; b.className = 'petit'; b.textContent = nom; b.onclick = () => appliquerRaccourciSalon(cle); racc.appendChild(b); }   // (grande carte : « Chacun pour soi à 8 », « 4 contre 4 » en plus, 26 novembre 2026)
+    if(!rep) for(const [cle, nom] of raccourcisEcran()){ const b = document.createElement('button'); b.type = 'button'; b.className = 'petit'; b.textContent = nom; b.onclick = () => appliquerRaccourciSalon(cle); racc.appendChild(b); }   // (grande carte : « Chacun pour soi à 8 », « 4 contre 4 » en plus, 26 novembre 2026)
     brancherSelectsSalon(zone);
     el('salonDiff').onchange = ev => { difficulte = ev.target.value; const d = el('difficulte'); if(d) d.value = difficulte; };
     brancherCaseGaleriesSalon(); brancherReglagesSalon();
     el('bOuvrirSalon').onclick = ouvrirSalon;
-    el('bSalonRetour').onclick = () => { enLigne.erreur = ''; enLigne.info = ''; afficherEscarmouche(); };
+    el('bSalonRetour').onclick = () => { enLigne.erreur = ''; enLigne.info = ''; if(rep){ enLigne.reprise = null; enLigne.repriseCamps = null; Sauvegarde.afficherEcran(); } else afficherEscarmouche(); };
     return;
   }
   if(v === 'heberger' && S){
+    const rep = enLigne.reprise;
     const L = S.listeSieges(), desc = S.description();
     const lignes = L.map((s, i) => {
       const d = desc.emplacements[i], et = etatSiegeTexte(Object.assign({}, d, s), s.hote);
       const occupe = s.id && !s.hote, cfgA = i ? enLigne.config.autres[i - 1] : null;
-      const fac = s.hote ? `<select data-k="hfaction"><option value="halden"${s.faction === 'halden' ? ' selected' : ''}>Halden</option><option value="karsk"${s.faction === 'karsk' ? ' selected' : ''}>Karsk</option></select>`
-        : s.type === 'humain' ? `<span class="etatSiege">${occupe ? nomFactionSalon(s.faction) : 'au choix du joueur'}</span>` : '';
+      const fac = s.hote ? `<select data-k="hfaction"${rep ? ' disabled' : ''}><option value="halden"${s.faction === 'halden' ? ' selected' : ''}>Halden</option><option value="karsk"${s.faction === 'karsk' ? ' selected' : ''}>Karsk</option></select>`
+        : s.type === 'humain' ? `<span class="etatSiege">${rep ? nomFactionSalon(cfgA.faction) : occupe ? nomFactionSalon(s.faction) : 'au choix du joueur'}</span>` : '';
       const type = s.hote ? '' : `<select data-i="${i - 1}" data-k="type"${occupe ? ' disabled' : ''}>${typesEmplSalon(i - 1).map(([t, n]) => `<option value="${t}"${t === cfgA.type ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
       return `<div class="empl${s.type === 'ferme' ? ' ferme' : ''}${s.hote ? ' moi' : ''}"><span class="pastille" style="background:${s.type === 'ferme' ? 'transparent' : COULEURS_CAMPS[s.camp]}"></span>
-        <b class="qui">${echapper(s.hote ? (s.pseudo || 'Hôte') : occupe ? s.pseudo : 'Place ' + (i + 1))}</b>${type}${fac}
-        ${optionsEquipes(equipesEnLigne(CARTE)[s.equipe - 1], s.hote ? 'data-k="hequipe"' : `data-i="${i - 1}" data-k="equipe"${s.type === 'ferme' ? ' disabled' : ''}`)}
+        <b class="qui">${echapper(s.hote ? (s.pseudo || 'Hôte') : occupe ? s.pseudo : 'Place ' + (i + 1))}${rep && cfgA && cfgA.ancien && !(occupe && cfgA.ancien === s.pseudo) ? ' <span class="note">(avant : ' + echapper(cfgA.ancien) + ')</span>' : ''}</b>${type}${fac}
+        ${optionsEquipes(equipesEnLigne(CARTE)[s.equipe - 1], s.hote ? 'data-k="hequipe"' + (rep ? ' disabled' : '') : `data-i="${i - 1}" data-k="equipe"${s.type === 'ferme' || rep ? ' disabled' : ''}`)}
         <span class="etatSiege ${et.c}">${echapper(et.t)}</span>${occupe ? `<button class="petit" type="button" data-expulser="${i}">Retirer</button>` : ''}</div>`;
     });
     const pb = problemeLancementSalon();
-    zone.innerHTML = `<h2>Salon ouvert</h2><p class="note">Code à donner à vos amis (ou envoyez-leur le lien) :</p>
+    zone.innerHTML = `<h2>${rep ? 'Salon ouvert : reprise d’une partie sauvegardée' : 'Salon ouvert'}</h2>${rep ? `<p class="note" id="salonReprise">${echapper(texteRepriseSalon())}</p>` : ''}<p class="note">Code à donner à vos amis (ou envoyez-leur le lien) :</p>
       <div class="codeSalon">${echapper(S.codeAffiche)}</div>
       <div class="boutons" style="margin-top:0"><button class="petit" id="bCopierLien" type="button">Copier le lien d’invitation</button>
       <input type="text" class="lienSalon" id="lienSalon" readonly value="${echapper(S.lien())}"></div>
       <p class="note">Serveur : ${echapper(S.serveur.nom || S.serveur.url)} · carte : ${echapper(CARTE.nom)} · ordinateurs en difficulté ${echapper(difficulte)}.</p>
-      ${caseGaleriesSalon()}${reglagesSalonHtml()}
+      ${rep ? '' : caseGaleriesSalon() + reglagesSalonHtml()}
       <div class="raccourcis" id="salonRacc"></div><div class="emplacements">${lignes.join('')}</div>${notes}
       <div class="boutons"><button class="grand principal" id="bLancerSalon" type="button"${pb ? ' disabled' : ''}>Lancer la partie</button>
       <button class="grand" id="bFermerSalon" type="button">Fermer le salon</button></div>
       <p class="probleme">${echapper(pb || '')}</p>${pied}`;
     const racc = el('salonRacc');
-    for(const [cle, nom] of raccourcisEcran()){ const b = document.createElement('button'); b.type = 'button'; b.className = 'petit'; b.textContent = nom; b.onclick = () => appliquerRaccourciSalon(cle); racc.appendChild(b); }   // (grande carte : « Chacun pour soi à 8 », « 4 contre 4 » en plus, 26 novembre 2026)
+    if(!rep) for(const [cle, nom] of raccourcisEcran()){ const b = document.createElement('button'); b.type = 'button'; b.className = 'petit'; b.textContent = nom; b.onclick = () => appliquerRaccourciSalon(cle); racc.appendChild(b); }   // (grande carte : « Chacun pour soi à 8 », « 4 contre 4 » en plus, 26 novembre 2026)
     brancherSelectsSalon(zone);
     brancherCaseGaleriesSalon(); brancherReglagesSalon();
     for(const b of zone.querySelectorAll('[data-expulser]')) b.onclick = () => { S.expulser(+b.dataset.expulser, 'Retiré par l’hôte.'); rendreSalon(); };
     el('bCopierLien').onclick = () => copierLienSalon(S.lien());
     el('bLancerSalon').onclick = () => lancerPartieSalon(el('bLancerSalon'));
-    el('bFermerSalon').onclick = async () => { const s = enLigne.salon; enLigne.salon = null; enLigne.info = 'Salon fermé.'; enLigne.config = configSalonDefaut(); try { await s.fermer(); } catch(err){} rendreSalon(); };
+    el('bFermerSalon').onclick = async () => { const s = enLigne.salon; enLigne.salon = null; enLigne.info = 'Salon fermé.'; enLigne.config = rep ? configSalonReprise(enLigne.repriseCamps) : configSalonDefaut(); try { await s.fermer(); } catch(err){} rendreSalon(); };
     return;
   }
   if(v === 'rejoindre' && !S){
@@ -12829,12 +12862,15 @@ function rendreSalon(){
     const carteD = aCle(CARTES, d.carte) ? CARTES[d.carte] : CARTE, nbD = campsMaxEnLigne(carteD), EQD = equipesEnLigne(carteD);
     const empls = (Array.isArray(d.emplacements) ? d.emplacements : []).filter(s => s && entierEntre(s.index, 0, nbD - 1) && CAMPS_JOUEURS.includes(s.camp) && ['humain', 'ordinateur', 'ferme'].includes(s.type)
       && !(s.type === 'humain' && s.index >= HUMAINS_MAX_EN_LIGNE) && entierEntre(s.equipe, 1, EQD.length) && !vusIdx.has(s.index) && vusIdx.add(s.index));
+    // Reprise d'une sauvegarde (2 décembre 2026) : annoncée par l'hôte dans « extra » ({reprise:true, anciens:{camp:pseudo}}).
+    const repD = d.extra && typeof d.extra === 'object' && !Array.isArray(d.extra) && d.extra.reprise === true ? (d.extra.anciens && typeof d.extra.anciens === 'object' && !Array.isArray(d.extra.anciens) ? d.extra.anciens : {}) : null;
     const lignes = empls.map(s => {
       const moi = s.index === S.siege, et = etatSiegeTexte(s, moi);
       const libre = s.type === 'humain' && !s.occupe;
-      const fac = moi ? `<select id="salonFaction"><option value="halden"${s.faction === 'halden' ? ' selected' : ''}>Halden</option><option value="karsk"${s.faction === 'karsk' ? ' selected' : ''}>Karsk</option></select>`
-        : s.type === 'ferme' ? '' : `<span class="etatSiege">${s.occupe || s.type === 'ordinateur' ? echapper(nomFactionSalon(s.faction)) : ''}</span>`;
-      const qui = typeof s.pseudo === 'string' && s.pseudo ? s.pseudo : s.type === 'ordinateur' ? 'Ordinateur' : s.type === 'ferme' ? 'Fermé' : 'Place libre';
+      const fac = moi && !repD ? `<select id="salonFaction"><option value="halden"${s.faction === 'halden' ? ' selected' : ''}>Halden</option><option value="karsk"${s.faction === 'karsk' ? ' selected' : ''}>Karsk</option></select>`
+        : moi ? `<span class="etatSiege">${echapper(nomFactionSalon(s.faction))}</span>` : s.type === 'ferme' ? '' : `<span class="etatSiege">${s.occupe || s.type === 'ordinateur' || (repD && s.faction) ? echapper(nomFactionSalon(s.faction)) : ''}</span>`;
+      const avant = repD && typeof repD[s.camp] === 'string' && repD[s.camp] && repD[s.camp] !== s.pseudo ? ' (avant : ' + repD[s.camp].slice(0, 16) + ')' : '';
+      const qui = (typeof s.pseudo === 'string' && s.pseudo ? s.pseudo : s.type === 'ordinateur' ? 'Ordinateur' : s.type === 'ferme' ? 'Fermé' : 'Place libre') + avant;
       return `<div class="empl${s.type === 'ferme' ? ' ferme' : ''}${moi ? ' moi' : ''}"><span class="pastille" style="background:${s.type === 'ferme' ? 'transparent' : couleurDuCamp(s.camp)}"></span>
         <b class="qui">${echapper(qui)}</b>${fac}
         <span class="etatSiege">équipe ${echapper(EQD[s.equipe - 1])}</span><span class="etatSiege ${et.c}">${echapper(et.t)}</span>
@@ -12846,7 +12882,7 @@ function rendreSalon(){
       <p class="note">Carte : <b>${echapper(aCle(CARTES, d.carte) ? CARTES[d.carte].nom : 'carte inconnue')}</b> · serveur : ${echapper(S.serveur.nom || S.serveur.url)} · latence : ${lat == null ? 'mesure…' : Math.round(lat) + ' ms'}</p>
       ${d.extra && typeof d.extra === 'object' && !Array.isArray(d.extra) ? `<p class="note" id="salonReglagesHote">Réglages de l’hôte : ${echapper(texteReglages(RH))}.</p>${RH.collecte === 100 ? `<p class="probleme" id="salonAvertCollecte">${echapper(AVERTISSEMENT_COLLECTE_100)}</p>` : ''}` : ''}
       <div class="emplacements">${lignes.join('')}</div>
-      <p class="note">Choisissez votre camp (Halden ou Karsk), puis déclarez-vous prêt : l’hôte lance la partie quand tous les joueurs le sont. L’hôte fixe les équipes.</p>
+      <p class="note">${repD ? 'Partie reprise d’une sauvegarde : prenez la place du camp que vous teniez (bouton « Prendre cette place »), puis déclarez-vous prêt. Camps, équipes et réglages sont ceux de la sauvegarde ; une place de joueur restée vide sera tenue par l’ordinateur.' : 'Choisissez votre camp (Halden ou Karsk), puis déclarez-vous prêt : l’hôte lance la partie quand tous les joueurs le sont. L’hôte fixe les équipes.'}</p>
       <div class="boutons"><button class="grand principal" id="bPret" type="button">${mien.pret ? 'Je ne suis plus prêt' : 'Je suis prêt'}</button>
       <button class="grand" id="bQuitterSalon" type="button">Quitter le salon</button></div>${pied}`;
     const f = el('salonFaction');
@@ -12877,7 +12913,12 @@ function brancherCaseGaleriesSalon(){
 // chez l'hôte et chez les invités, dans le salon puis au début de la partie.
 const AVERTISSEMENT_COLLECTE_100 = 'Collecteurs à 100 : le revenu de tous les camps double, ordinateurs compris. Les parties sont nettement plus courtes (entre ordinateurs : 4 à 7 minutes au lieu de 10 à 15) et l’ordinateur n’est réglé que pour 50.';
 // Réglages de l'hôte tels qu'ils partent sur le réseau (description du salon et données de lancement).
-function reglagesSalon(){ return {galeries:galeriesEnLigne === true, reserves:reservesDepart, collecte:chargeCollecteurs === 100 ? 100 : COLLECTEUR_HABITUEL.capacite}; }
+function reglagesSalon(){
+  const R = {galeries:galeriesEnLigne === true, reserves:reservesDepart, collecte:chargeCollecteurs === 100 ? 100 : COLLECTEUR_HABITUEL.capacite};
+  // Reprise d'une sauvegarde (2 décembre 2026) : dite aux invités, avec le pseudonyme de qui tenait chaque camp.
+  if(enLigne.reprise && enLigne.repriseCamps){ R.reprise = true; R.anciens = {}; for(const c of enLigne.repriseCamps) if(c.pseudo && c.id !== 'J') R.anciens[c.id] = String(c.pseudo).slice(0, 16); }
+  return R;
+}
 // Données de lancement publiées par l'hôte (« debut », reseau.js y ajoute les sièges) : la partie et ses réglages.
 function donneesLancementSalon(publics){ return Object.assign({carte:CARTE.id, empreinte:empreinteCarte(), camps:publics, difficulte}, reglagesSalon()); }
 // Réglages lus dans des données reçues du réseau (pure) : toute valeur hors liste est ramenée à l'habituelle ;
@@ -12944,6 +12985,7 @@ function problemeLancementSalon(){
   if(humains.length < 2) return 'En attente d’au moins un autre joueur.';
   const pas = humains.filter(s => !s.pret || s.presence !== 'la');
   if(pas.length) return pas.length === 1 ? 'En attente : ' + pas[0].pseudo + ' n’est pas prêt.' : 'En attente : ' + pas.length + ' joueurs ne sont pas prêts.';
+  if(enLigne.reprise) return null;   // reprise d'une sauvegarde : les camps sont ceux de la partie, déjà admis
   const pb = problemeConfiguration(listeDepuisSalon(L, false), emplacementsCarte(CARTE).length);
   return pb;
 }
@@ -12954,6 +12996,44 @@ function listeDepuisSalon(L, tirer){
     if(!f) f = s.type === 'ordinateur' && tirer ? (Math.random() < 0.5 ? 'halden' : 'karsk') : 'halden';
     return {id:s.camp, faction:f, equipe:equipesEnLigne(CARTE)[s.equipe - 1] || 'A', ia:s.type === 'ordinateur', pseudo:s.type === 'humain' ? s.pseudo : null};
   });
+}
+
+// ---------- Reprise en ligne d'une partie sauvegardée (2 décembre 2026) ----------
+// enLigne.reprise : la sauvegarde ; enLigne.repriseCamps : ses camps, relus dans l'état lui-même
+// ([{id, faction, equipe, ia, elimine, emplacement, pseudo}], Sauvegarde.campsDe). L'écran « héberger » sert tel
+// quel, listes figées : seul le type des places (joueur ou ordinateur) reste au choix de l'hôte.
+function configSalonReprise(listeCamps){
+  const EQ = equipesEnLigne(CARTE), max = campsMaxEnLigne(CARTE), par = {};
+  for(const c of listeCamps) par[c.id] = c;
+  return {reprise:true, hote:{faction:par.J.faction, equipe:par.J.equipe}, autres:Array.from({length:max - 1}, (_, i) => {
+    const c = par[CAMPS_JOUEURS[i + 1]];
+    if(!c) return {type:'ferme', equipe:EQ[i + 1] || EQ[0], choix:['ferme']};
+    const humain = i + 1 < HUMAINS_MAX_EN_LIGNE && !c.elimine;
+    return {type:humain && !c.ia ? 'humain' : c.faction, equipe:c.equipe, faction:c.faction, ancien:c.ia ? null : (c.pseudo || null), choix:humain ? ['humain', c.faction] : [c.faction]};
+  })};
+}
+// Raison pour laquelle cette partie ne peut pas être reprise en ligne sur la carte chargée, ou null.
+function problemeRepriseEnLigne(listeCamps){
+  const EQ = equipesEnLigne(CARTE), admis = CAMPS_JOUEURS.slice(0, campsMaxEnLigne(CARTE));
+  if(carteHorsLigne(CARTE)) return 'Cette carte ne se joue pas en ligne.';
+  const J = listeCamps.find(c => c.id === 'J');
+  if(!J || J.elimine) return 'Le camp bleu, celui de l’hôte, est éliminé ou absent : cette partie ne se reprend pas en ligne.';
+  if(listeCamps.length < 2 || listeCamps.some(c => !admis.includes(c.id) || !EQ.includes(c.equipe) || (c.faction !== 'halden' && c.faction !== 'karsk')))
+    return 'Cette partie a des camps ou des équipes que le jeu en ligne n’accepte pas sur cette carte.';
+  const nbEmpl = emplacementsCarte(CARTE).length, vus = new Set();
+  for(const c of listeCamps){ if(!entierEntre(c.emplacement, 0, nbEmpl - 1) || vus.has(c.emplacement)) return 'Emplacements de départ illisibles dans cette sauvegarde.'; vus.add(c.emplacement); }
+  return null;
+}
+function texteRepriseSalon(){
+  const M = enLigne.reprise && enLigne.reprise.meta; if(!M) return '';
+  return 'Sauvegarde « ' + (M.nom || 'sans nom') + ' », ' + Sauvegarde.texteDuree(M.temps) + ' de jeu. Camps, équipes et réglages sont ceux de la sauvegarde (' + texteReglages(reglagesDuDebut(reglagesSalon())) + ').';
+}
+// Ouvre l'écran « héberger » pour cette sauvegarde (la carte de la sauvegarde est déjà chargée).
+function ouvrirSalonReprise(sv, listeCamps){
+  enLigne.reprise = sv; enLigne.repriseCamps = listeCamps;
+  enLigne.config = configSalonReprise(listeCamps);
+  enLigne.erreur = ''; enLigne.info = '';
+  montrerSalon('heberger');
 }
 
 // ---------- Hôte : ouverture du salon et lancement ----------
@@ -12968,8 +13048,9 @@ async function ouvrirSalon(){
     declarerTypesReseau();
     reseauOnglets();
     const S = await Reseau.creerSalon(Object.assign({versionJeu:VERSION_FICHIERS, carte:CARTE.id, empreinteCarte:empreinteCarte(), etape:etapeConnexion,
-      emplacements:emplacementsSalon(enLigne.config), siegeHote:0, pseudonyme:pseudo, minHumains:2, placesLibres:'ferme', extra:reglagesSalon(),
-      arbitrer:d => d.type === 'faction' ? (d.faction === 'halden' || d.faction === 'karsk' ? true : 'factionInvalide') : d.type === 'equipe' ? 'refuse' : true},
+      emplacements:emplacementsSalon(enLigne.config), siegeHote:0, pseudonyme:pseudo, minHumains:2, placesLibres:enLigne.reprise ? 'ordinateur' : 'ferme', extra:reglagesSalon(),
+      // Reprise d'une sauvegarde : aucun changement de camp (Halden / Karsk), il est celui de la partie.
+      arbitrer:d => d.type === 'faction' ? (enLigne.reprise ? 'refuse' : d.faction === 'halden' || d.faction === 'karsk' ? true : 'factionInvalide') : d.type === 'equipe' ? 'refuse' : true},
       optionsServeur()));
     enLigne.salon = S;
     for(const ev of ['sieges', 'arrivee', 'depart', 'retour', 'refus']) S.on(ev, () => { if(!enJeu && enLigne.salon === S) rendreSalon(); });
@@ -12986,15 +13067,19 @@ function lancerPartieSalon(bouton){
   const S = enLigne.salon; if(!S || lancementEnCours) return;
   const pb = problemeLancementSalon();
   if(pb){ enLigne.erreur = pb; rendreSalon(); return; }
-  const liste = listeDepuisSalon(S.listeSieges(), true);
-  const empl = emplacementsCarte(CARTE), rep = empl.length >= liste.length ? repartirEmplacements(liste, empl) : null;
-  const publics = liste.map((k, i) => ({id:k.id, faction:k.faction, equipe:k.equipe, couleur:COULEURS_CAMPS[k.id], ia:k.ia, emplacement:rep ? rep[i] : i, pseudo:k.pseudo}));
+  // Reprise d'une sauvegarde (2 décembre 2026) : les camps, leurs factions, équipes et emplacements sont ceux de la
+  // partie sauvegardée ; le salon ne dit que qui tient chaque camp (un joueur assis, sinon l'ordinateur).
+  const sv = enLigne.reprise, L0 = S.listeSieges();
+  const liste = sv ? enLigne.repriseCamps.map(c => { const s = L0.find(x => x.camp === c.id), humain = !!(s && s.type === 'humain' && s.id) && !c.elimine;
+    return {id:c.id, faction:c.faction, equipe:c.equipe, ia:!humain, pseudo:humain ? s.pseudo : null, emplacement:c.emplacement}; }) : listeDepuisSalon(L0, true);
+  const empl = emplacementsCarte(CARTE), rep = !sv && empl.length >= liste.length ? repartirEmplacements(liste, empl) : null;
+  const publics = liste.map((k, i) => ({id:k.id, faction:k.faction, equipe:k.equipe, couleur:COULEURS_CAMPS[k.id], ia:k.ia, emplacement:sv ? k.emplacement : rep ? rep[i] : i, pseudo:k.pseudo}));
   // galeries : réglage de l'hôte (20 novembre 2026, galeries en ligne), lu par chaque invité dans demarrerInvite.
   // reserves, collecte : réglages de l'hôte eux aussi (29 novembre 2026, lot « confort »), lus par reglagesDuDebut.
   galeriesEnLigne = galeriesEnLigne === true;
   const r = S.lancer(donneesLancementSalon(publics));
   if(!r || !r.ok){ enLigne.erreur = MOTIFS_SALON[r && r.erreur] || 'Lancement refusé.'; rendreSalon(); return; }
-  lancerEnLigne(bouton, () => demarrerHote(S, liste, publics));
+  lancerEnLigne(bouton, () => demarrerHote(S, liste, publics, sv));
 }
 // Lancement en ligne : comme le solo (preparerLancement), sauf onglet caché, où les minuteries du navigateur sont
 // bridées (jusqu'à une par minute) : on démarre alors tout de suite, sans attendre les vignettes.
@@ -13009,10 +13094,13 @@ function lancerEnLigne(bouton, demarrage, sansAttente){
   }
   demarrage(); preparerRenduPartie();
 }
-function demarrerHote(S, liste, publics){
+// reprise (2 décembre 2026) : sauvegarde à reprendre à la place d'une partie neuve (Sauvegarde.poserReprise).
+function demarrerHote(S, liste, publics, reprise){
   surprise.demandee = false;   // mode Surprises : solo seulement
   for(const k of publics) pseudosEnLigne[k.id] = k.pseudo || null;
-  demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.ia})), {campLocal:S.camp});
+  let vueReprise = null;
+  if(reprise) vueReprise = Sauvegarde.poserReprise(reprise, {campLocal:S.camp, tenus:liste.filter(k => !k.ia).map(k => k.id)});
+  else demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.ia})), {campLocal:S.camp});
   modeReseau = 'hote'; roleMonde = 'hote';
   Object.assign(enLigne, {finMontree:false, spectateur:false, finGlobale:false, finGlobaleT:0, suspendu:false, pasT:performance.now(), issueFin:null, bilan:null});
   brancherHote(S);
@@ -13022,8 +13110,12 @@ function demarrerHote(S, liste, publics){
   S.on('deconnecte', () => { enLigne.suspendu = true; });   // simulation suspendue jusqu'au retour de la connexion
   S.on('reconnecte', () => { enLigne.suspendu = false; enLigne.pasT = performance.now(); });
   S.on('fin', d => afficherInterruption(d && d.message || 'La connexion au serveur est perdue.'));
+  // Reprise : les marqueurs au sol encore visibles (missile en approche, pouvoir) repartent chez les invités, pour
+  // le temps qu'il leur reste ; les autres effets en cours (traits, fumées) ne sont pas renvoyés.
+  if(reprise && journalReseau) for(const f of effets) if(f.type === 'marqueur' && f.vie > 0) journalReseau.effets.push(Object.assign({}, f, {duree:f.vie}));
   demarrerMinuteurReseau();
   ticHote(true);
+  if(reprise) Sauvegarde.entrerDansPartie(vueReprise, {enLigne:true});
   message('Partie en ligne : vous êtes l’hôte. Gardez cet onglet ouvert jusqu’à la fin ; vous seul pouvez mettre en pause.', 'succes');
   const mr = messageReglagesEnLigne(reglagesSalon()); if(mr) message(mr, 'info');   // (29 novembre 2026, lot « confort »)
 }

@@ -37,6 +37,8 @@ la bibliothèque 3D three.js est chargée au démarrage.
   altitude : seule la Batterie Zénith peut l'arrêter (15 % de chances sans
   radar, jusqu'à 75 % avec trois).
 - Escarmouche en ligne, de 2 à 4 joueurs (voir plus bas).
+- Sauvegarde des parties d'escarmouche, hors ligne et en ligne : six emplacements, plus une
+  sauvegarde automatique toutes les 5 minutes de jeu (voir plus bas).
 
 Groupes d'unités : sélectionner des unités, puis tenir 2 secondes une touche
 du pavé numérique (0 à 9) pour enregistrer le groupe ; un appui court sur la
@@ -53,6 +55,26 @@ dégâts (Halden), deux fois 900 (Karsk), 2 500 pour le missile lourd.
 Le bouton « Commandes », en jeu, donne la liste des touches. La touche F11 du
 navigateur passe en plein écran, ce qui rend le défilement à la souris plus
 confortable.
+
+## Sauvegarder et reprendre une partie
+
+En escarmouche (pas dans les campagnes ni dans le mode « Surprises ») :
+
+- **Sauvegarder** : bouton « Sauvegarder » en haut de l'écran pendant la partie. Choisir un des six
+  emplacements, donner un nom si l'on veut. Le jeu écrit aussi, tout seul, une sauvegarde
+  « automatique » toutes les 5 minutes de jeu.
+- **Reprendre** : « Parties sauvegardées », sur l'écran d'accueil ou sur l'écran d'escarmouche, puis
+  « Reprendre ». La partie repart en pause, au même point ; la touche P la relance.
+- **En ligne** : seul l'hôte sauvegarde (les autres joueurs en sont avertis). Pour reprendre, l'hôte
+  choisit « Reprendre en ligne » : un nouveau salon s'ouvre, avec un nouveau code à donner aux amis ;
+  chacun reprend son camp. Le camp d'un absent est tenu par l'ordinateur.
+- Les sauvegardes sont rangées dans le navigateur, sur l'ordinateur où l'on joue. « Enregistrer dans un
+  fichier » en fait une copie à garder ailleurs ou à porter sur un autre ordinateur (« Charger un
+  fichier ici », sur un emplacement vide). N'ouvrez que des fichiers venant de personnes de confiance.
+- Une sauvegarde ne se reprend qu'avec la version du jeu qui l'a écrite : après une mise à jour du jeu,
+  les anciennes s'affichent « non reprenables ».
+- La partie reprend dans le même état, mais la suite n'est pas rejouée à l'identique : le hasard des
+  combats est neuf.
 
 ## Jouer à plusieurs en ligne
 

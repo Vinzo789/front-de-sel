@@ -8404,3 +8404,279 @@ function lireReplisIA(cle){
   return JSON.stringify({parties:P.length, erreurs, assautsUltra:R.parNiveau['ultra / assaut'], harcelement:R.parNiveau['ultra / harcèlement'], parVerdict, sansMotif:sm, retraitesUltra:R.retraitesUltra, paires});
 }
 window.lireReplisIA = lireReplisIA;
+
+// ---------------------------------------------------------------------
+//  Sauvegarde des parties (2 décembre 2026, version 56) : sauvegarde.js
+// ---------------------------------------------------------------------
+// Principe des essais : une partie d'ordinateurs à hasard suivi (même générateur qu'avecGraine, mais dont l'état
+// se lit et se repose) est jouée jusqu'à T1, sauvegardée (en passant par le texte JSON), puis continuée jusqu'à T2 :
+// c'est la référence. Ensuite une AUTRE partie est jouée dans la page (pour salir tout ce qui traîne), la sauvegarde
+// est relue, le hasard reposé à sa valeur de T1, et la partie reprise est jouée jusqu'à T2. Exigé : même état juste
+// après la relecture (photoEtat et sauvegarde refaite, octet pour octet), même empreinte, même photo et même
+// sauvegarde complète à T2. Une différence dans un seul champ de l'état, où qu'il soit, fait échouer l'essai.
+function hasardSuivi(graine){
+  const H = {s:graine, r0:Math.random};
+  Math.random = () => { H.s = (H.s*1103515245 + 12345) % 2147483648; return H.s/2147483648; };
+  H.fin = () => { Math.random = H.r0; };
+  return H;
+}
+// o : {nom, liste [{id, faction, equipe, niveau}], graine, t1, t2, galeries (pose une galerie et sa défense par camp),
+//  irregulier (pas tirés entre 1/120 et 1/12 s), attendreEvenement (T1 repoussé jusqu'à ce qu'un événement différé
+//  soit en attente : missile en vol, frappe, interception), preparer}.
+function essaiRepriseSauvegarde(o){
+  window.enregistrerVictoire = () => {};
+  const avantGal = optionGaleries;
+  const lancer = liste => {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.id !== 'J', niveau:k.id !== 'J' ? k.niveau : undefined})));
+    confierAOrdinateur('J', liste[0].niveau);
+  };
+  const poser = () => { for(const id of campsEnJeu()){
+    const F = faction(id), q = ents.find(e => e.camp === id && e.type === 'qg' && !e.mort);
+    for(const t of [F.galerie, 'parasol', 'radar']){
+      const p = t && BATIMENTS[t] && q && trouverEmplacement(t, q); if(!p) continue;
+      const b = creerBatiment(t, id, p.c, p.r, true);
+      if(b.gal) b.gal.stock = b.def.galerie.lanceurs;
+      if(b.para) b.para.stock = 2;
+    }
+  } };
+  const H = hasardSuivi(o.graine);
+  const P = {s:(o.graine*7919) >>> 0 || 1};
+  const pas = () => { if(!o.irregulier) return 0.05; P.s = (P.s*1103515245 + 12345) % 2147483648; return 1/120 + (1/12 - 1/120)*P.s/2147483648; };
+  const avancer = (t, arret) => { let n = 0; while(temps < t - 1e-9 && !partieFinie && n++ < 2e6){ miseAJour(pas()); if(arret && arret()) break; } };
+  const etatTexte = () => JSON.stringify(Sauvegarde.capturer('essai').etat);
+  const R = {nom:o.nom, graine:o.graine};
+  try {
+    optionGaleries = !!o.galeries;
+    lancer(o.liste); if(o.galeries) poser(); if(o.preparer) o.preparer();
+    avancer(o.t1);
+    // tirer : chaque galerie reçoit l'ordre de tir sur le QG d'un adversaire (l'ordinateur visé répond seul à la
+    // proposition d'interception) ; la sauvegarde est prise pendant le vol.
+    if(o.tirer) for(const b of ents.filter(e => e.gal && !e.mort && !e.enCours)){
+      const q = ents.find(e => e.type === 'qg' && !e.mort && hostile(b.camp, e.camp));
+      if(q) ouvrirGalerie(b, q.x, q.y);
+    }
+    if(o.attendreEvenement){
+      const voulu = typeof o.attendreEvenement === 'string' ? o.attendreEvenement : null;
+      const vu = ev => !voulu || (voulu === 'missile' ? /^(rencontre|impactGalerie)/.test(ev.nom) : voulu === 'pouvoir' ? ['frappe', 'essaim', 'marteau'].includes(ev.nom) : ev.nom === voulu);
+      avancer(o.t2 - 20, () => evenements.some(vu));
+      R.evenementsNoms = [...new Set(evenements.map(ev => ev.nom))].join(', ');
+      if(!evenements.some(vu)) throw new Error('aucun événement différé' + (voulu ? ' « ' + voulu + ' »' : '') + ' avant ' + (o.t2 - 20) + ' s : scénario à revoir');
+    }
+    R.t1 = +temps.toFixed(2); R.evenementsT1 = evenements.length; R.projectilesT1 = projectiles.length; R.effetsT1 = effets.length; R.entitesT1 = ents.length;
+    const c0 = performance.now(), sv0 = Sauvegarde.capturer('essai'), texte = JSON.stringify(sv0);
+    R.msEcriture = Math.round(performance.now() - c0); R.taille = texte.length;
+    const s1 = H.s, p1 = P.s, photo1 = photoEtat(), etat1 = JSON.stringify(sv0.etat);
+    avancer(o.t2);
+    R.t2 = +temps.toFixed(2); R.fini = partieFinie;
+    const ref = empreinteEtat().empreinte, photoRef = photoEtat(), etatRef = etatTexte();
+    // Autre partie, pour salir la page.
+    H.s = 424242;
+    lancer([{id:'J', faction:'karsk', equipe:'A', niveau:'normal'}, {id:'I', faction:'halden', equipe:'B', niveau:'facile'}]);
+    avancer(45);
+    reinitialiserPartie();
+    const l0 = performance.now();
+    Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true;
+    R.msLecture = Math.round(performance.now() - l0);
+    R.memePhotoApresLecture = photoEtat() === photo1;
+    R.memeEtatApresLecture = etatTexte() === etat1;
+    H.s = s1; P.s = p1;
+    avancer(o.t2);
+    R.reference = ref; R.reprise = empreinteEtat().empreinte;
+    R.memeEmpreinte = R.reprise === ref;
+    R.memePhotoFin = photoEtat() === photoRef;
+    R.memeEtatFin = etatTexte() === etatRef;
+    R.ok = R.memePhotoApresLecture && R.memeEtatApresLecture && R.memeEmpreinte && R.memePhotoFin && R.memeEtatFin;
+  } catch(e){ R.erreur = e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | '); R.ok = false; }
+  finally { H.fin(); optionGaleries = avantGal; }
+  return R;
+}
+window.essaiRepriseSauvegarde = essaiRepriseSauvegarde;
+// Scénarios selon la carte de la page (2 camps partout ; 4 et 8 camps selon les emplacements).
+function scenariosSauvegarde(){
+  const n = emplacementsCarte(CARTE).length, c = (id, f, e, niv) => ({id, faction:f, equipe:e, niveau:niv});
+  const duel = [c('J', 'halden', 'A', 'difficile'), c('I', 'karsk', 'B', 'difficile')];
+  const S = [
+    {nom:'duel Difficile', liste:duel, graine:7, t1:240, t2:420},
+    {nom:'duel Ultra contre Normale, pas irréguliers', liste:[c('J', 'karsk', 'A', 'ultra'), c('I', 'halden', 'B', 'normal')], graine:11, t1:300, t2:480, irregulier:true},
+    {nom:'missile de galerie en vol', liste:duel, graine:3, t1:5, t2:200, galeries:true, attendreEvenement:'missile'},
+    {nom:'missile de galerie en vol, pas irréguliers', liste:[c('J', 'karsk', 'A', 'difficile'), c('I', 'halden', 'B', 'ultra')], graine:5, t1:5, t2:200, galeries:true, attendreEvenement:'missile', irregulier:true},
+    {nom:'pouvoir en cours (frappe, essaim ou marteau)', liste:[c('J', 'halden', 'A', 'ultra'), c('I', 'karsk', 'B', 'ultra')], graine:9, t1:200, t2:900, attendreEvenement:'pouvoir'},
+  ];
+  if(n >= 4) S.push({nom:'quatre camps, deux équipes', liste:[c('J', 'halden', 'A', 'difficile'), c('I', 'karsk', 'B', 'ultra'), c('K', 'karsk', 'A', 'normal'), c('L', 'halden', 'B', 'difficile')], graine:13, t1:360, t2:540, galeries:true});
+  if(n >= 8) S.push({nom:'huit camps, chacun pour soi', liste:CAMPS_JOUEURS.map((id, i) => c(id, i % 2 ? 'karsk' : 'halden', EQUIPES_SOLO[i], ['difficile', 'ultra', 'normal'][i % 3])), graine:17, t1:420, t2:560, galeries:true});
+  return S;
+}
+// Codec seul : liens partagés, cycle, nombres spéciaux, Map, Set, tableau typé, objet des tables du jeu, ancre.
+function essaiCodecSauvegarde(){
+  const a = {n:1}, b = {a, soi:null}; b.soi = b;
+  const ancre = {ancre:true};
+  const racine = {a, b, liste:[a, a, b], inf:Infinity, moins:-Infinity, nan:NaN, zero:-0, indef:undefined, nul:null, texte:'é"\\\n', vrai:true,
+    m:new Map([[1, a], ['k', [1, 2]]]), s:new Set([a, 3]), g:new Uint8Array([0, 3, 255]), def:UNITES.collecteur, arme:BATIMENTS.qg, anc:ancre, vide:{}, tvide:[]};
+  const table = JSON.parse(JSON.stringify(Sauvegarde.coder(racine, Sauvegarde.tableStatiques(), new Map([[ancre, 0]]))));
+  const r = Sauvegarde.decoder(table, Sauvegarde.resoudreStatique, [ancre]);
+  const V = [];
+  const v = (nom, ok) => V.push({nom, ok:!!ok});
+  v('objet partagé recréé une seule fois', r.a === r.b.a && r.liste[0] === r.a && r.liste[1] === r.a && r.a !== a && r.a.n === 1);
+  v('cycle conservé', r.b.soi === r.b && r.liste[2] === r.b);
+  v('Infinity, -Infinity, NaN, -0, undefined, null', r.inf === Infinity && r.moins === -Infinity && Number.isNaN(r.nan) && Object.is(r.zero, -0) && r.indef === undefined && 'indef' in r && r.nul === null);
+  v('texte et booléen', r.texte === 'é"\\\n' && r.vrai === true);
+  v('Map et Set, liens compris', r.m instanceof Map && r.m.get(1) === r.a && r.m.get('k')[1] === 2 && r.s instanceof Set && r.s.has(r.a) && r.s.has(3) && r.s.size === 2);
+  v('tableau typé', r.g instanceof Uint8Array && r.g.length === 3 && r.g[2] === 255);
+  v('objets des tables du jeu désignés, pas recopiés', r.def === UNITES.collecteur && r.arme === BATIMENTS.qg);
+  v('ancre rendue telle quelle', r.anc === ancre);
+  v('objet et tableau vides', Object.keys(r.vide).length === 0 && Array.isArray(r.tvide) && r.tvide.length === 0);
+  v('ordre des champs conservé', Object.keys(r).join() === Object.keys(racine).join());
+  let refus = 0;
+  for(const mauvais of [{f(){}}, {d:new Date()}, {$x:1}]) try { Sauvegarde.coder(mauvais); } catch(e){ refus++; }
+  v('fonction, objet de classe et champ réservé refusés à l’écriture', refus === 3);
+  let refusL = 0;
+  for(const t of [[], [{$:5}], [{x:{$c:['UNITES', 'inconnue']}}], [{x:{$c:['constructor']}}], [{x:{$a:3}}], [{x:{$f:'1e999'}}], 'x'])
+    try { Sauvegarde.decoder(t, Sauvegarde.resoudreStatique, []); } catch(e){ refusL++; }
+  v('tables abîmées refusées à la lecture', refusL === 7);
+  const pollue = Sauvegarde.decoder(JSON.parse('[{"__proto__":{"pollue":true},"x":1}]'), Sauvegarde.resoudreStatique, []);
+  v('champ __proto__ ignoré', pollue.x === 1 && pollue.pollue === undefined && ({}).pollue === undefined);
+  return V;
+}
+// Refus : sauvegarde d'une autre version, d'une autre carte, abîmée ; la partie en cours ne doit pas bouger.
+function essaiRefusSauvegarde(){
+  const V = [], v = (nom, ok, d) => V.push({nom, ok:!!ok, d});
+  const H = hasardSuivi(21);
+  try {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer('halden', [{id:'J', faction:'halden', equipe:'A'}, {id:'I', faction:'karsk', equipe:'B', ia:true, niveau:'normal'}]);
+    for(let k = 0; k < 600; k++) miseAJour(0.05);
+    const sv = JSON.parse(JSON.stringify(Sauvegarde.capturer('refus')));
+    for(let k = 0; k < 200; k++) miseAJour(0.05);
+    const photo = photoEtat();
+    const essayer = (nom, modif, attendu) => {
+      const x = JSON.parse(JSON.stringify(sv)); modif(x);
+      let msg = null; try { Sauvegarde.restaurer(x); } catch(e){ msg = e.message; }
+      v(nom, msg !== null && attendu.test(msg) && photoEtat() === photo, msg);
+    };
+    essayer('autre version refusée', x => { x.version = 'ancienne'; }, /autre version/);
+    essayer('autre format refusé', x => { x.format = 99; }, /autre version/);
+    essayer('autre jeu refusé', x => { x.jeu = 'autre'; }, /pas une sauvegarde/);
+    essayer('carte inconnue refusée', x => { x.meta.carte = 'nullePart'; }, /Carte inconnue/);
+    const autre = Object.keys(CARTES).find(k => k !== CARTE.id);
+    essayer('autre carte refusée', x => { x.meta.carte = autre; }, /n’est pas chargée/);
+    essayer('table tronquée refusée', x => { x.etat.length = Math.floor(x.etat.length/2); }, /illisible/);
+    essayer('type d’unité inconnu refusé', x => { const voir = o => { if(!o || typeof o !== 'object') return null; if(o.est === 'unite') return o; for(const k of Object.keys(o)){ const r = voir(o[k]); if(r) return r; } return null; }; voir(x.etat).type = 'inexistante'; }, /illisible/);
+    essayer('événement différé inconnu refusé', x => { const r = x.etat[0]; const ev = Array.isArray(r.evenements) ? r.evenements : x.etat[r.evenements.$]; ev.push({t:1, nom:'constructor', args:[]}); }, /illisible/);
+    // (Relecture du 2 décembre 2026.) Un fichier ne peut pas inventer un camp : son nom finirait dans le panneau.
+    essayer('camp inventé refusé', x => { const r = x.etat[0]; const C = r.camps && r.camps.$ != null ? x.etat[r.camps.$] : r.camps; C['<img src=x onerror=alert(1)>'] = {id:'<img src=x onerror=alert(1)>', faction:'halden', reserves:0, points:0, recharges:{}, couleur:'#fff'}; }, /illisible \(camp inconnu\)/);
+    // Empêchements d'écriture.
+    const motifs = {};
+    partieFinie = true; motifs.finie = Sauvegarde.empechement(); partieFinie = false;
+    surprise.demandee = true; motifs.surprises = Sauvegarde.empechement(); surprise.demandee = false;
+    planifier(1, () => {}); motifs.fonction = Sauvegarde.empechement(); evenements.pop();
+    enJeu = false; motifs.horsJeu = Sauvegarde.empechement(); enJeu = true;
+    v('écriture refusée : partie finie, mode Surprises, fonction en attente, hors partie', /terminée/.test(motifs.finie) && /Surprises/.test(motifs.surprises) && /réessayez/.test(motifs.fonction) && /Aucune partie/.test(motifs.horsJeu) && Sauvegarde.empechement() === null, motifs);
+    // Reprise par un autre camp, et camp d'un absent confié à l'ordinateur.
+    Sauvegarde.restaurer(JSON.parse(JSON.stringify(sv)), {campLocal:'I'}); enJeu = true;
+    v('reprise avec un autre camp local', campLocal() === 'I' && Math.abs(temps - 30) < 1e-6 && selection.length === 0);
+    // Difficulté qui n'en est pas une (« constructor » existe sur tout objet) : ignorée, la difficulté ne change pas.
+    { const d0 = difficulte, x = JSON.parse(JSON.stringify(sv)); x.meta.difficulte = 'constructor'; Sauvegarde.restaurer(x); enJeu = true;
+      v('difficulté inconnue ignorée', difficulte === d0 && Object.prototype.hasOwnProperty.call(DIFFICULTES, difficulte), difficulte); }
+  } catch(e){ v('essai sans erreur', false, e.message); }
+  finally { H.fin(); }
+  return V;
+}
+function testerSauvegarde(quoi){
+  const V = [];
+  if(!quoi || quoi === 'codec') for(const x of essaiCodecSauvegarde()) V.push({nom:'codec : ' + x.nom, ok:x.ok});
+  if(!quoi || quoi === 'refus') for(const x of essaiRefusSauvegarde()) V.push({nom:'refus : ' + x.nom, ok:x.ok, d:x.ok ? undefined : x.d});
+  const parties = [];
+  if(!quoi || quoi === 'parties') for(const s of scenariosSauvegarde()){
+    const r = essaiRepriseSauvegarde(s); parties.push(r);
+    V.push({nom:'reprise identique : ' + s.nom, ok:r.ok, d:r.ok ? undefined : r});
+  }
+  const echecs = V.filter(x => !x.ok);
+  return {carte:CARTE.id, verdicts:V.length, reussis:V.length - echecs.length, echecs, parties};
+}
+window.testerSauvegarde = testerSauvegarde;
+
+// ---------------------------------------------------------------------
+//  Sauvegarde en ligne (2 décembre 2026) : page ?echo&perte=0&verif (ou &carte=couronneVarenne&camps=8)
+//    window.RES = null; testerSauvegardeEnLigne('sl').then(r => window.RES = r)   → aussi dans RESULTATS.sl
+//  Le mode ?echo fait tourner un hôte (qui simule) et un invité (camp I) dans la page, reliés par de vrais salons
+//  de reseau.js sur la boucle locale. Étapes :
+//    1. la partie tourne ; l'hôte sauvegarde (écriture permise à l'hôte, refusée à l'invité) ;
+//    2. la partie continue quelques secondes, puis les deux salons sont fermés (comme si chacun quittait) ;
+//    3. l'hôte reprend la sauvegarde : nouveau monde d'hôte posé depuis la sauvegarde (le même chemin que
+//       demarrerHote), nouveaux salons, l'invité repart d'un monde vide ; exigé : état de l'hôte identique à la
+//       sauvegarde avant le premier pas ;
+//    4. l'invité doit recevoir la partie reprise : même heure de jeu, mêmes entités (mêmes numéros, types et camps)
+//       que l'hôte, mêmes réserves ; puis un ordre de l'invité est exécuté par l'hôte et la partie avance.
+// ---------------------------------------------------------------------
+async function testerSauvegardeEnLigne(cle){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  const finir = () => { const res = {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length}; if(cle) RESULTATS[cle] = res; return res; };
+  if(modeReseau !== 'echo' || !echo.pret || !mondes){ verdict('page ?echo&perte=0&verif prête', false, {modeReseau, pret:echo.pret}); return finir(); }
+  if(cle) RESULTATS[cle] = 'en cours';
+  const attendre = (cond, maxS) => new Promise(ok => { const t0 = performance.now(); const voir = () => { let v = false; try { v = cond(); } catch(e){} if(v) ok(true); else if(performance.now() - t0 > maxS*1000) ok(false); else setTimeout(voir, 100); }; voir(); });
+  const dansH = fn => dansMonde(mondes.hote, fn);
+  const sansVue = etat => { const t = JSON.parse(JSON.stringify(etat)); t[0].vue = null; return JSON.stringify(t); };
+  // Le volet d'essai ne dessine pas toujours (pas d'image, donc pas de boucle) : comme les autres essais en ligne,
+  // celui-ci avance lui-même les deux mondes, à l'horloge réelle, par pas de 0,05 s.
+  let pilote = true, pasFaits = 0; const debutP = performance.now(), erreursPas = [];
+  echo.piloteExterne = true;
+  const arretPilote = Reseau.minuteur(50, () => {
+    const du = Math.min(4, Math.floor((performance.now() - debutP)/50) - pasFaits); pasFaits += Math.max(0, du);
+    if(!pilote || !echo.pret || !mondes) return;
+    try { for(let k = 0; k < du; k++) pasEcho(0.05); } catch(e){ if(erreursPas.length < 3) erreursPas.push(e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  });
+  try {
+    // 1. Sauvegarde par l'hôte.
+    verdict('la partie d’essai avance (8 s de jeu)', await attendre(() => dansH(() => temps) > 8, 60));
+    verdict('écriture refusée chez l’invité', /seul l’hôte/.test(String(Sauvegarde.empechement())), Sauvegarde.empechement());
+    const motifH = dansH(() => Sauvegarde.empechement());
+    verdict('écriture permise chez l’hôte', motifH === null, motifH);
+    const sv = JSON.parse(JSON.stringify(dansH(() => Sauvegarde.capturer('essai en ligne'))));
+    const T1 = sv.meta.temps, entsT1 = dansH(() => ents.length);
+    verdict('résumé : partie en ligne, camps de la partie', sv.meta.enLigne === true && sv.meta.camps.length === dansH(() => campsEnJeu().length) && sv.meta.camps.find(c => c.id === 'I').ia === false, sv.meta);
+    // 2. La partie continue, puis tout le monde quitte.
+    await attendre(() => dansH(() => temps) > T1 + 6, 60);
+    pilote = false; echo.pret = false;
+    try { await echo.salonInvite.quitter(); } catch(e){}
+    try { await echo.salonHote.fermer(); } catch(e){}
+    // 3. Reprise par l'hôte.
+    echo.reprise = sv;
+    await lancerEcho(new URLSearchParams(location.search));
+    echo.reprise = null;
+    verdict('mode d’essai relancé depuis la sauvegarde', echo.pret === true && !echo.erreur, echo.erreur);
+    const etatH = dansH(() => { const av = modeReseau; return sansVue(Sauvegarde.capturer('x').etat); });
+    verdict('hôte : état identique à la sauvegarde avant le premier pas', etatH === sansVue(sv.etat), {tailles:[etatH.length, sansVue(sv.etat).length]});
+    verdict('hôte : heure de jeu de la sauvegarde', Math.abs(dansH(() => temps) - T1) < 0.51 && dansH(() => ents.length) === entsT1, {temps:dansH(() => temps), T1});
+    echo.piloteExterne = true; pilote = true;
+    // 4. L'invité reçoit la partie reprise.
+    const vuInvite = await attendre(() => invite.courant && invite.courant.T > T1 + 1 && invite.index.size > 0, 30);
+    verdict('invité : instantanés de la partie reprise reçus et appliqués', vuInvite, {courant:invite.courant && invite.courant.T, index:invite.index.size, rejetes:invite.rejetes});
+    await attendre(() => dansH(() => temps) > T1 + 4, 30);
+    const cmp = () => {
+      const h = dansH(() => ({T:temps, ids:ents.filter(e => !e.mort).map(e => e.id + e.type + e.camp).sort().join(), res:Math.round(camps.I.reserves)}));
+      const g = {T:temps, ids:ents.filter(e => !e.mort).map(e => e.id + e.type + e.camp).sort().join(), res:Math.round(camps.I.reserves)};
+      return {h, g};
+    };
+    // L'invité affiche avec un retard d'une fraction de seconde : on laisse quelques essais à la comparaison.
+    let memes = false, dernier = null;
+    for(let k = 0; k < 40 && !memes; k++){ const c = cmp(); dernier = c; memes = c.h.ids === c.g.ids && Math.abs(c.h.res - c.g.res) <= 60 && c.h.T - c.g.T < 1.5 && c.g.T > T1; if(!memes) await new Promise(r => setTimeout(r, 150)); }
+    verdict('invité : mêmes entités (numéros, types, camps) et mêmes réserves que l’hôte', memes, dernier && {hT:dernier.h.T, gT:dernier.g.T, hRes:dernier.h.res, gRes:dernier.g.res, hN:dernier.h.ids.split(',').length, gN:dernier.g.ids.split(',').length});
+    // Ordre de l'invité : un de ses fantassins part vers un point ; l'hôte l'exécute.
+    const u = ents.find(e => e.camp === 'I' && e.est === 'unite' && !e.mort && !e.def.collecteur && !e.def.ouvrier && !e.def.avion);
+    if(!u) verdict('invité : une unité à commander', false);
+    else {
+      const x0 = dansH(() => { const h = ents.find(e => e.id === u.id); return h ? h.x : null; });
+      const res = ordonner({type:'attaqueDeplacement', ids:[u.id], x:u.x - 260, y:u.y + 40, cibleId:null});
+      const bouge = await attendre(() => dansH(() => { const h = ents.find(e => e.id === u.id); return h && Math.abs(h.x - x0) > 30; }), 20);
+      verdict('invité : son ordre est exécuté par l’hôte après la reprise', bouge, {res, x0});
+    }
+    const Ta = dansH(() => temps);
+    verdict('la partie reprise continue d’avancer', await attendre(() => dansH(() => temps) > Ta + 3, 30));
+    verdict('aucun rejet en série chez l’invité', invite.resynchros === 0, {resynchros:invite.resynchros, rejetes:invite.rejetes});
+  } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  arretPilote(); echo.piloteExterne = false;
+  verdict('aucune erreur pendant les pas de jeu', !erreursPas.length, erreursPas);
+  return finir();
+}
+window.testerSauvegardeEnLigne = testerSauvegardeEnLigne;
