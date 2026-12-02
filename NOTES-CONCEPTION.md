@@ -1858,6 +1858,11 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   de béton réduit et terni ; missile léger penché vers le nord ; lourd de Karsk au centre ; pas de feu de
   balisage ; plancher de 3 % sur les vantaux ; fumées (quantité, couleur) ; `PROTO` inchangé ; ne rien compenser
   pour le cas du lourd dans la première demi-seconde.
+- **Publication** : le 2 décembre 2026, sur l'accord exprès du propriétaire (« Oui, publie »), après qu'il a reçu
+  les captures ; commits `4f8b90d` et `65c0c63`. Vu après l'envoi : la page en ligne porte 21 balises `?v=55` et
+  plus aucune `?v=54`, et le `jeu.js` servi est identique au fichier du dépôt. Aucun essai n'a été rejoué sur le
+  site lui-même. Chaque joueur doit recharger la page : un invité resté en version 54 voit la trappe se fermer
+  2 secondes trop tôt.
 
 ### Ordinateur Difficile et Ultra : tous les bâtiments, plus de demi-tour (27 novembre 2026, `?v=51`)
 
