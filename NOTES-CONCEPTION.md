@@ -1667,10 +1667,11 @@ rapport de programmation (non publiés) : `travaux/regles/CAHIER-REGLES.md`, `ME
 - **Références** (vues par l'orchestrateur, code final, pages neuves, premier appel) : règles éteintes, les six
   références sont identiques à la version 53 (`7d442efb`, `2f6c871f`, `4864d7fc`, `e9dcb24e`, `a83f12c2`,
   `7eed3271`) : rien d'autre n'a bougé. Règles allumées : **une seule change, la partie à quatre camps,
-  `2f6c871f` → `8677a6d5`** (vue deux fois), à cause de la règle 2 (règle 2 seule éteinte : `2f6c871f`, rapporté
-  par l'agent). Les cinq autres restent : dans ces parties aucune unité en déplacement ne riposte autrement
-  qu'avant, aucun camp n'est éliminé avec des unités vivantes (la règle 1 n'y tue personne) et aucun missile ne
-  part (la règle 3 n'y joue pas). Elles ne prouvent donc rien sur les règles 1 et 3 : seuls les essais le font.
+  `2f6c871f` → `8677a6d5`** (vue deux fois), à cause de la règle 2 (règle 2 seule éteinte : `2f6c871f`, vu par
+  l'orchestrateur). Les cinq autres restent. Explication, en partie déduite : dans le duel, un compteur posé dans la
+  page relève 0 pas de riposte en route (vu) ; pour les quatre autres, l'empreinte égale le laisse déduire ; aucun
+  camp n'y est éliminé avec des unités vivantes (0 mort de règle 1, rapporté par l'agent) et aucun missile ne part
+  (la règle 3 n'y joue pas). Elles ne prouvent donc rien sur les règles 1 et 3 : seuls les essais le font.
 - **Missions** : les huit empreintes à 60 s sans joueur (graine 7) sont identiques à la version 53, règles
   allumées (vues par l'orchestrateur) ; `testerMission(60)` identique sur les huit (rapporté par l'agent). Le
   début des missions ne change donc pas ; la suite d'une mission peut changer dès qu'une unité en déplacement
@@ -1709,7 +1710,8 @@ rapport de programmation (non publiés) : `travaux/regles/CAHIER-REGLES.md`, `ME
   `testerConfort()` 69 sur 69 ; `testerUltra()` 2 sur 3 et 4 sur 4 ; en ligne `testerReglesEnLigne()` 7 sur 7
   (`?echo&perte=0&verif`) et 8 sur 8 sur la Couronne (avec un occupant d'immeuble), `testerGaleriesEnLigne()` 19
   sur 19, `testerDefenseEnLigne()` 21 sur 21, `testerGrandeCarteEnLigne()` 19 sur 19, `testerImmeublesEnLigne()`
-  17 sur 17, `testerConfortEnLigne()` 12 sur 12 ; consoles sans erreur ; rendu de la vitrine sans erreur avec la
+  17 sur 17, `testerConfortEnLigne()` 12 sur 12 ; console lue sans erreur sur deux de ces pages seulement
+  (`testerConfort`, grande carte en ligne) ; rendu de la vitrine sans erreur avec la
   visée de riposte forcée sur toutes les unités.
 - **En ligne** : `reseau.js` inchangé, `PROTO` reste 2. L'hôte applique les trois règles ; chez l'invité, les
   unités d'un éliminé tombent à 0 en deux instantanés (12 unités, rapporté), effectifs égaux hôte et invité
@@ -1719,7 +1721,11 @@ rapport de programmation (non publiés) : `travaux/regles/CAHIER-REGLES.md`, `ME
   un tiers : à l'image, fantassin, hélicoptère et drone tiraient de côté en marchant (`viseActif`,
   `r3d-unites.js`, `u.riposteT`) ; chez l'invité, les occupants d'un éliminé disparaissaient sans effet de mort ;
   agresseur oublié à l'entrée et à la sortie d'un immeuble ; deux verdicts toujours vrais ; outils de mesure qui
-  comptaient les morts de la règle 1 comme des pertes ; commentaires devenus faux.
+  comptaient les morts de la règle 1 comme des pertes ; commentaires devenus faux. Cette troisième passe n'est pas
+  écrite dans `RAPPORT-PROGRAMMATION.md` (il s'arrête à la seconde, § 13 : l'agent a été interrompu) ; les chiffres
+  des séries d'Ultra ci-dessus datent d'avant la correction des outils de mesure et n'ont pas été rejoués après.
+- **Statistiques de fin chez l'invité** : lu dans le code, pas joué : elles viennent de l'hôte dans le message de
+  fin, l'invité ne compte rien lui-même quand une unité disparaît.
 - **Non vérifié** : le jeu à la souris et à l'œil (allure du tir en marchant, des dizaines d'explosions à
   l'élimination) ; un vrai salon entre deux ordinateurs ; un joueur humain face à ces règles ; le missile lourd en
   partie ; la force d'Ultra sur un grand nombre de parties ; les missions au-delà d'une minute ; chez l'invité,
