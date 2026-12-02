@@ -1928,10 +1928,12 @@ donnent la même empreinte à la même date.
   (mode `?echo`) : galeries 20/20, défense 21/21, grande carte 19/19, immeubles 17/17, règles 7/7, confort 12/12.
   (Ces suites ont été rejouées avant les dernières corrections de `sauvegarde.js` issues de la relecture ;
   `jeu.js` n'a plus changé ensuite. Après ces corrections, en `?v=56`, ont été rejoués : les deux premières
-  références, `testerSauvegarde` sur les deux cartes et `testerSauvegardeEnLigne`.)
-- `testerSauvegarde()` (page `?verif`) : 31/31 à Port-Calmes, 32/32 sur la Couronne de Varenne. Il compte le codec
+  références, `testerSauvegarde` sur les deux cartes, `testerSauvegardeEnLigne` à quatre camps, et à l'écran une
+  reprise hors ligne et une reprise en ligne à deux onglets. Après le tout dernier contrôle ajouté (équipe et
+  faction d'un camp de joueur) : `testerSauvegarde` sur les deux cartes et une reprise hors ligne par les boutons.)
+- `testerSauvegarde()` (page `?verif`) : 33/33 à Port-Calmes, 34/34 sur la Couronne de Varenne. Il compte le codec
   (13 cas), les refus (version, format, autre jeu, carte, table tronquée, unité inconnue, événement inconnu, camp
-  inventé, difficulté inconnue, empêchements) et des reprises : partie jouée jusqu'à T1, sauvegardée, poursuivie
+  inventé, équipe inventée, faction non jouable, difficulté inconnue, empêchements) et des reprises : partie jouée jusqu'à T1, sauvegardée, poursuivie
   jusqu'à T2 ; puis relue et poursuivie jusqu'à T2 avec le même hasard : même photo d'état, même empreinte, et la
   sauvegarde refaite juste après la relecture est identique octet pour octet. Scénarios : duel Difficile ; Ultra
   contre Normale à pas irréguliers ; missile de galerie en vol (deux fois) ; pouvoir en cours ; quatre camps ; huit
@@ -1944,6 +1946,9 @@ donnent la même empreinte à la même date.
   mêmes entités, mêmes réserves, mêmes points de vie, partie en pause avec son message. Renommer, supprimer (deux
   clics), enregistrer dans un fichier et le recharger dans un autre emplacement (copie identique), fichier étranger
   refusé. Sauvegarde d'une version précédente affichée « non reprenable ».
+- Sauvegarde automatique : sur une page ordinaire, après 310 s de jeu simulées, l'emplacement « auto » a été écrit
+  par le minuteur (« Automatique : Port-Calmes, 5 min 10 s »), puis repris par le bouton « Reprendre » : même
+  heure de jeu, mêmes entités, mêmes réserves. (Le temps a été avancé par programme, pas attendu cinq minutes.)
 - À l'écran, en ligne, deux onglets par le vrai serveur de salons : partie à trois camps (deux joueurs, un
   ordinateur) sauvegardée par l'hôte ; salon de reprise ; l'invité reprend son camp ; l'hôte repart à la même heure
   avec les mêmes entités et les mêmes réserves. Puis : l'invité prend le camp de l'ordinateur, et le camp de
@@ -1959,8 +1964,6 @@ donnent la même empreinte à la même date.
 
 - Le téléchargement réel d'un fichier et le choix d'un fichier dans la fenêtre du système : l'essai a intercepté le
   lien et fourni le fichier par programme, sans passer par les fenêtres du navigateur.
-- Le déclenchement de la sauvegarde automatique par son minuteur après 5 minutes de jeu : seule la fonction qu'il
-  appelle a été vue écrire l'emplacement « auto ».
 - Le rangement de secours (`localStorage`) et le cas d'un navigateur plein : lus, pas essayés.
 - Une reprise avec trois joueurs humains ou plus, une reprise en ligne sur la grande carte par le vrai serveur, une
   très longue partie (les essais sauvegardent entre 5 secondes et 10 minutes de jeu).

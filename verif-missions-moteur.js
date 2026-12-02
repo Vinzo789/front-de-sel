@@ -8565,6 +8565,10 @@ function essaiRefusSauvegarde(){
     essayer('événement différé inconnu refusé', x => { const r = x.etat[0]; const ev = Array.isArray(r.evenements) ? r.evenements : x.etat[r.evenements.$]; ev.push({t:1, nom:'constructor', args:[]}); }, /illisible/);
     // (Relecture du 2 décembre 2026.) Un fichier ne peut pas inventer un camp : son nom finirait dans le panneau.
     essayer('camp inventé refusé', x => { const r = x.etat[0]; const C = r.camps && r.camps.$ != null ? x.etat[r.camps.$] : r.camps; C['<img src=x onerror=alert(1)>'] = {id:'<img src=x onerror=alert(1)>', faction:'halden', reserves:0, points:0, recharges:{}, couleur:'#fff'}; }, /illisible \(camp inconnu\)/);
+    { const campsDeTable = x => { const r = x.etat[0]; return r.camps && r.camps.$ != null ? x.etat[r.camps.$] : r.camps; };
+      const campI = x => { const C = campsDeTable(x); return C.I && C.I.$ != null ? x.etat[C.I.$] : C.I; };
+      essayer('équipe inventée refusée', x => { campI(x).equipe = '<b>Z</b>'; }, /illisible \(camp illisible\)/);
+      essayer('faction non jouable refusée pour un camp de joueur', x => { campI(x).faction = 'neutre'; }, /illisible \(camp illisible\)/); }
     // Empêchements d'écriture.
     const motifs = {};
     partieFinie = true; motifs.finie = Sauvegarde.empechement(); partieFinie = false;

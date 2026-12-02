@@ -244,7 +244,9 @@ const Sauvegarde = (() => {
       // sans échappement ; un fichier fourni par un tiers ne doit pas pouvoir en inventer un).
       if(!CAMPS_JOUEURS.includes(id) && id !== 'N' && id !== 'X') throw new Error('camp inconnu');
       if(CAMPS_JOUEURS.includes(id) && !Object.prototype.hasOwnProperty.call(COULEURS_CAMPS, id)) throw new Error('camp illisible');
-      if(C.pseudo != null && typeof C.pseudo !== 'string') throw new Error('camp illisible');
+      if(C.pseudo != null && (typeof C.pseudo !== 'string' || C.pseudo.length > 40)) throw new Error('camp illisible');
+      // Camp de joueur : faction jouable et équipe de la liste du jeu (ces textes s'affichent).
+      if(CAMPS_JOUEURS.includes(id) && ((C.faction !== 'halden' && C.faction !== 'karsk') || !EQUIPES_SOLO.includes(C.equipe))) throw new Error('camp illisible');
     }
     if(!CAMPS_JOUEURS.some(id => r.camps[id])) throw new Error('aucun camp');
     for(const ev of r.evenements){
