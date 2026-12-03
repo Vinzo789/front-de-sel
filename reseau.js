@@ -85,7 +85,7 @@ const REGLAGES = {
   // (22 novembre 2026, lot B de la défense antimissile : fabLourd, commande d'un missile lourd.)
   // (26 novembre 2026, grande carte en ligne : capturer, capture d'un extracteur par des ouvriers.)
   // (29 novembre 2026, lot 4 de la grande carte en ligne : occuper et sortir, immeubles de la ville.)
-  typesOrdres:['aller', 'droit', 'attaqueDep', 'arreter', 'rally', 'batir', 'produire', 'retirer', 'pouvoir', 'fabMissile', 'tirGalerie', 'fabMunition', 'repInter', 'fabLourd', 'capturer', 'occuper', 'sortir'],
+  typesOrdres:['aller', 'droit', 'attaqueDep', 'arreter', 'rally', 'batir', 'produire', 'retirer', 'pouvoir', 'fabMissile', 'tirGalerie', 'fabMunition', 'repInter', 'fabLourd', 'capturer', 'occuper', 'sortir', 'satellite'],   // (décembre 2026 : satellite, lanceur de satellites)
   // --- Défense contre les messages forgés (serveur public : n'importe qui peut publier) ---
   tailleRattrapageMax:262144,  // réponse de rattrapage (jusqu'à 200 événements)
   confirmationWillMs:2500,     // « parti » sans preuve (dernière volonté) : confirmé si aucun battement valable pendant ce délai

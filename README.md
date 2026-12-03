@@ -36,6 +36,16 @@ la bibliothèque 3D three.js est chargée au démarrage.
   aussi fabriquer un missile lourd, plus cher et plus lent, qui vole en haute
   altitude : seule la Batterie Zénith peut l'arrêter (15 % de chances sans
   radar, jusqu'à 75 % avec trois).
+- « Brouillard de guerre », à cocher sur le même écran (et, en ligne, par l'hôte
+  dans le salon) : on ne voit que les alentours de ses bâtiments et de ses
+  unités, et de ceux de ses coéquipiers ; les bâtiments adverses déjà vus
+  restent affichés tels qu'on les a vus. On ne bâtit que là où l'on voit.
+  Avec cette option, le Lanceur de
+  satellites (800 réserves, un par camp, après l'usine de blindés) lance
+  jusqu'à deux satellites (800 chacun) : chacun montre un carré de la carte qui
+  descend de haut en bas, puis recommence un peu plus à droite. Si le lanceur
+  est détruit, ses satellites sont perdus. L'ordinateur, lui, voit toute la
+  carte. En ligne, le brouillard est un simple masque à l'écran.
 - Escarmouche en ligne, de 2 à 4 joueurs (voir plus bas).
 - Sauvegarde des parties d'escarmouche, hors ligne et en ligne : six emplacements, plus une
   sauvegarde automatique toutes les 5 minutes de jeu (voir plus bas).

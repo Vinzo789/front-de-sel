@@ -188,9 +188,11 @@ const Sauvegarde = (() => {
   function resume(nom){
     const liste = campsEnJeu().map(id => { const C = camps[id];
       return {id, faction:C.faction, equipe:C.equipe, ia:!!C.ia, elimine:!!C.elimine, pseudo:(modeReseau !== null && pseudosEnLigne[id]) || null}; });
-    return {nom:String(nom || '').slice(0, 40), date:Date.now(), carte:CARTE.id, carteNom:CARTE.nom, temps:Math.round(temps), camps:liste,
+    const R = {nom:String(nom || '').slice(0, 40), date:Date.now(), carte:CARTE.id, carteNom:CARTE.nom, temps:Math.round(temps), camps:liste,
       enLigne:modeReseau !== null, difficulte, galeries:galeriesActives() === true, reserves:reservesDepart,
       collecte:chargeCollecteurs === 100 ? 100 : 50, campJoueur};
+    if(brouillardActif()) R.brouillard = true;   // seulement cochée : décochée, le résumé est celui d'avant
+    return R;
   }
   // Rend {format, version, meta, etat} (objet prêt pour JSON.stringify), ou lève une erreur dont le message est à dire.
   function capturer(nom){
@@ -201,6 +203,9 @@ const Sauvegarde = (() => {
     const racine = {ents, projectiles, effets, evenements, camps, temps, prochainId, population, RELATIONS, alliance, pouvoirsActifs,
       statsCamps, etatsIA, alertes, secoursT, secoursCamps, verifT, popMax, basesCarte, issuePartie, groupes,
       noeuds:noeuds.map(n => Object.assign({}, n)), grille, vue};
+    // Brouillard de guerre (décembre 2026) : mémoire des bâtiments vus, seulement quand l'option est cochée (décochée,
+    // la sauvegarde est octet pour octet celle d'avant).
+    if(brouillardActif()){ racine.memoireVue = memoireVue; racine.brouillardT = brouillardT; }
     const etat = coder(racine, tableStatiques(), ancres);
     return {jeu:MARQUE, format:FORMAT, version:VERSION_FICHIERS, meta:resume(nom), dims:{cols:COLS, lignes:LIGNES, noeuds:noeuds.length}, etat};
   }
@@ -235,7 +240,15 @@ const Sauvegarde = (() => {
       if(!Object.prototype.hasOwnProperty.call(r.camps, e.camp)) throw new Error('camp inconnu');
       if(typeof e.x !== 'number' || typeof e.y !== 'number' || !isFinite(e.x) || !isFinite(e.y)) throw new Error('position illisible');
     };
-    for(const e of r.ents){ voirEnt(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(voirEnt); } }
+    // Lanceur de satellites (relecture du 2 décembre 2026) : compteurs bornés, comme le fait déjà la réception en
+    // ligne. Un fichier modifié ne doit ni découvrir toute la carte ni bloquer la page.
+    const voirSat = e => {
+      if(e.sat === undefined || e.sat === null) return;
+      const D = e.def && e.def.satellite, q = e.sat;
+      if(!D || !obj(q) || !Number.isInteger(q.stock) || !Number.isInteger(q.fab) || q.stock < 0 || q.fab < 0 || q.stock + q.fab > D.max) throw new Error('lanceur illisible');
+      if(typeof q.fabT !== 'number' || !(q.fabT >= 0) || q.fabT > D.temps) throw new Error('lanceur illisible');
+    };
+    for(const e of r.ents){ voirEnt(e); voirSat(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(voirEnt); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');
@@ -252,6 +265,24 @@ const Sauvegarde = (() => {
     for(const ev of r.evenements){
       if(!obj(ev) || typeof ev.t !== 'number' || typeof ev.nom !== 'string' || !Object.prototype.hasOwnProperty.call(ACTIONS_DIFFEREES, ev.nom) || !tab(ev.args)) throw new Error('événement illisible');
     }
+    // Brouillard de guerre (décembre 2026) : mémoire des bâtiments vus, par équipe. Équipes de la liste du jeu,
+    // souvenirs de bâtiments connus, de camps connus, à une position lisible et dans la carte.
+    if(r.memoireVue !== undefined){
+      if(!obj(r.memoireVue)) throw new Error('mémoire du brouillard illisible');
+      for(const q of Object.keys(r.memoireVue)){
+        const M = r.memoireVue[q];
+        if(!EQUIPES_SOLO.includes(q) || !obj(M)) throw new Error('mémoire du brouillard illisible');
+        for(const id of Object.keys(M)){
+          const b = M[id];
+          if(obj(b) && b.aNous === true && Number.isInteger(b.id) && String(b.id) === id && Object.keys(b).length === 2) continue;   // marque « à nous »
+          if(!obj(b) || !Number.isInteger(b.id) || String(b.id) !== id || b.est !== 'batiment' || b.souvenir !== true) throw new Error('mémoire du brouillard illisible');
+          if(!Object.prototype.hasOwnProperty.call(BATIMENTS, b.type) || b.def !== BATIMENTS[b.type] || !Object.prototype.hasOwnProperty.call(r.camps, b.camp)) throw new Error('mémoire du brouillard illisible');
+          if(typeof b.x !== 'number' || typeof b.y !== 'number' || !isFinite(b.x) || !isFinite(b.y) || !Number.isInteger(b.c) || !Number.isInteger(b.r)) throw new Error('mémoire du brouillard illisible');
+          if(typeof b.pv !== 'number' || typeof b.pvMax !== 'number' || !(b.pvMax > 0) || !tab(b.file) || b.file.length) throw new Error('mémoire du brouillard illisible');
+        }
+      }
+      if(r.brouillardT !== undefined && (typeof r.brouillardT !== 'number' || !isFinite(r.brouillardT))) throw new Error('mémoire du brouillard illisible');
+    }
   }
   // Pose l'état d'une sauvegarde dans le moteur. La carte de la sauvegarde doit déjà être chargée (page ouverte avec
   // ?carte=…). opts.campLocal : camp du joueur de ce poste (sinon celui de la sauvegarde). Ne touche pas à l'écran :
@@ -267,6 +298,7 @@ const Sauvegarde = (() => {
     // Réglages de la partie (les mêmes variables que l'écran d'escarmouche et le salon).
     if(typeof M.difficulte === 'string' && Object.prototype.hasOwnProperty.call(DIFFICULTES, M.difficulte)) difficulte = M.difficulte;
     optionGaleries = galeriesEnLigne = M.galeries === true;
+    optionBrouillard = brouillardEnLigne = M.brouillard === true;   // brouillard de guerre (décembre 2026)
     chargeCollecteurs = M.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite;
     appliquerChargeCollecteurs(chargeCollecteurs);
     if(typeof M.reserves === 'number' && RESERVES_DEPART_CHOIX.includes(M.reserves)) reservesDepart = M.reserves;
@@ -279,6 +311,9 @@ const Sauvegarde = (() => {
     Object.assign(alertes, r.alertes);
     secoursT = r.secoursT; secoursCamps = r.secoursCamps; verifT = r.verifT; popMax = r.popMax; basesCarte = r.basesCarte;
     issuePartie = r.issuePartie; groupes = r.groupes || {};
+    // Brouillard de guerre : mémoire des bâtiments vus (vide si la sauvegarde n'en porte pas).
+    reinitialiserBrouillard();
+    if(M.brouillard === true && r.memoireVue){ memoireVue = r.memoireVue; brouillardT = typeof r.brouillardT === 'number' ? r.brouillardT : 0; }
     grille.set(r.grille);
     // Nœuds de minerai : les objets de la carte chargée sont gardés (le décor 3D et les collecteurs les désignent),
     // leur contenu est celui de la sauvegarde.
@@ -513,6 +548,7 @@ const Sauvegarde = (() => {
         const M = sv.meta;
         if(typeof M.difficulte === 'string' && Object.prototype.hasOwnProperty.call(DIFFICULTES, M.difficulte)) difficulte = M.difficulte;
         galeriesEnLigne = M.galeries === true;
+        brouillardEnLigne = M.brouillard === true;   // brouillard de guerre (décembre 2026)
         chargeCollecteurs = M.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite;
         if(typeof M.reserves === 'number' && RESERVES_DEPART_CHOIX.includes(M.reserves)) reservesDepart = M.reserves;
         ui.chargement = '';

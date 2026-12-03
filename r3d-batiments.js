@@ -3158,6 +3158,69 @@
   function zenithHalden(m, P){ zenith(m, P, false); }
   function zenithKarsk(m, P){ zenith(m, P, true); }
 
+  // --------------------------------------------------- LANCEUR DE SATELLITES (décembre 2026, brouillard de guerre)
+  // Petit pas de tir (modèle original) sur une dalle de 120 × 120 px, le même pour les deux camps, aux couleurs du
+  // camp : au nord-ouest le poste de contrôle (bandeau de toit du camp, baie vitrée, antenne à fanal) ; au centre la
+  // table de lancement, le lanceur blanc sous sa coiffe avec une bande à la couleur du camp et deux propulseurs
+  // d'appoint ; à l'ouest du lanceur la tour de service en treillis et ses deux passerelles ; au sud-est le réservoir
+  // (bandeau du camp) et sa conduite. Teintes fixes (béton, blanc, acier), seuls les accents changent.
+  function lanceurSatellites(m, P){
+    const B = m.statique, h0 = 1.2, acier = '#6b767d', blanc = '#e9eae6', beton = '#9c9a92', fx = 10, fz = 4;
+    dalle(B, P, 56, h0);
+    // Table de lancement et carneau
+    B.cyl('opaque', beton, fx, h0, fz, 17, 1.8, 8, {ao:0.2});
+    B.cyl('metal', '#3a4146', fx, h0 + 1.8, fz, 7, 1.4, 12);
+    B.boite('opaque', '#5a5852', fx - 4, h0, fz + 15, fx + 4, h0 + 0.6, fz + 34, {ao:0});
+    // Lanceur : corps, bande du camp, coiffe renflée et sa pointe
+    const y0 = h0 + 3.2;
+    B.cyl('opaque', blanc, fx, y0, fz, 4.4, 30, 16, {ao:0.1});
+    B.cyl('opaque', P.accent, fx, y0 + 17, fz, 4.5, 4, 16, {ao:0});
+    B.cyl('metal', '#2f3539', fx, y0 + 26.5, fz, 4.5, 0.8, 16, {ao:0});
+    B.cyl('opaque', '#f4f4f0', fx, y0 + 30, fz, 5.4, 8, 16, {ao:0});
+    B.piece('opaque', gCone(16), '#f4f4f0', fx, y0 + 43, fz, 10.8, 10, 10.8, 0, 0, 0, {ao:0});
+    B.piece('opaque', gCone(12), P.accent, fx, y0 + 48.6, fz, 2.4, 2.4, 2.4, 0, 0, 0, {ao:0});
+    for(const dz of [-6, 6]){
+      B.cyl('opaque', '#d5d7d2', fx, y0, fz + dz, 1.7, 15, 10, {ao:0.1});
+      B.piece('opaque', gCone(10), P.accent, fx, y0 + 16.6, fz + dz, 3.4, 3.2, 3.4, 0, 0, 0, {ao:0});
+      B.cyl('metal', '#3a4146', fx, y0 - 1.4, fz + dz, 1.9, 1.4, 10, {ao:0});
+    }
+    B.cyl('metal', '#3a4146', fx, y0 - 1.6, fz, 3.4, 1.6, 12, {ao:0});
+    // Tour de service en treillis, plate-forme et passerelles vers le lanceur
+    const tx = fx - 16;
+    treillis(B, 'metal', ['#aab4bc', '#aab4bc', '#aab4bc', P.accent], tx, fz, h0, 46, 7, 5.5, 8, 0.5);
+    B.boite('metal', '#4e585f', tx - 4, 46, fz - 4, tx + 4, 46.8, fz + 4, {ao:0});
+    B.boite('emis', '#ff5a4a', tx - 0.5, 46.8, fz - 0.5, tx + 0.5, 48, fz + 0.5);
+    for(const y of [y0 + 13, y0 + 31]){
+      B.boite('metal', acier, tx + 2.6, y, fz - 1.1, fx - 4.2, y + 0.5, fz + 1.1, {ao:0});
+      B.boite('metal', '#8a959c', tx + 2.6, y + 0.5, fz - 1.1, fx - 4.2, y + 2.2, fz - 0.9, {ao:0});
+      B.boite('metal', '#8a959c', tx + 2.6, y + 0.5, fz + 0.9, fx - 4.2, y + 2.2, fz + 1.1, {ao:0});
+    }
+    // Poste de contrôle, baie vitrée, bandeau du camp, antenne et parabole
+    B.boite('opaque', '#d9d6cc', -50, h0, -50, -20, 12, -30, {ao:0.2});
+    B.boite('opaque', P.accent, -50.5, 12, -50.5, -19.5, 13.2, -29.5, {ao:0});
+    B.boite('metal', '#27333d', -47, 6, -29.95, -23, 9.6, -29.7, {ao:0});
+    B.boite('metal', '#4e585f', -30, h0, -29.9, -26, 5.4, -29.7, {ao:0});
+    B.poutre('metal', acier, -44, 13.2, -44, -44, 34, -44, 0.7);
+    B.poutre('metal', acier, -46.5, 27, -44, -41.5, 27, -44, 0.4);
+    B.poutre('metal', acier, -46, 31, -44, -42, 31, -44, 0.4);
+    B.boite('emis', '#ff5a4a', -44.4, 34, -44.4, -43.6, 34.9, -43.6);
+    B.cyl('metal', acier, -27, 13.2, -40, 0.6, 3, 8, {ao:0});
+    B.piece('opaque', gCone(14), '#eceee9', -27, 18, -40, 8, 3.2, 8, Math.PI, 0, 0.35, {ao:0});
+    // Réservoir, bandeau du camp, conduite vers la table
+    B.cyl('opaque', '#cfd1cc', 38, h0, 38, 10, 14, 20, {ao:0.15});
+    B.cyl('opaque', P.accent, 38, h0 + 9.5, 38, 10.15, 1.8, 20, {ao:0});
+    B.piece('opaque', gCone(20), '#b9bcb7', 38, h0 + 15.3, 38, 20.4, 2.6, 20.4, 0, 0, 0, {ao:0});
+    B.cylH('metal', '#c9a23a', 24, 3, 30, 0.8, 22, 'x', 10);
+    B.cylH('metal', '#c9a23a', fx + 3, 3, 21, 0.8, 18, 'z', 10);
+    for(const x of [16, 24, 32]) B.boite('opaque', '#8f8d86', x - 0.6, h0, 29.2, x + 0.6, 2.4, 30.8, {ao:0});
+    // Groupe électrogène et caisses au sud-ouest
+    B.boite('metal', '#7a858c', -46, h0, 30, -32, 7, 40);
+    B.boite('opaque', P.accent, -46.2, 7, 29.8, -31.8, 7.7, 40.2, {ao:0});
+    B.boite('opaque', '#8a7a55', -26, h0, 34, -20, 5.2, 40, {ao:0.2});
+    m.corps = [-52, -52, 50, 50, 48];
+    m.points = [[fx, 40, fz], [-36, 12, -40], [38, 15, 38]];
+  }
+
   const FABRIQUES = {
     aiguille:{halden:galerieHalden}, terrier:{karsk:galerieKarsk},
     parasol:{halden:parasolHalden, karsk:parasolKarsk}, radar:{halden:radarHalden, karsk:radarKarsk},
@@ -3170,6 +3233,8 @@
     station:{neutre:stationRegie}, entrepot:{neutre:entrepotRegie},
     // Extracteur (25 novembre 2026) : un seul modèle, accents du camp propriétaire (gris quand il est neutre).
     extracteur:{neutre:extracteurPompage},
+    // Lanceur de satellites (décembre 2026) : un seul modèle pour les deux camps, accents du camp.
+    lanceur:{neutre:lanceurSatellites},
     // Immeuble de ville (28 novembre 2026, lot 4) : un seul modèle (fanion et accents du camp occupant, gris neutre) ;
     // variante « ruine » pour l'immeuble effondré (voir varianteBatiment).
     immeuble:{neutre:immeubleVille, ruine:immeubleRuine},
@@ -3207,7 +3272,7 @@
       m.statique.boite('opaque', P.accent, -d*0.72, 10, -d*0.72, d*0.72, 11, d*0.72, {ao:0});
       m.corps = [-d*0.7, -d*0.7, d*0.7, d*0.7, 12]; m.points = [[0, 12, 0]];
     }
-    if(couleurVar(fac) && base === 'halden' && f && type !== 'aeroport' && !BATIMENTS[type].galerie && !BATIMENTS[type].extracteur && !BATIMENTS[type].immeuble) cadreCamp(m, palette(fac));
+    if(couleurVar(fac) && base === 'halden' && f && type !== 'aeroport' && !BATIMENTS[type].galerie && !BATIMENTS[type].extracteur && !BATIMENTS[type].immeuble && !BATIMENTS[type].satellite) cadreCamp(m, palette(fac));
     m.geos = m.statique.construire();
     for(const a of m.anims){
       if(a.bati) a.geos = a.bati.construire();

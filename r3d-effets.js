@@ -1723,6 +1723,9 @@
         }
       } catch(err){ /* tables absentes : un lanceur */ }
       let x0 = b ? b.x : e.x0, y0 = b ? b.y : e.y0;
+      // Brouillard de guerre (décembre 2026) : une galerie adverse que le joueur n'a jamais vue ne doit pas être
+      // trahie par le trajet de son missile. Le départ est alors inconnu : repli sur le missile venu du ciel.
+      try { if(typeof departGalerieCache === 'function' && departGalerieCache(e.camp, b, x0, y0)){ x0 = NaN; y0 = NaN; } } catch(err){ /* pas de brouillard */ }
       // 2 décembre 2026, lot allure : trappe enterrée. Le vol part du milieu du missile posé sur sa table (point
       // calculé depuis le modèle : R3D.Batiments.departGalerie), sans saut entre le missile posé et le missile en vol.
       // Lourd : table du centre (Karsk) ou unique (Halden) ; léger : table du rang (salve de Karsk : 0 puis 1).

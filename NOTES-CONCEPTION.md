@@ -46,7 +46,7 @@ d'effets, et les modules 3D les mettent en scène à chaque image, à travers
 l'objet global `R3D`. On peut donc modifier les règles sans toucher au rendu,
 et inversement.
 
-Chaque balise `<script>` porte un numéro de version (`?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
+Chaque balise `<script>` porte un numéro de version (`?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
 l'augmenter à chaque modification d'un fichier**, sinon le navigateur garde
 l'ancienne version en mémoire.
 
@@ -1865,6 +1865,152 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   site lui-même. Chaque joueur doit recharger la page : un invité resté en version 54 voit la trappe se fermer
   2 secondes trop tôt.
 
+### Lot « brouillard de guerre et lanceur de satellites » (2 décembre 2026, `?v=57`)
+
+Demandes du propriétaire du 28 novembre 2026, mot pour mot : « Instaurer une option pour un brouillard de guerre.
+Soit on l'active avant la partie ou non. Si on l'active, on voit sa base et l'endroit où nous avons des unités. » et
+« En lien avec ce brouillard de guerre, je veux un bâtiment qui peut lancer des satellites. Si on lance un satellite,
+il y a une zone qui parcourt la carte et qui montre une zone de haut en bas. Une fois que tout un parcours a été
+fait, cela recommence un peu plus à droite et ainsi de suite. Si on lance un deuxième satellite, cela se combine et
+fait deux zones de vue. Montre moi un exemple avant de lancer. » L'exemple (maquette
+`travaux/brouillard/maquette-brouillard.html`) lui a été montré avant le lot. Chiffres décidés par lui : zone du
+satellite 800 px, vitesse 400 px/s, vue des unités 400 px, bâtiments vus gardés en mémoire, deux satellites au plus
+par camp à 800 chacun, lanceur à 800 et 1 200 points de vie, un seul modèle aux couleurs du camp, bâtiment absent de
+la barre quand l'option est décochée, satellites perdus si le lanceur est détruit, vue partagée en équipe. Huit
+points restés ouverts lui ont été posés au début du lot ; il a répondu « ok » aux huit le 2 décembre 2026 : décalage
+de 0,85 entre deux passages, second satellite décalé d'un demi-tour, lanceur 35 s et satellite 45 s, un seul lanceur
+par camp après l'usine de blindés, pas de lanceur pour l'ordinateur dans ce lot, 650 px de vue autour du quartier
+général et 400 px autour des autres bâtiments, brouillard levé pour un joueur éliminé ou à la fin de la partie, une
+seule publication pour les deux parties du lot.
+
+**Le brouillard (jeu.js, section « 5 bis » ; voile 3D : `r3d-brouillard.js`).** Option d'escarmouche décochée par
+défaut : case « Brouillard de guerre » de l'écran d'escarmouche (`optionBrouillard`, ou `?brouillard=1`), case de
+l'hôte dans le salon en ligne (`brouillardEnLigne`, transmise avec les réglages et les données de lancement) ; à lire
+par `brouillardActif()`. Jamais en mission ni dans la vitrine.
+- C'est un **masque d'affichage**. Chaque équipe voit un disque autour de chacune de ses unités et de chacun de ses
+  bâtiments (`sourcesVue`), plus les carrés de ses satellites (`zonesSatellites`). `entiteVue` dit si une entité est
+  vue ; le camp neutre (bâtiments de la Régie, extracteurs et immeubles libres) et les envahisseurs du mode Surprises
+  sont toujours vus. Les bâtiments adverses déjà vus restent affichés, figés et grisés sur la minicarte, tels qu'on
+  les a vus la dernière fois (`memoireVue`, tenue par `majBrouillard` quatre fois par seconde, et à chaque image pour
+  le joueur local) ; un souvenir disparaît quand on revoit l'emplacement vide.
+- Le rendu reçoit des listes filtrées (`entitesAffichees`, `effetsAffiches`, `projectilesAffiches`) ; barres de vie,
+  sélection, pointeur, marqueurs et alertes de la minicarte suivent la même vue.
+- **Une seule règle touche le moteur** : un ordre d'attaque (clic droit, attaque-déplacement) ne peut pas désigner un
+  ennemi que l'équipe ne voit pas et ne connaît pas (`cibleConnue`, `cibleOrdre`) ; il devient un déplacement vers le
+  point. Les unités tirent d'elles-mêmes comme avant.
+- Aucun tirage au hasard, rien de ce que lit `empreinteEtat` n'est écrit : option décochée, et option cochée avec des
+  ordinateurs voyants, les parties de référence donnent les mêmes empreintes qu'en version 56.
+- **En ligne : simple masque à l'écran, pas de filtrage par l'hôte.** L'hôte envoie toujours tout l'état à tous les
+  invités ; un invité qui modifierait son jeu verrait toute la carte. Décision prise avec le propriétaire avant le
+  lot ; un filtrage par l'hôte serait un autre chantier (codec, instantanés par invité).
+- Brouillard levé : joueur local éliminé, partie finie, cinématique du mode Surprises.
+
+**L'ordinateur.** Souhait du propriétaire : « je préfère que le brouillard soit aussi pour lui sauf si impact sur la
+difficulté (ennemis moins bons) ». Un interrupteur existe, `BROUILLARD.iaAveugle` (éteint) : allumé, `majIACamp`
+remplace le temps de la réflexion le tableau des entités par ce que l'équipe du camp connaît (vues, bâtiments en
+mémoire, quartiers généraux adverses). Mesure en miroir, aveugle contre voyant, 114 duels sur Port-Calmes
+(`travaux/brouillard/MESURES.md`) : en Normal et Difficile, 35 victoires pour l'aveugle contre 32, 13 parties non
+terminées ; en Ultra, 13 contre 19 : l'aveugle y semble plus faible. Facile, les parties à plus de deux camps et les
+autres cartes ne sont pas mesurés. **L'interrupteur est donc resté éteint : l'ordinateur voit toute la carte, et le
+message de début de partie le dit** (« L'ordinateur, lui, voit toute la carte. »). À décider par le propriétaire.
+
+**Le lanceur de satellites.** `BATIMENTS.lanceur`, non énumérable comme l'extracteur et l'immeuble (la table des
+bâtiments du jeu en ligne que les essais comparent ne change pas ; il est en fin de `batimentsCodec`). 800 réserves,
+1 200 points de vie, 3 cases sur 3, 35 s, après l'usine de blindés, un par camp (chantier compris), en dernier dans la
+barre et seulement brouillard coché. État `b.sat = {stock, fab, fabT}` sur le modèle des munitions de la Batterie
+Parasol : ordre `lancerSatellite` (code réseau `satellite`), 800 réserves payées à la commande, 45 s de préparation,
+deux satellites au plus (en orbite ou en préparation). Lanceur détruit : satellites perdus, dit au camp.
+- Le carré vu (`zoneSatellite`) est une **fonction pure de l'heure de jeu** : 800 px de côté, il entre par le haut,
+  descend à 400 px/s, puis recommence 680 px plus à droite (décalage 0,85), et reprend à gauche après un tour (38 s
+  sur une carte de 80 × 56 cases). Rien n'est gardé en mémoire : hôte, invité et partie reprise le calculent pareil.
+  Conséquence : le premier satellite ne part pas de la colonne de gauche à son lancement, il prend le parcours là où
+  l'horloge de la partie le place. Le second a un demi-tour d'avance ; les satellites de coéquipiers sont décalés
+  d'un huitième de tour par camp (moins au-delà de quatre camps dans une équipe, pour qu'aucun ne se superpose).
+- En ligne, l'état du lanceur voyage dans les trois champs de la batterie antimissile (`para` : un bâtiment n'est
+  jamais les deux) et est relu d'après le type du bâtiment (`satelliteRecu`) : le format du codec n'a pas changé.
+- Modèle 3D (`lanceurSatellites`, r3d-batiments.js) : le dessin approuvé par le propriétaire n'était pas dans le
+  dossier de travail ; le modèle a été refait d'après sa description (poste de contrôle avec antenne, tour de service
+  en treillis, lanceur sous coiffe avec bande du camp, réservoir). Pas de vignette dessinée : icône générique.
+- L'ordinateur ne construit pas le lanceur.
+
+**Sauvegarde.** Le réglage est dans le résumé de la sauvegarde (seulement quand il est coché) ; la mémoire des bâtiments vus et l'état du lanceur
+sont dans l'état, contrôlés à la lecture. Une partie avec brouillard et satellites se sauvegarde et se reprend hors
+ligne et en ligne (hôte).
+
+**Choix faits sans le propriétaire, à valider.**
+- Le camp neutre et les envahisseurs sont toujours visibles ; les marques de mes propres frappes aussi.
+- L'alerte « galerie adverse ouverte » de la minicarte n'apparaît que si la galerie est connue.
+- Un bâtiment seulement mémorisé ne se sélectionne pas (pas de fiche) ; on peut le désigner pour l'attaquer.
+- Un bâtiment en chantier éclaire comme un bâtiment fini.
+- Voile sombre bleu nuit à bord adouci ; cadre clair autour du carré d'un satellite.
+- Le satellite suit l'horloge de la partie (voir plus haut) ; décalage d'un huitième de tour entre coéquipiers.
+- La fiche d'un lanceur adverse ne dit rien de ses satellites ; on ne voit pas les carrés de l'adversaire.
+- Lanceur détruit puis reconstruit : il faut relancer (et repayer) les satellites.
+- L'interrupteur de l'ordinateur aveugle est resté éteint (voir plus haut).
+- **Brouillard coché, on ne bâtit que là où son équipe voit** (« On ne bâtit pas dans le brouillard. »). Ajouté après la
+  relecture : sans cela, le fantôme de placement, rouge sur les cases occupées, dessinait les bases adverses cachées
+  case par case. Autre voie possible, écartée : laisser bâtir partout et montrer le fantôme toujours vert hors de vue
+  (le refus au clic renseignerait quand même). Ne concerne pas l'ordinateur voyant.
+- Galerie adverse jamais vue : la touche Espace n'y mène pas la caméra (le message « (Espace) » reste affiché), et son
+  missile est dessiné comme une frappe venue du ciel, sans trajet depuis la galerie.
+- Extracteur neutre hors de vue : ni anneau de capture ni ligne « Capture en cours » dans sa fiche.
+- Un extracteur à nous pris hors de vue reste à l'écran, en souvenir, au camp qui l'a pris (le message d'alerte nomme
+  déjà ce camp).
+
+**Relecture indépendante (2 décembre 2026, agent en lecture seule, rien exécuté par lui).** Aucun défaut bloquant ;
+des fuites d'information à l'écran et un contrôle manquant. Corrigé : fantôme de placement (règle ci-dessus,
+`emplacementVu`, dans `validerOrdre` avant tout autre contrôle) ; touche Espace et trajet du missile d'une galerie
+cachée (`alerteMontrable`, `departGalerieCache`, lu par r3d-effets.js) ; marque d'ordre de l'invité sur une unité
+cachée (`retourOrdreLocal`) ; message « Galerie fermée » sur une galerie inconnue (`cibleOrdre` avant le test) ;
+capture d'un extracteur neutre hors de vue (`pointVuLocal`) ; extracteur à nous capturé hors de vue qui disparaissait
+(`majMemoire` garde une marque « à nous » pour les bâtiments qui changent de main) ; compteurs du lanceur non bornés à
+la lecture d'une sauvegarde (`controler` : entiers, deux au plus, délai entre 0 et 45 s) ; zones superposées dans une
+équipe de plus de quatre camps ; champ `brouillard` écrit dans le résumé même décoché ; ouverture d'une galerie par un
+ordinateur aveugle faite sur le tableau réduit (`ouvrirGalerie` repasse au vrai tableau) ; quatre verdicts qui ne
+pouvaient pas échouer, réécrits. Suite nouvelle `testerRelectureBrouillard()` : 21 verdicts (22 sur la Couronne) ; six
+mutations (règle de construction, alerte et départ, capture, cible d'ordre, mémoire, décalage) font échouer chacune
+ses verdicts, témoin intact avant et après.
+Non corrigé, limites connues : la musique de combat monte aussi pour un combat caché près de la caméra ; un effet à
+deux bouts vu par un bout montre l'autre ; la mémoire du joueur local est tenue à chaque image (chez l'hôte comme chez
+l'invité), celle des autres équipes quatre fois par seconde, et celle de l'invité repart de zéro après une reprise en
+ligne (un ordre d'attaque sur un bâtiment mémorisé peut alors être jugé différemment par l'hôte : rare) ; les
+compteurs de la batterie et de la galerie (`para`, `gal`) ne sont pas bornés non plus à la lecture d'une sauvegarde
+(défaut plus ancien que ce lot) ; ordinateur aveugle : des références gardées d'un tour à l'autre dans sa mémoire
+pourraient contourner le masque (soupçon du relecteur, non vérifié). La mesure en miroir n'est pas faussée par le
+défaut d'ouverture de galerie : les duels de mesure se jouent sans galeries (vérifié).
+
+**Essais (verif-missions-moteur.js).** `testerBrouillard()` (61 verdicts : décoché, fonctions pures, affichage et
+mémoire, ordres, équipes et élimination, empreintes inchangées, sauvegarde, ordinateur aveugle, voile 3D),
+`testerSatellites()` (29 verdicts), `testerBrouillardEnLigne()` (20 verdicts, hôte et invité, page
+`?echo&brouillard=1&perte=0&verif` : réglage transmis, masque chez l'invité alors qu'il reçoit tout, ordre sur un
+ennemi inconnu changé en déplacement par l'hôte, lanceur et satellite commandés par l'invité, sauvegarde par l'hôte
+et reprise).
+
+**Rejoué sur le code final, après les corrections de la relecture (2 décembre 2026).** Les six parties de référence,
+brouillard décoché puis coché (douze pages neuves) : empreintes inchangées. Défense 84/84, galeries 75/75, règles
+28/28, immeubles 47/47, extracteurs 29/29, sauvegarde 33/33 et 34/34, confort 69/69, brouillard 61/61 (deux cartes),
+satellites 29/29 (deux cartes), relecture 21/21 et 22/22 ; en ligne : galeries 20/20, défense 21/21, grande carte
+19/19, immeubles 17/17, règles 7/7, confort 12/12, sauvegarde 13/13, brouillard 20/20. Vu dans le vrai jeu après les
+corrections (partie d'escarmouche, brouillard et galeries cochés) : fantôme de placement rouge sur un sol libre dans
+le brouillard et vert en vue ; touche Espace sans effet pour une galerie jamais vue ; les deux missiles d'une galerie
+jamais vue dessinés comme des frappes venues du ciel, du départ à l'impact, sans erreur dans la console (le jeu et son
+dessin avancés pas à pas, l'horloge du volet tournant au ralenti). Non vu : l'interception d'un tel missile par une
+batterie ; la marque d'ordre de l'invité (seulement relue dans le code).
+
+**Vérifié le 2 décembre 2026, vu par l'auteur du lot (`?v=57`, serveur d'essai sans cache), avant la relecture.**
+Les six parties de référence, brouillard décoché : mêmes empreintes qu'en version 56 (`7d442efb`, `8677a6d5`,
+`4864d7fc`, `e9dcb24e`, `a83f12c2`, `7eed3271`) ; les trois premières aussi brouillard coché. Suites existantes, sans
+verdict assoupli : défense 84/84, galeries 75/75, règles 28/28, immeubles 47/47, extracteurs 29/29, sauvegarde 33/33
+(et 34/34 sur la Couronne), confort 69/69 ; en ligne : galeries 20/20, défense 21/21, grande carte 19/19, immeubles
+17/17, règles 7/7, confort 12/12, sauvegarde 13/13. Suites nouvelles : 61/61 et 29/29 (Port-Calmes et Couronne),
+20/20 en ligne. Vu dans le vrai jeu : la case de l'écran d'escarmouche, le message de début, le voile et la
+minicarte, le lanceur, sa fiche et son bouton, les carrés de deux satellites, la barre de construction à douze
+boutons en 1280 × 720 ; trois captures montrées au propriétaire (`travaux/brouillard/captures/`).
+**Non vérifié** : `testerUltra` n'a pas été rejoué ; aucune partie jouée à la souris par un humain ; aucun essai
+entre deux machines (le mode d'essai fait tourner hôte et invité dans la même page) ; la fluidité avec le voile sur
+le portable cible ; les suites en ligne « avant » n'ont pas été relevées par l'auteur du lot (valeurs des notes de la
+version 56) ; le brouillard avec le mode Surprises n'a pas d'essai propre.
+
 ### Lot « sauvegarde des parties » (2 décembre 2026, `?v=56`) : six emplacements, hors ligne et en ligne
 
 Demande du propriétaire du 2 décembre 2026, mot pour mot : « Possible de prévoir une possibilité de sauvegarde des
@@ -2625,8 +2771,8 @@ développement, le 11 novembre 2026 :
 - L'ordinateur construit son aéroport mais se sert peu de ses avions : une à
   trois sorties par partie.
 - `halden-2` et `karsk-3` restent courtes (4 à 5 minutes pour un robot).
-- Pas de brouillard de guerre, pas de sauvegarde en cours de partie, pas de
-  bruitages.
+- Pas de bruitages. (Brouillard de guerre : en option depuis la version 57 ; sauvegarde des parties : depuis
+  la version 56.)
 - Les unités peuvent se bousculer dans les passages étroits et sur les ponts.
 - Outil de test seulement : lancer deux missions de suite sans recharger la
   page fausse la seconde.
@@ -2707,7 +2853,9 @@ développement, le 11 novembre 2026 :
 3. Copie locale de three.js, pour jouer hors ligne.
 4. Bruitages.
 5. Troisième camp jouable, le Réseau Mistral.
-6. Brouillard de guerre.
+6. Brouillard de guerre : fait en option (version 57). Reste à décider : l'ordinateur dans le brouillard
+   (interrupteur `BROUILLARD.iaAveugle`, éteint), le lanceur de satellites pour l'ordinateur, le filtrage par
+   l'hôte en ligne.
 7. Galeries de tir, suite : l'ordinateur qui en construit, s'en sert et riposte
    pendant la fenêtre d'ouverture ; les galeries dans les parties en ligne
    (instantanés, ordres validés par l'hôte, réglage du salon) ; réglage des

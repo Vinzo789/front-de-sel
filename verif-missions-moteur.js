@@ -8684,3 +8684,641 @@ async function testerSauvegardeEnLigne(cle){
   return finir();
 }
 window.testerSauvegardeEnLigne = testerSauvegardeEnLigne;
+
+// >>> essais du brouillard de guerre
+// ---------------------------------------------------------------------
+//  Brouillard de guerre (décembre 2026, version 57) : jeu.js section 5 bis, r3d-brouillard.js
+//    page ?verif (toute carte à deux bases au moins) :  testerBrouillard()   → {verdicts, reussis, echecs}
+//    (long : par tache('b', () => testerBrouillard()) puis RESULTATS.b)
+//  Ce que la suite contrôle : option décochée, rien ne s'exécute ; fonctions de vue (disques, zones, marges) ;
+//  ce que l'écran montre (ennemis cachés, bâtiments gardés en mémoire, souvenir figé, retiré quand on revoit
+//  l'emplacement vide) ; vue partagée entre coéquipiers ; brouillard levé pour un joueur éliminé ; clics et ordres
+//  (un ennemi inconnu ne peut pas être désigné) ; le masque ne change RIEN au moteur (mêmes empreintes, brouillard
+//  coché ou non, avec ou sans calcul d'affichage à chaque pas) ; sauvegarde et reprise ; ordinateur aveugle
+//  (interrupteur d'essai) ; voile 3D.
+// ---------------------------------------------------------------------
+function avecBrouillard(o, fn){
+  const avant = {opt:optionBrouillard, ligne:brouillardEnLigne, ia:BROUILLARD.iaAveugle};
+  try {
+    if('option' in o) optionBrouillard = o.option;
+    if('ia' in o) BROUILLARD.iaAveugle = o.ia;
+    return fn();
+  } finally { optionBrouillard = avant.opt; brouillardEnLigne = avant.ligne; BROUILLARD.iaAveugle = avant.ia; }
+}
+window.avecBrouillard = avecBrouillard;
+function testerBrouillard(){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  window.enregistrerVictoire = () => {};
+  const etatAvant = {opt:optionBrouillard, ligne:brouillardEnLigne, ia:BROUILLARD.iaAveugle, gal:optionGaleries};
+  const lancer = (liste, humain) => {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.id !== 'J', niveau:k.id !== 'J' ? k.niveau : undefined})));
+    if(!humain) confierAOrdinateur('J', liste[0].niveau || 'normal');
+  };
+  const duel = [{id:'J', faction:'halden', equipe:'A', niveau:'normal'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}];
+  const qgDe = c => ents.find(e => e.camp === c && e.type === 'qg' && !e.mort);
+  const figer = () => { for(const id of campsEnJeu()) etatIA(id).active = false; };   // ordinateurs immobiles (scénarios posés à la main)
+  try {
+    // ---------- 1. Option décochée : rien ne s'exécute ----------
+    optionBrouillard = false; BROUILLARD.iaAveugle = false;
+    lancer(duel, true); figer();
+    for(let i = 0; i < 40; i++) miseAJour(0.05);
+    verdict('décoché : brouillardActif() est faux', brouillardActif() === false);
+    verdict('décoché : aucune vue locale, la liste affichée est le tableau du moteur lui-même', calculerVueLocale() === null && entitesAffichees() === ents && effetsAffiches() === effets && projectilesAffiches() === projectiles);
+    verdict('décoché : aucune mémoire tenue', Object.keys(memoireVue).length === 0, memoireVue);
+    verdict('décoché : les réglages du salon et ceux lus du réseau ne portent pas le champ', !('brouillard' in reglagesSalon()) && !('brouillard' in reglagesDuDebut({galeries:true})) && !('brouillard' in reglagesDuDebut({brouillard:1})) && !('brouillard' in reglagesDuDebut({brouillard:'true'})), [reglagesSalon(), reglagesDuDebut({brouillard:1})]);
+    verdict('réglage reçu du réseau : seul le booléen vrai est retenu', reglagesDuDebut({brouillard:true}).brouillard === true);
+    verdict('décoché : texte des réglages inchangé', !/brouillard/.test(texteReglages(reglagesDuDebut({galeries:true}))) && /brouillard de guerre : oui/.test(texteReglages(reglagesDuDebut({brouillard:true}))));
+    { const sv = Sauvegarde.capturer('x'); const r = JSON.stringify(sv.etat);
+      verdict('décoché : la sauvegarde ne porte ni mémoire ni réglage coché', !('brouillard' in sv.meta) && !/memoireVue/.test(r) && !/brouillardT/.test(r), sv.meta); }
+    verdict('jamais en mission ni dans la vitrine (lu dans le code de la porte)', /!MISSION/.test(String(brouillardActif)) && /MODE_DEMO/.test(String(brouillardActif)));
+    { const u = creerUnite('conscrit', 'I', qgDe('I').x + 150, qgDe('I').y + 150); u.ordre = null;
+      const m = ents.filter(e => e.camp === 'J' && e.est === 'unite' && e.def.arme && !e.def.ouvrier).slice(0, 1);
+      const r = executerOrdre('J', {type:'droit', ids:[m[0].id], x:u.x, y:u.y, cibleId:u.id});
+      verdict('décoché : un ennemi lointain peut être désigné comme avant', r.ok && m[0].ordre && m[0].ordre.type === 'attaquer' && m[0].ordre.cible === u, [r, m[0].ordre && m[0].ordre.type]); }
+
+    // ---------- 2. Fonctions de vue (pures) ----------
+    { const W = {equipe:'A', sources:[{x:1000, y:1000, r:400}], zones:[{x:2000, y:0, l:800, h:800}]};
+      verdict('pointVu : dans le disque, hors du disque, bord strict', pointVu(W, 1399, 1000) && !pointVu(W, 1401, 1000) && !pointVu(W, 1400, 1000) && pointVu(W, 1000 + 282, 1000 + 282) && !pointVu(W, 1000 + 284, 1000 + 284));
+      verdict('pointVu : la marge élargit le disque', pointVu(W, 1410, 1000, 20) && !pointVu(W, 1425, 1000, 20));
+      verdict('pointVu : zone rectangulaire d’un satellite, bords compris, marge comprise', pointVu(W, 2000, 0) && pointVu(W, 2800, 800) && !pointVu(W, 2801, 400) && pointVu(W, 2810, 400, 12) && !pointVu(W, 1990, 400) && pointVu(W, 2400, 400));
+      verdict('pointVu : sans source ni zone, rien n’est vu', !pointVu({equipe:'A', sources:[], zones:[]}, 10, 10)); }
+
+    // ---------- 3. Ce que l'écran montre ----------
+    optionBrouillard = true;
+    lancer(duel, true); figer();
+    verdict('coché : brouillardActif() est vrai, et le début de partie le dit avec l’état de l’ordinateur', brouillardActif() === true && /voit toute la carte/.test(String(messageBrouillard())), messageBrouillard());
+    const qJ = qgDe('J'), qI = qgDe('I');
+    { const S = sourcesVue('A'), sQG = S.find(s => s.x === qJ.x && s.y === qJ.y);
+      const nJ = ents.filter(e => e.camp === 'J' && !e.mort).length;
+      verdict('sources : une par entité de l’équipe, aucune de l’adversaire ; QG ' + BROUILLARD.vueQG + ' px, unités ' + BROUILLARD.vueUnite + ' px',
+        S.length === nJ && sQG && sQG.r === BROUILLARD.vueQG && S.filter(s => s.r === BROUILLARD.vueUnite).length === nJ - 1 && BROUILLARD.vueUnite === 400, {n:S.length, nJ, sQG}); }
+    let W = calculerVueLocale();
+    verdict('vue locale : celle de l’équipe du joueur', !!W && W.equipe === 'A' && vueLocaleCourante === W);
+    { const L = entitesAffichees();
+      verdict('au départ : toutes mes entités sont montrées, aucune de l’adversaire (base adverse à ' + Math.round(dist(qJ, qI)) + ' px)',
+        L !== ents && L.filter(e => e.camp === 'J').length === ents.filter(e => e.camp === 'J').length && !L.some(e => e.camp === 'I') && ents.some(e => e.camp === 'I'), L.map(e => e.camp + e.type)); }
+    { const n = ents.filter(e => e.camp === 'N'); verdict('le camp neutre (bâtiments de la Régie) reste montré', n.every(e => entitesAffichees().includes(e)), n.length); }
+    // Un éclaireur à moi près de la base adverse : je la vois.
+    const ecl = creerUnite('operateur', 'J', qI.x - 300, qI.y); ecl.ordre = null;
+    const eI = creerUnite('conscrit', 'I', qI.x - 80, qI.y + 150); eI.ordre = null;        // vu par l'éclaireur
+    const loinI = creerUnite('conscrit', 'I', qI.x + 60, qI.y + 560); loinI.ordre = null;   // hors de sa vue
+    W = calculerVueLocale();
+    verdict('éclaireur à 300 px du QG adverse : le QG et l’unité adverse proche sont vus, l’unité à plus de 400 px ne l’est pas',
+      vueLocale(qI) && vueLocale(eI) && !vueLocale(loinI) && dist(ecl, loinI) > 400 + loinI.rayon, {d:Math.round(dist(ecl, loinI))});
+    verdict('le QG vu entre dans la mémoire de l’équipe (copie figée, même numéro)', !!W.memoire[qI.id] && W.memoire[qI.id] !== qI && W.memoire[qI.id].souvenir === true && W.memoire[qI.id].id === qI.id);
+    verdict('vu : c’est le vrai bâtiment qui est montré, pas la copie', entitesAffichees().includes(qI) && !entitesAffichees().includes(W.memoire[qI.id]));
+    // L'éclaireur disparaît : la base adverse n'est plus vue, son souvenir reste.
+    const pvVu = qI.pv;
+    ecl.mort = true; compacter(ents, entiteVivante);
+    W = calculerVueLocale();
+    { const L = entitesAffichees(), s = L.find(e => e.id === qI.id);
+      verdict('hors de vue : le QG adverse est montré par son souvenir, les unités adverses ne sont plus montrées', !vueLocale(qI) && s && s.souvenir === true && s !== qI && !L.includes(eI) && !L.includes(loinI), L.filter(e => e.camp === 'I').map(e => e.type + (e.souvenir ? '*' : '')));
+      qI.pv = pvVu - 500; qI.file.push('conscrit');
+      W = calculerVueLocale();
+      const s2 = entitesAffichees().find(e => e.id === qI.id);
+      verdict('le souvenir est figé : dégâts et production adverses hors de vue n’y paraissent pas', s2 && s2.pv === pvVu && s2.file.length === 0, s2 && [s2.pv, s2.file]);
+      qI.file.length = 0; }
+    verdict('connu sans être vu : le QG en mémoire peut être désigné (clic droit), pas sélectionné', connueLocale(qI) && !vueLocale(qI) && !connueLocale(eI));
+    verdict('recherche sous un point : une unité adverse cachée n’est pas trouvée par l’interface, le moteur la trouve encore',
+      entiteSous(eI.x, eI.y, connueLocale) === null && entiteSous(eI.x, eI.y) === eI && entiteSous(qI.x, qI.y, connueLocale) === qI && entiteSous(qI.x, qI.y, vueLocale) === null);
+    // Un second bâtiment adverse, jamais vu, puis le QG détruit hors de vue.
+    { const p = trouverEmplacement('caserne', qI), cas = creerBatiment('caserne', 'I', p.c, p.r, true);
+      W = calculerVueLocale();
+      verdict('un bâtiment adverse jamais vu n’est ni montré ni en mémoire', !entitesAffichees().some(e => e.id === cas.id) && !W.memoire[cas.id]);
+      const idQ = qI.id; qI.mort = true; compacter(ents, entiteVivante);
+      W = calculerVueLocale();
+      verdict('bâtiment détruit hors de vue : son souvenir reste montré', entitesAffichees().some(e => e.id === idQ && e.souvenir) && !ents.some(e => e.id === idQ));
+      const ecl2 = creerUnite('operateur', 'J', qI.x - 200, qI.y); ecl2.ordre = null;
+      W = calculerVueLocale();
+      verdict('on revoit l’emplacement vide : le souvenir est retiré ; la caserne, vue pour la première fois, entre en mémoire', !W.memoire[idQ] && !entitesAffichees().some(e => e.id === idQ) && (vueLocale(cas) ? !!W.memoire[cas.id] : true), {cas:vueLocale(cas)});
+      ecl2.mort = true; compacter(ents, entiteVivante); }
+    // Effets et projectiles.
+    { W = calculerVueLocale();
+      const a = effet('explosion', {x:qI.x + 500, y:qI.y + 300, duree:5, r:10}), b = effet('explosion', {x:qJ.x + 50, y:qJ.y, duree:5, r:10});
+      const c = effet('marqueur', {x:qI.x + 500, y:qI.y + 300, camp:'J', r:60, duree:5}), d = effet('marqueur', {x:qI.x + 500, y:qI.y + 300, camp:'I', r:60, duree:5});
+      const o = effet('ordre', {x:qI.x + 500, y:qI.y + 300, duree:5});
+      const F = effetsAffiches();
+      verdict('effets : cachés hors de vue, montrés dans la vue ; mes marques de frappe et mes marques d’ordre toujours montrées, celles de l’adversaire non',
+        !F.includes(a) && F.includes(b) && F.includes(c) && !F.includes(d) && F.includes(o));
+      const p1 = {sx:qI.x + 400, sy:qI.y + 300, tx:qI.x + 500, ty:qI.y + 300, t:0.1, duree:1, camp:'I'}, p2 = {sx:qJ.x, sy:qJ.y, tx:qJ.x + 100, ty:qJ.y, t:0.1, duree:1, camp:'I'};
+      projectiles.push(p1, p2);
+      const P = projectilesAffiches();
+      verdict('projectiles : caché hors de vue, montré dans la vue', !P.includes(p1) && P.includes(p2));
+      projectiles.length = 0; effets.length = 0; }
+
+    // ---------- 4. Ordres : un ennemi inconnu ne se désigne pas ----------
+    { lancer(duel, true); figer();
+      const qI2 = qgDe('I');
+      const cache = creerUnite('conscrit', 'I', qI2.x + 60, qI2.y + 560); cache.ordre = null;
+      const mes = ents.filter(e => e.camp === 'J' && e.est === 'unite' && e.def.arme && !e.def.ouvrier).slice(0, 2);
+      miseAJour(0.05);
+      let r = executerOrdre('J', {type:'droit', ids:mes.map(e => e.id), x:cache.x, y:cache.y, cibleId:cache.id});
+      verdict('ordre « droit » sur une unité adverse cachée (désignée par son numéro) : accepté, mais réduit à un déplacement', r.ok && mes.every(u => u.ordre && u.ordre.type !== 'attaquer' && u.cible !== cache), mes.map(u => u.ordre && u.ordre.type));
+      for(const u of mes){ u.ordre = null; u.cible = null; }
+      r = executerOrdre('J', {type:'droit', ids:mes.map(e => e.id), x:cache.x, y:cache.y});
+      verdict('ordre « droit » sans cible désignée (minicarte) sur le point d’une unité cachée : déplacement', r.ok && mes.every(u => u.ordre && u.ordre.type !== 'attaquer'), mes.map(u => u.ordre && u.ordre.type));
+      for(const u of mes){ u.ordre = null; u.cible = null; }
+      r = executerOrdre('J', {type:'attaqueDeplacement', ids:mes.map(e => e.id), x:cache.x, y:cache.y, cibleId:cache.id});
+      verdict('attaque-déplacement sur une unité cachée : avance en attaquant vers le point, sans cible', r.ok && mes.every(u => u.ordre && u.ordre.type === 'attaqueDeplacement'), mes.map(u => u.ordre && u.ordre.type));
+      for(const u of mes){ u.ordre = null; u.cible = null; }
+      r = executerOrdre('J', {type:'droit', ids:mes.map(e => e.id), x:qI2.x, y:qI2.y, cibleId:qI2.id});
+      verdict('QG adverse jamais vu : ne se désigne pas', r.ok && mes.every(u => !(u.ordre && u.ordre.type === 'attaquer')), mes.map(u => u.ordre && u.ordre.type));
+      // Vu une fois (éclaireur), puis perdu de vue : la mémoire du moteur le garde, il se désigne.
+      const e2 = creerUnite('operateur', 'J', qI2.x - 300, qI2.y); e2.ordre = null;
+      for(let i = 0; i < 8; i++) miseAJour(0.05);
+      verdict('moteur : la mémoire de l’équipe du joueur est tenue pendant la partie (QG adverse vu par l’éclaireur)', !!(memoireVue.A && memoireVue.A[qI2.id]) && !memoireVue.B, Object.keys(memoireVue));
+      e2.mort = true; compacter(ents, entiteVivante);
+      for(let i = 0; i < 8; i++) miseAJour(0.05);
+      for(const u of mes){ u.ordre = null; u.cible = null; }
+      r = executerOrdre('J', {type:'droit', ids:mes.map(e => e.id), x:qI2.x, y:qI2.y, cibleId:qI2.id});
+      verdict('QG adverse gardé en mémoire : il se désigne (ordre d’attaque)', r.ok && mes.every(u => u.ordre && u.ordre.type === 'attaquer' && u.ordre.cible === qI2), mes.map(u => u.ordre && u.ordre.type));
+      // Ennemi vu : attaque normale.
+      const proche = creerUnite('conscrit', 'I', mes[0].x + 200, mes[0].y); proche.ordre = null;
+      for(const u of mes){ u.ordre = null; u.cible = null; }
+      r = executerOrdre('J', {type:'droit', ids:mes.map(e => e.id), x:proche.x, y:proche.y, cibleId:proche.id});
+      verdict('ennemi vu : ordre d’attaque comme sans brouillard', r.ok && mes.every(u => u.ordre && u.ordre.type === 'attaquer' && u.ordre.cible === proche), mes.map(u => u.ordre && u.ordre.type));
+      // L'ordinateur voyant n'est pas concerné par la règle.
+      const uI = ents.find(e => e.camp === 'I' && e.est === 'unite' && e.def.arme && !e.def.ouvrier), qJ2 = qgDe('J');
+      r = executerOrdre('I', {type:'droit', ids:[uI.id], x:qJ2.x, y:qJ2.y, cibleId:qJ2.id});
+      verdict('ordinateur voyant : ses ordres ne sont pas filtrés', r.ok && uI.ordre && uI.ordre.type === 'attaquer', uI.ordre && uI.ordre.type); }
+
+    // ---------- 5. Équipes, joueur éliminé, fin de partie ----------
+    if(emplacementsCarte(CARTE).length >= 4){
+      lancer([{id:'J', faction:'halden', equipe:'A'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}, {id:'K', faction:'halden', equipe:'A', niveau:'normal'}, {id:'L', faction:'karsk', equipe:'B', niveau:'normal'}], true); figer();
+      const qK = qgDe('K'), qIb = qgDe('I');
+      let W2 = calculerVueLocale();
+      verdict('équipes : la base de mon coéquipier est vue, celles des adversaires non', vueLocale(qK) && !vueLocale(qIb) && !vueLocale(qgDe('L')) && W2.sources.length === ents.filter(e => (e.camp === 'J' || e.camp === 'K') && !e.mort).length);
+      const eK = creerUnite('operateur', 'K', qIb.x - 250, qIb.y); eK.ordre = null;
+      W2 = calculerVueLocale();
+      verdict('équipes : ce que voit une unité de mon coéquipier, je le vois', vueLocale(qIb) && !!W2.memoire[qIb.id]);
+      const mes = ents.filter(e => e.camp === 'J' && e.est === 'unite' && e.def.arme && !e.def.ouvrier).slice(0, 1);
+      const r = executerOrdre('J', {type:'droit', ids:[mes[0].id], x:qIb.x, y:qIb.y, cibleId:qIb.id});
+      verdict('équipes : je peux désigner ce que mon coéquipier voit', r.ok && mes[0].ordre && mes[0].ordre.type === 'attaquer');
+      camps.J.elimine = true;
+      verdict('joueur éliminé : le brouillard se lève (plus de vue locale, tout est montré)', calculerVueLocale() === null && entitesAffichees() === ents);
+      camps.J.elimine = false; partieFinie = true;
+      verdict('partie finie : le brouillard se lève', calculerVueLocale() === null);
+      partieFinie = false;
+    } else verdict('carte à quatre bases pour les essais d’équipe', false, CARTE.id);
+
+    // ---------- 6. Le masque ne change rien au moteur ----------
+    { const jouer = (opt, espion) => avecGraine(4242, () => {
+        optionBrouillard = opt;
+        reinitialiserPartie(); prochainId = 1;
+        demarrer('halden', [{id:'J', faction:'halden', equipe:'A', ia:false}, {id:'I', faction:'karsk', equipe:'B', ia:true, niveau:'normal'}]);
+        confierAOrdinateur('J', 'difficile');
+        let n = 0;
+        while(temps < 240 - 1e-9 && !partieFinie){
+          miseAJour(0.05);
+          if(espion && n++ % 3 === 0){ camps.J.ia = false; calculerVueLocale(); entitesAffichees(); effetsAffiches(); projectilesAffiches(); for(const q of ['A', 'B']) majMemoire(vueEquipe(q)); camps.J.ia = true; }
+        }
+        return empreinteEtat().empreinte;
+      });
+      const e0 = jouer(false, false), e1 = jouer(true, false), e2 = jouer(true, true);
+      const nMem = Object.keys(memoireVue.A || {}).length + Object.keys(memoireVue.B || {}).length;
+      verdict('même partie d’ordinateurs (240 s, graine 4242) : même empreinte brouillard décoché, coché, et coché avec tout le calcul d’affichage et de mémoire à chaque pas', e0 === e1 && e1 === e2, [e0, e1, e2]);
+      verdict('(la partie « avec calcul » a bien rempli des mémoires)', nMem > 0, nMem); }
+
+    // ---------- 7. Sauvegarde et reprise ----------
+    { optionBrouillard = true;
+      lancer(duel, true);
+      const qI3 = qgDe('I'), e3 = creerUnite('operateur', 'J', qI3.x - 300, qI3.y); e3.ordre = null;
+      for(let i = 0; i < 200; i++) miseAJour(0.05);
+      const idsMem = Object.keys(memoireVue.A || {}).sort().join(',');
+      const sv = Sauvegarde.capturer('brouillard'), texte = JSON.stringify(sv), photo = photoEtat(), etat = JSON.stringify(sv.etat);
+      verdict('sauvegarde : le réglage est dans le résumé, la mémoire dans l’état', sv.meta.brouillard === true && idsMem.length > 0 && /memoireVue/.test(etat), {meta:sv.meta.brouillard, idsMem});
+      optionBrouillard = false;
+      lancer([{id:'J', faction:'karsk', equipe:'A', niveau:'normal'}, {id:'I', faction:'halden', equipe:'B', niveau:'facile'}]);
+      for(let i = 0; i < 100; i++) miseAJour(0.05);
+      reinitialiserPartie();
+      Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true;
+      const M = memoireVue.A || {};
+      verdict('reprise : le brouillard est de nouveau coché, la mémoire est celle de la sauvegarde (mêmes bâtiments, copies rattachées aux tables du jeu)',
+        optionBrouillard === true && brouillardActif() && Object.keys(M).sort().join(',') === idsMem && Object.values(M).every(s => s.def === BATIMENTS[s.type] && s.souvenir === true), Object.keys(M));
+      verdict('reprise : même photo d’état, et la sauvegarde refaite aussitôt est identique octet pour octet', photoEtat() === photo && JSON.stringify(Sauvegarde.capturer('brouillard').etat) === etat);
+      // (Les sauvegardes abîmées sont fabriquées en retouchant le texte : une équipe inventée, un type de bâtiment inconnu.)
+      const abime = (de, vers) => { try { const t = texte.split(de).join(vers); if(t === texte) return 'motif absent'; Sauvegarde.restaurer(JSON.parse(t)); return null; } catch(e){ return e.message; } };
+      const photoAv = photoEtat();
+      const r1 = abime('"souvenir":true', '"souvenir":false');
+      verdict('fichier abîmé (souvenir qui n’en est pas un) : refusé sans rien changer', typeof r1 === 'string' && /illisible/.test(r1) && photoEtat() === photoAv, r1); }
+    { // Reprise complète à hasard fixé, ordinateurs AVEUGLES (leur mémoire est donc tenue et relue) : même suite de partie.
+      BROUILLARD.iaAveugle = true; optionBrouillard = true;
+      const R = essaiRepriseSauvegarde({nom:'duel dans le brouillard, ordinateurs aveugles', graine:11, t1:200, t2:330,
+        liste:[{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}], preparer:() => { optionBrouillard = true; }});
+      verdict('sauvegarde d’une partie d’ordinateurs aveugles à 200 s, reprise et jouée jusqu’à 330 s : même état à la relecture, même empreinte et même état à la fin', R.ok === true, R);
+      BROUILLARD.iaAveugle = false; }
+
+    // ---------- 8. Ordinateur dans le brouillard (interrupteur d'essai) ----------
+    { optionBrouillard = true; BROUILLARD.iaAveugle = {I:true};
+      const vues = [], orig = window.majIACampVoyant;
+      window.majIACampVoyant = function(id){ if(id === 'I') vues.push({n:ents.length, vrai:ents === window.__entsVrais, adversesVus:ents.filter(e => e.camp === 'J').map(e => e.type)}); return orig.apply(this, arguments); };
+      try {
+        avecGraine(5, () => {
+          lancer(duel, false);
+          verdict('interrupteur par camp : I aveugle, J voyant ; le début de partie le dit', ordinateurAveugle('I') && !ordinateurAveugle('J') && ordinateursVoientTout() === true);
+          for(let i = 0; i < 400; i++) miseAJour(0.05);
+        });
+        const premiere = vues[0], qJ4 = qgDe('J');
+        verdict('ordinateur aveugle : pendant sa réflexion, il ne connaît de l’adversaire lointain que le QG (emplacement de base de la carte)', vues.length > 10 && premiere && premiere.adversesVus.join() === 'qg', premiere);
+        const ids = ents.map(e => e.id);
+        verdict('ordinateur aveugle : après 20 s de jeu, aucune entité perdue ni doublée, il a construit et produit', new Set(ids).size === ids.length && ents.filter(e => e.camp === 'I').length > 9 && ents.some(e => e.camp === 'I' && e.est === 'batiment' && e.type !== 'qg'),
+          {n:ids.length, I:ents.filter(e => e.camp === 'I').map(e => e.type)});
+        verdict('ordinateur aveugle : le moteur tient la mémoire de son équipe', !!memoireVue.B, Object.keys(memoireVue));
+        BROUILLARD.iaAveugle = true;
+        verdict('tous aveugles : l’écran le dit', !ordinateursVoientTout() && /joue lui aussi dans le brouillard/.test(messageBrouillard()) && /joue lui aussi/.test(phraseBrouillardIA()), messageBrouillard());
+        BROUILLARD.iaAveugle = false;
+        verdict('interrupteur éteint : l’écran dit que l’ordinateur voit tout', /voit toute la carte/.test(messageBrouillard()) && /voit toute la carte/.test(phraseBrouillardIA()));
+      } finally { window.majIACampVoyant = orig; }
+      // Une partie entière entre deux ordinateurs aveugles va au bout sans erreur.
+      BROUILLARD.iaAveugle = true;
+      const fin = avecGraine(9, () => { lancer(duel, false); let n = 0; while(temps < 900 && !partieFinie && n++ < 40000) miseAJour(0.05); return {t:Math.round(temps), fini:partieFinie, J:ents.filter(e => e.camp === 'J').length, I:ents.filter(e => e.camp === 'I').length, sort:sortDesCamps()}; });
+      verdict('deux ordinateurs aveugles : la partie se joue (au moins un camp attaque : pertes ou élimination avant 900 s)', fin.fini || statsDe('J').perdues + statsDe('I').perdues > 5, fin);
+      BROUILLARD.iaAveugle = false; }
+
+    // ---------- 9. Voile 3D ----------
+    if(window.R3D && R3D.Brouillard && R3D.pret){
+      optionBrouillard = true;
+      lancer(duel, true); figer();
+      const qJ5 = qgDe('J'), qI5 = qgDe('I');
+      let err = null;
+      try { dessiner(0); } catch(e){ err = e.message; }
+      verdict('voile 3D : posé sans erreur quand le brouillard est coché', !err && R3D.Brouillard.actif() === true, err || R3D.Brouillard.info());
+      verdict('voile 3D : clair sur ma base, plein sur la base adverse et au bord de la carte', R3D.Brouillard.voileEn(qJ5.x, qJ5.y) === 0 && R3D.Brouillard.voileEn(qI5.x, qI5.y) === 1 && R3D.Brouillard.voileEn(-300, -300) === 1,
+        [R3D.Brouillard.voileEn(qJ5.x, qJ5.y), R3D.Brouillard.voileEn(qI5.x, qI5.y), R3D.Brouillard.voileEn(-300, -300)]);
+      verdict('voile 3D : la limite du disque du QG est à ' + BROUILLARD.vueQG + ' px (clair à ' + (BROUILLARD.vueQG - 80) + ', plein à ' + (BROUILLARD.vueQG + 80) + ')',
+        R3D.Brouillard.voileEn(qJ5.x, qJ5.y - BROUILLARD.vueQG + 80) === 0 && R3D.Brouillard.voileEn(qJ5.x, qJ5.y - BROUILLARD.vueQG - 80) === 1 || qJ5.y < BROUILLARD.vueQG + 100,
+        [R3D.Brouillard.voileEn(qJ5.x, qJ5.y - BROUILLARD.vueQG + 80), R3D.Brouillard.voileEn(qJ5.x, qJ5.y - BROUILLARD.vueQG - 80)]);
+      optionBrouillard = false;
+      try { dessiner(0); } catch(e){ err = e.message; }
+      verdict('voile 3D : retiré quand le brouillard est décoché', !err && R3D.Brouillard.actif() === false, err);
+    } else verdict('voile 3D : module de rendu présent', false, 'R3D.Brouillard absent');
+  } catch(e){ verdict('suite sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 4).join(' | ')); }
+  finally {
+    optionBrouillard = etatAvant.opt; brouillardEnLigne = etatAvant.ligne; BROUILLARD.iaAveugle = etatAvant.ia; optionGaleries = etatAvant.gal;
+    try { reinitialiserPartie(); reinitialiserBrouillard(); } catch(e){}
+  }
+  return {carte:CARTE.id, verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)};
+}
+window.testerBrouillard = testerBrouillard;
+// <<< essais du brouillard de guerre
+
+// >>> essais du lanceur de satellites
+// ---------------------------------------------------------------------
+//  Lanceur de satellites (décembre 2026, version 57) : jeu.js (BATIMENTS.lanceur, section 5 bis), r3d-batiments.js
+//  Page : ?verif (carte au choix). Appel : tache('s', () => testerSatellites())  → RESULTATS.s
+//  Rend {carte, verdicts, reussis, echecs}. Remet à la fin les réglages d'avant (option, interrupteur de l'ordinateur).
+//  En ligne (hôte et invité) : testerBrouillardEnLigne, plus bas.
+// ---------------------------------------------------------------------
+function testerSatellites(){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  window.enregistrerVictoire = () => {};
+  const etatAvant = {opt:optionBrouillard, ligne:brouillardEnLigne, ia:BROUILLARD.iaAveugle};
+  const lancer = liste => {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.id !== 'J', niveau:k.id !== 'J' ? k.niveau : undefined})));
+    for(const id of campsEnJeu()) etatIA(id).active = false;   // ordinateurs immobiles : scènes posées à la main
+  };
+  const duel = [{id:'J', faction:'halden', equipe:'A', niveau:'normal'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}];
+  const qgDe = c => ents.find(e => e.camp === c && e.type === 'qg' && !e.mort);
+  const avancer = s => { for(let i = 0; i < Math.round(s*20); i++) miseAJour(0.05); };
+  // Case libre pour un bâtiment près du QG d'un camp (spirale de cases).
+  const caseLibre = (type, camp) => { const q = qgDe(camp); for(let d = 4; d < 16; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++){
+    if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(type, q.c + dc, q.r + dr, false)) return [q.c + dc, q.r + dr]; } return null; };
+  const poserFini = (type, camp) => { const p = caseLibre(type, camp), b = construireBatiment(camp, type, p[0], p[1], []); b.enCours = false; b.progres = 1; b.pv = b.pvMax; return b; };
+  const D = BATIMENTS.lanceur, X = D.satellite;
+  try {
+    BROUILLARD.iaAveugle = false;
+    // ---------- 1. Brouillard décoché : le lanceur n'existe pas ----------
+    optionBrouillard = false;
+    lancer(duel); camps.J.reserves = 5000; poserFini('usine', 'J');
+    { const p = caseLibre('lanceur', 'J'), res0 = camps.J.reserves, n0 = ents.length;
+      const r = executerOrdre('J', {type:'construire', bat:'lanceur', c:p[0], r:p[1]});
+      verdict('brouillard décoché : lanceur absent de la liste des deux camps, ordre de construction refusé, rien de prélevé',
+        !batimentsConstructibles(FACTIONS.halden).includes('lanceur') && !batimentsConstructibles(FACTIONS.karsk).includes('lanceur') && r.ok === false && camps.J.reserves === res0 && ents.length === n0, r);
+      const b = poserFini('lanceur', 'J'); b.sat.stock = 2; camps.J.reserves = 5000;
+      const r2 = executerOrdre('J', {type:'lancerSatellite', id:b.id});
+      verdict('brouillard décoché : ordre de lancement refusé, rien de prélevé, aucune zone de satellite', r2.ok === false && camps.J.reserves === 5000 && zonesSatellites('A').length === 0, r2);
+      verdict('le lanceur n’entre pas dans la liste énumérable des bâtiments (table du jeu en ligne d’avant), mais en fin de table du codec',
+        !Object.keys(BATIMENTS).includes('lanceur') && tablesReseau().batiments.join() === Object.keys(BATIMENTS).join() && tablesReseau().batimentsCodec.slice(-1)[0] === 'lanceur' &&
+        tablesReseau().batimentsCodec.slice(0, -1).join() === Object.keys(BATIMENTS).concat(['extracteur', 'immeuble']).join()); }
+    // ---------- 2. Brouillard coché : construction ----------
+    optionBrouillard = true;
+    lancer(duel); camps.J.reserves = 5000;
+    verdict('chiffres décidés par le propriétaire : bâtiment à 800, 1 200 PV, 3 cases sur 3 ; satellite à 800, deux au plus, carré de 800 px à 400 px/s, décalage 0,85',
+      D.cout === 800 && D.pv === 1200 && D.taille === 3 && X.cout === 800 && X.max === 2 && X.zone === 800 && X.vitesse === 400 && X.pas === 0.85 && X.limite === 1 && D.temps === 35 && X.temps === 45 && D.requiert === 'usine');
+    { const lh = batimentsConstructibles(FACTIONS.halden), lk = batimentsConstructibles(FACTIONS.karsk);
+      verdict('brouillard coché : lanceur en dernier dans la liste des deux camps', lh[lh.length - 1] === 'lanceur' && lk[lk.length - 1] === 'lanceur', [lh, lk]);
+      const p = caseLibre('lanceur', 'J'), r0 = executerOrdre('J', {type:'construire', bat:'lanceur', c:p[0], r:p[1]});
+      verdict('sans usine de blindés : construction refusée', r0.ok === false && camps.J.reserves === 5000, r0);
+      poserFini('usine', 'J'); camps.J.reserves = 5000;
+      const p2 = caseLibre('lanceur', 'J'), r1 = executerOrdre('J', {type:'construire', bat:'lanceur', c:p2[0], r:p2[1]});
+      const b = ents.find(e => e.type === 'lanceur' && e.camp === 'J');
+      verdict('avec l’usine : chantier ouvert, 800 prélevés, état de satellites vide', r1.ok === true && !!b && b.enCours === true && camps.J.reserves === 4200 && b.sat && b.sat.stock === 0 && b.sat.fab === 0, r1);
+      const p3 = caseLibre('lanceur', 'J'), r2 = executerOrdre('J', {type:'construire', bat:'lanceur', c:p3[0], r:p3[1]});
+      verdict('un seul lanceur par camp, chantier compris : le second est refusé, rien de prélevé', r2.ok === false && r2.motif === MOTIF_UN_LANCEUR && camps.J.reserves === 4200, r2);
+      const r3 = executerOrdre('J', {type:'lancerSatellite', id:b.id});
+      verdict('lanceur en chantier : lancement refusé', r3.ok === false && camps.J.reserves === 4200, r3);
+      // ---------- 3. Satellites ----------
+      b.enCours = false; b.progres = 1; b.pv = b.pvMax;
+      const rI = executerOrdre('I', {type:'lancerSatellite', id:b.id});
+      verdict('un autre camp ne peut pas commander le lanceur', rI.ok === false && b.sat.fab === 0, rI);
+      camps.J.reserves = 700;
+      const rP = executerOrdre('J', {type:'lancerSatellite', id:b.id});
+      verdict('réserves insuffisantes : refusé, rien de prélevé', rP.ok === false && camps.J.reserves === 700 && b.sat.fab === 0, rP);
+      camps.J.reserves = 5000;
+      const rA = executerOrdre('J', {type:'lancerSatellite', id:b.id});
+      verdict('premier satellite : 800 prélevés, 45 s de préparation, aucune zone avant la fin', rA.ok === true && camps.J.reserves === 4200 && b.sat.fab === 1 && b.sat.fabT === 45 && zonesSatellites('A').length === 0, [rA, b.sat]);
+      avancer(44); const avant45 = b.sat.stock;
+      avancer(1.5);
+      verdict('après 45 s : un satellite en orbite, une zone de 800 px de côté', avant45 === 0 && b.sat.stock === 1 && b.sat.fab === 0 && zonesSatellites('A').length === 1 && zonesSatellites('A')[0].l === 800 && zonesSatellites('A')[0].h === 800, [avant45, b.sat]);
+      const resB = camps.J.reserves, rB = executerOrdre('J', {type:'lancerSatellite', id:b.id}), rC = executerOrdre('J', {type:'lancerSatellite', id:b.id});
+      verdict('deux satellites au plus, en orbite ou en préparation : le troisième est refusé, rien de prélevé', rB.ok === true && rC.ok === false && rC.motif === MOTIF_SATELLITES_PLEINS && camps.J.reserves === resB - 800, [rB, rC, resB, camps.J.reserves]);
+      avancer(46);
+      const Z = zonesSatellites('A'), P = parcoursSatellite(), z0 = zoneSatellite(temps, 0), z1 = zoneSatellite(temps + P.tour/2, 0);
+      verdict('second satellite : deux zones, la seconde en avance d’un demi-tour sur la première', b.sat.stock === 2 && Z.length === 2 && Z[0].x === z0.x && Z[0].y === z0.y && Math.abs(Z[1].x - z1.x) < 1e-6 && Math.abs(Z[1].y - z1.y) < 1e-6, Z);
+      verdict('l’adversaire ne reçoit aucune zone', zonesSatellites('B').length === 0);
+      verdict('fiche : la ligne d’état dit les satellites à son propriétaire, rien à un autre camp', /2 \/ 2/.test(ligneEtatLanceur(b, true)) && !/\d/.test(ligneEtatLanceur(b, false)), [ligneEtatLanceur(b, true), ligneEtatLanceur(b, false)]);
+      // ---------- 4. Parcours : fonction pure ----------
+      const cols = Math.ceil(LARG/680), duree = (HAUT + 800)/400;
+      verdict('parcours : passages de 680 px en 680 px, descente de haut en bas, puis retour à gauche', P.pas === 680 && P.cols === cols && Math.abs(P.duree - duree) < 1e-9 && Math.abs(P.tour - cols*duree) < 1e-9, P);
+      const a = zoneSatellite(0, 0), bz = zoneSatellite(duree - 0.01, 0), c = zoneSatellite(duree + 0.01, 0), d = zoneSatellite(P.tour + 0.01, 0), fin = zoneSatellite(P.tour - 0.01, 0);
+      verdict('le carré entre par le haut (hors carte), sort par le bas, recommence une colonne plus à droite, et reprend à gauche après un tour',
+        a.x === 0 && a.y === -800 && bz.x === 0 && Math.abs(bz.y - (HAUT - 4)) < 1e-6 && c.x === 680 && c.y < -790 && d.x === 0 && d.y < -790 && fin.x === (cols - 1)*680 && fin.x + 800 >= LARG, [a, bz, c, d, fin]);
+      let trous = 0, pts = 0;
+      for(let x = 20; x < LARG; x += 97) for(let y = 20; y < HAUT; y += 113){ pts++; let vu = false;
+        for(let t = 0; t < P.tour && !vu; t += 0.5){ const z = zoneSatellite(t, 0); vu = x >= z.x && x <= z.x + z.l && y >= z.y && y <= z.y + z.h; } if(!vu) trous++; }
+      verdict('en un tour, un seul satellite voit chaque point de la carte (aucune bande jamais vue)', pts > 300 && trous === 0, {pts, trous});
+      // ---------- 5. Ce que la zone montre ----------
+      const qI = qgDe('I'), V0 = vueEquipe('A');
+      verdict('sans satellite au-dessus d’elle, la base adverse est cachée', !pointVu({equipe:'A', sources:V0.sources, zones:[]}, qI.x, qI.y, qI.rayon), [qI.x, qI.y]);
+      // On avance jusqu'à ce qu'un carré couvre le QG adverse (moins d'un tour).
+      let couvert = false; for(let i = 0; i < Math.ceil(P.tour*20) + 5 && !couvert; i++){ miseAJour(0.05); couvert = zonesSatellites('A').some(z => qI.x >= z.x && qI.x <= z.x + z.l && qI.y >= z.y + 100 && qI.y <= z.y + z.h - 100); }
+      const Vz = vueEquipe('A'), uI = ents.find(e => e.camp === 'I' && e.est === 'unite' && !e.mort && pointVu(Vz, e.x, e.y, 0));
+      for(let i = 0; i < 6; i++) miseAJour(0.05);
+      verdict('quand le carré passe sur la base adverse : le QG adverse est vu, entre dans la mémoire, et une unité adverse sous le carré peut être désignée',
+        couvert && entiteVue(Vz, qI) && !!(memoireVue.A && memoireVue.A[qI.id]) && !!uI && cibleConnue('J', uI), {couvert, mem:Object.keys(memoireVue.A || {})});
+      avancer(6);
+      const Vp = vueEquipe('A');
+      verdict('le carré passé : le QG adverse n’est plus vu, mais reste en mémoire (souvenir)', !entiteVue(Vp, qI) && !!memoireVue.A[qI.id] && memoireVue.A[qI.id].souvenir === true && cibleConnue('J', qI), Object.keys(memoireVue.A));
+      // ---------- 6. Sauvegarde et reprise ----------
+      executerOrdre('J', {type:'lancerSatellite', id:b.id});   // refusé (2 sur 2) : sans effet
+      b.sat.stock = 1; b.sat.fab = 1; b.sat.fabT = 20.5;
+      const sv = Sauvegarde.capturer('satellites'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat), zAv = JSON.stringify(zonesSatellites('A')), tAv = temps;
+      optionBrouillard = false; lancer(duel); avancer(3); reinitialiserPartie();
+      let err = null; try { Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } catch(e){ err = e.message; }
+      const b2 = ents.find(e => e.type === 'lanceur');
+      verdict('sauvegarde puis reprise : lanceur, satellite en orbite, préparation en cours et zones identiques ; sauvegarde refaite identique',
+        !err && !!b2 && b2.def === BATIMENTS.lanceur && b2.sat.stock === 1 && b2.sat.fab === 1 && b2.sat.fabT === 20.5 && temps === tAv && JSON.stringify(zonesSatellites('A')) === zAv && JSON.stringify(Sauvegarde.capturer('satellites').etat) === etat, err || (b2 && b2.sat));
+      avancer(21);
+      verdict('la partie reprise continue : le satellite en préparation part à son heure', !!b2 && b2.sat.stock === 2 && b2.sat.fab === 0, b2 && b2.sat);
+      // ---------- 7. Lanceur détruit ----------
+      tuer(b2, null);
+      const pN = caseLibre('lanceur', 'J'); camps.J.reserves = 5000;
+      const rN = executerOrdre('J', {type:'construire', bat:'lanceur', c:pN[0], r:pN[1]});
+      verdict('lanceur détruit : satellites perdus (plus aucune zone), et un nouveau lanceur peut être construit', zonesSatellites('A').length === 0 && rN.ok === true, rN); }
+    // ---------- 8. Équipe : vue partagée ----------
+    lancer([{id:'J', faction:'halden', equipe:'A', niveau:'normal'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}, {id:'K', faction:'karsk', equipe:'A', niveau:'normal'}, {id:'L', faction:'halden', equipe:'B', niveau:'normal'}]);
+    { const bj = poserFini('lanceur', 'J'), bk = poserFini('lanceur', 'K'); bj.sat.stock = 2; bk.sat.stock = 1;
+      const Z = zonesSatellites('A'), cles = new Set(Z.map(z => z.x + ':' + Math.round(z.y)));
+      verdict('en équipe : les satellites des coéquipiers s’ajoutent (trois zones pour l’équipe, toutes différentes), rien pour l’équipe adverse', Z.length === 3 && cles.size === 3 && zonesSatellites('B').length === 0, Z);
+      camps.J.elimine = true;   // le premier de l'équipe : si les éliminés perdaient leur rang, la zone de K sauterait
+      verdict('un camp éliminé garde sa place dans le décalage : les zones de son coéquipier ne sautent pas', JSON.stringify(zonesSatellites('A')) === JSON.stringify(Z) && Z.length === 3);
+      camps.J.elimine = false; }
+    // ---------- 9. L'ordinateur ne le construit pas ----------
+    { const r = avecGraine(4242, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}], 300); return {e:empreinteEtat().empreinte, lanceurs:ents.filter(e => e.type === 'lanceur').length, actif:brouillardActif()}; });
+      verdict('partie d’ordinateurs, brouillard coché : aucun lanceur construit' + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (7d442efb)' : ''),
+        r.actif === true && r.lanceurs === 0 && (CARTE.id !== 'portCalmes' || r.e === '7d442efb'), r); }
+    // ---------- 10. Modèle 3D ----------
+    if(window.R3D && R3D.Batiments && typeof R3D.Batiments.modele === 'function'){
+      let err = null, m = null; try { m = R3D.Batiments.modele('lanceur', 'halden'); } catch(e){ err = e.message; }
+      verdict('modèle 3D du lanceur : construit sans erreur', !err && !!m, err);
+    }
+  } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  finally {
+    optionBrouillard = etatAvant.opt; brouillardEnLigne = etatAvant.ligne; BROUILLARD.iaAveugle = etatAvant.ia;
+    try { reinitialiserPartie(); } catch(e){}
+  }
+  return {carte:CARTE.id, verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)};
+}
+window.testerSatellites = testerSatellites;
+
+// ---------------------------------------------------------------------
+//  Brouillard de guerre et satellites EN LIGNE (hôte et invité), décembre 2026, version 57.
+//  Page : ?echo&brouillard=1&perte=0&verif (deux mondes dans la page ; l'invité est le camp I, monde chargé par défaut).
+//  Appel : window.RES = null; testerBrouillardEnLigne('bl').then(r => window.RES = r)   → aussi RESULTATS.bl
+//  Mené à l'horloge réelle par le minuteur du Worker, sur le modèle de testerSauvegardeEnLigne.
+//  Vérifie : le réglage de l'hôte arrive chez l'invité ; l'invité reçoit tout (simple masque à l'écran, pas de
+//  filtrage par l'hôte : limite écrite dans les notes) mais n'affiche que ce que son équipe voit ; son ordre d'attaque
+//  sur un ennemi inconnu devient un déplacement chez l'hôte ; il construit le lanceur, lance un satellite, le voit en
+//  orbite, et ses zones sont celles de l'hôte ; la partie sauvegardée par l'hôte se reprend avec lanceur et satellite.
+// ---------------------------------------------------------------------
+async function testerBrouillardEnLigne(cle){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  const finir = () => { const res = {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)}; if(cle) RESULTATS[cle] = res; return res; };
+  if(modeReseau !== 'echo' || !echo.pret || !mondes){ verdict('page ?echo&brouillard=1&perte=0&verif prête', false, {modeReseau, pret:echo.pret}); return finir(); }
+  if(cle) RESULTATS[cle] = 'en cours';
+  const attendre = (cond, maxS) => new Promise(ok => { const t0 = performance.now(); const voir = () => { let v = false; try { v = cond(); } catch(e){} if(v) ok(true); else if(performance.now() - t0 > maxS*1000) ok(false); else setTimeout(voir, 100); }; voir(); });
+  const dansH = fn => dansMonde(mondes.hote, fn);
+  let pilote = true, pasFaits = 0; const debutP = performance.now(), erreursPas = [];
+  echo.piloteExterne = true;
+  const arretPilote = Reseau.minuteur(50, () => {
+    const du = Math.min(4, Math.floor((performance.now() - debutP)/50) - pasFaits); pasFaits += Math.max(0, du);
+    if(!pilote || !echo.pret || !mondes) return;
+    try { for(let k = 0; k < du; k++) pasEcho(0.05); } catch(e){ if(erreursPas.length < 3) erreursPas.push(e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  });
+  try {
+    verdict('la partie d’essai avance (4 s de jeu)', await attendre(() => dansH(() => temps) > 4 && invite.index.size > 0, 60));
+    // 1. Réglage et masque.
+    verdict('réglage de l’hôte transmis : brouillard actif chez l’hôte et chez l’invité', dansH(() => brouillardActif()) === true && brouillardActif() === true && brouillardEnLigne === true);
+    dansH(() => { for(const id of campsEnJeu()) if(camps[id].ia) etatIA(id).active = false; });   // ordinateurs immobiles
+    const qJ = ents.find(e => e.camp === 'J' && e.type === 'qg'), VI = calculerVueLocale();
+    verdict('invité : il reçoit le QG de l’hôte (rien n’est filtré sur le réseau), mais ne le voit pas, ne le connaît pas et ne l’affiche pas',
+      !!qJ && !!VI && VI.equipe === equipeDe('I') && !entiteVue(VI, qJ) && !connueLocale(qJ) && !entitesAffichees().includes(qJ) && entitesAffichees().some(e => e.camp === 'I'), {qJ:!!qJ, VI:!!VI});
+    verdict('hôte : de même, il n’affiche pas la base de l’invité', dansH(() => { const q = ents.find(e => e.camp === 'I' && e.type === 'qg'); calculerVueLocale(); return !!q && !entitesAffichees().includes(q) && entitesAffichees().some(e => e.camp === 'J'); }));
+    // 2. Ordre de l'invité sur un ennemi inconnu : l'hôte en fait un déplacement.
+    const u = ents.find(e => e.camp === 'I' && e.est === 'unite' && !e.mort && e.def.arme && !e.def.ouvrier && !e.def.avion && !e.def.collecteur)
+      || (() => { const id = dansH(() => { const q = ents.find(e => e.camp === 'I' && e.type === 'qg'); const p = pointLibre(q.x, q.y + q.rayon + 60), x = creerUnite(Object.keys(UNITES).find(t => UNITES[t].arme && UNITES[t].forme === 'infanterie'), 'I', p.x, p.y); x.ordre = null; return x.id; }); return null; })();
+    await attendre(() => ents.some(e => e.camp === 'I' && e.est === 'unite' && !e.mort && e.def.arme && !e.def.ouvrier && !e.def.avion && !e.def.collecteur), 15);
+    const tireur = ents.find(e => e.camp === 'I' && e.est === 'unite' && !e.mort && e.def.arme && !e.def.ouvrier && !e.def.avion && !e.def.collecteur);
+    if(!tireur || !qJ) verdict('invité : une unité armée pour l’essai', false);
+    else {
+      const res = ordonner({type:'droit', ids:[tireur.id], x:qJ.x, y:qJ.y, cibleId:qJ.id});
+      const parti = await attendre(() => dansH(() => { const h = ents.find(e => e.id === tireur.id); return h && h.ordre && h.ordre.type; }), 15);
+      const oH = dansH(() => { const h = ents.find(e => e.id === tireur.id), o = h && h.ordre; return o ? {type:o.type, cible:o.cible ? o.cible.id : null} : null; });
+      verdict('invité : clic droit sur un ennemi inconnu → chez l’hôte, un déplacement, sans cible', parti && !!oH && oH.cible === null && oH.type !== 'attaquer', {res, oH});
+      dansH(() => { const h = ents.find(e => e.id === tireur.id); if(h){ h.ordre = null; h.chemin = null; } });
+    }
+    // 3. Lanceur et satellite de l'invité.
+    const pos = dansH(() => { camps.I.reserves = 9000; const q = ents.find(e => e.camp === 'I' && e.type === 'qg');
+      let us = ents.find(e => e.camp === 'I' && e.type === 'usine' && !e.mort);
+      const libre = type => { for(let d = 4; d < 16; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(type, q.c + dc, q.r + dr, false)) return [q.c + dc, q.r + dr]; return null; };
+      if(!us){ const p = libre('usine'); us = construireBatiment('I', 'usine', p[0], p[1], []); }
+      us.enCours = false; us.progres = 1; us.pv = us.pvMax;
+      return libre('lanceur'); });
+    await attendre(() => ents.some(e => e.camp === 'I' && e.type === 'usine' && !e.enCours) && camps.I.reserves > 8000, 15);
+    verdict('invité : le lanceur est dans sa liste de construction', batimentsConstructibles(faction('I')).includes('lanceur'));
+    const rC = ordonner({type:'construire', bat:'lanceur', c:pos[0], r:pos[1]});
+    const chantier = await attendre(() => dansH(() => ents.some(e => e.camp === 'I' && e.type === 'lanceur')), 15);
+    verdict('invité : son ordre de construction du lanceur est accepté par l’hôte', chantier, rC);
+    const idL = dansH(() => { const b = ents.find(e => e.camp === 'I' && e.type === 'lanceur'); if(b){ b.enCours = false; b.progres = 1; b.pv = b.pvMax; } return b ? b.id : null; });
+    const vuFini = await attendre(() => { const b = invite.index.get(idL); return b && b.type === 'lanceur' && !b.enCours && b.sat; }, 15);
+    verdict('invité : il reçoit le lanceur terminé (type transmis par le codec, état de satellites présent)', vuFini);
+    const res0 = dansH(() => camps.I.reserves);
+    const rS = ordonner({type:'lancerSatellite', id:idL});
+    const commande = await attendre(() => dansH(() => { const b = ents.find(e => e.id === idL); return b && b.sat.fab === 1; }), 15);
+    verdict('invité : son ordre « lancer un satellite » est accepté par l’hôte, 800 prélevés', commande && dansH(() => camps.I.reserves) <= res0 - 800 + 60, {rS, res0, res:dansH(() => camps.I.reserves)});
+    const vuFab = await attendre(() => { const b = invite.index.get(idL); return b && b.sat.fab === 1 && b.sat.fabT > 0 && b.sat.fabT <= 45; }, 15);
+    verdict('invité : il voit la préparation (1 en cours, secondes restantes)', vuFab, invite.index.get(idL) && invite.index.get(idL).sat);
+    dansH(() => { const b = ents.find(e => e.id === idL); b.sat.fabT = 0.5; });
+    const vuOrbite = await attendre(() => { const b = invite.index.get(idL); return b && b.sat.stock === 1 && b.sat.fab === 0; }, 15);
+    const zI = zonesSatellites(equipeDe('I')), zJ = zonesSatellites(equipeDe('J')), zH = dansH(() => zonesSatellites(equipeDe('I')));
+    verdict('invité : satellite en orbite ; une zone pour son équipe, aucune pour l’équipe de l’hôte ; même colonne que chez l’hôte', vuOrbite && zI.length === 1 && zJ.length === 0 && zH.length === 1 && ((zI[0].x === zH[0].x && Math.abs(zI[0].y - zH[0].y) <= 400) || (zI[0].x !== zH[0].x && Math.abs(zI[0].y - zH[0].y) > HAUT - 400)), {zI, zH});
+    ordonner({type:'lancerSatellite', id:idL});
+    const deuxieme = await attendre(() => dansH(() => { const b = ents.find(e => e.id === idL); return b && b.sat.stock + b.sat.fab === 2; }), 15);
+    verdict('invité : son deuxième satellite est accepté par l’hôte (deux au total chez l’hôte)', deuxieme);
+    await attendre(() => { const b = invite.index.get(idL); return b && b.sat.stock + b.sat.fab === 2; }, 15);
+    const rT = ordonner({type:'lancerSatellite', id:idL});
+    verdict('invité : troisième satellite refusé chez lui, avec le motif', rT && rT.ok === false && rT.motif === MOTIF_SATELLITES_PLEINS, rT);
+    // 4. Sauvegarde par l'hôte, tout le monde quitte, reprise.
+    const sv = JSON.parse(JSON.stringify(dansH(() => Sauvegarde.capturer('brouillard en ligne'))));
+    const T1 = sv.meta.temps, satH = dansH(() => JSON.stringify(ents.find(e => e.id === idL).sat)), memH = dansH(() => Object.keys(memoireVue).sort().join());
+    verdict('sauvegarde de l’hôte : réglage de brouillard dans le résumé, lanceur et satellites dans l’état', sv.meta.brouillard === true && sv.meta.enLigne === true && /"lanceur"/.test(JSON.stringify(sv.etat)), sv.meta);
+    await attendre(() => dansH(() => temps) > T1 + 3, 30);
+    pilote = false; echo.pret = false;
+    try { await echo.salonInvite.quitter(); } catch(e){}
+    try { await echo.salonHote.fermer(); } catch(e){}
+    brouillardEnLigne = false;   // la reprise doit le remettre d'après la sauvegarde
+    echo.reprise = sv;
+    await lancerEcho(new URLSearchParams(location.search));
+    echo.reprise = null;
+    verdict('reprise : mode d’essai relancé depuis la sauvegarde', echo.pret === true && !echo.erreur, echo.erreur);
+    verdict('reprise, hôte : brouillard actif, lanceur et satellites de la sauvegarde, équipes suivies en mémoire',
+      dansH(() => brouillardActif() && JSON.stringify((ents.find(e => e.id === idL) || {}).sat) === satH && Object.keys(memoireVue).sort().join() === memH), {satH, memH});
+    echo.piloteExterne = true; pilote = true;
+    const vuInvite = await attendre(() => invite.courant && invite.courant.T > T1 + 1 && invite.index.get(idL) && invite.index.get(idL).sat, 30);
+    const sI = invite.index.get(idL) && invite.index.get(idL).sat, sH = JSON.parse(satH);
+    verdict('reprise, invité : brouillard actif, lanceur reçu avec ses satellites, zones de son équipe présentes',
+      vuInvite && brouillardActif() === true && !!sI && sI.stock + sI.fab === sH.stock + sH.fab && (sI.stock === 0 || zonesSatellites(equipeDe('I')).length === sI.stock), {sI, sH});
+    const Ta = dansH(() => temps);
+    verdict('la partie reprise continue d’avancer', await attendre(() => dansH(() => temps) > Ta + 3, 30));
+    verdict('aucun rejet en série chez l’invité', invite.resynchros === 0, {resynchros:invite.resynchros, rejetes:invite.rejetes});
+  } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  arretPilote(); echo.piloteExterne = false;
+  verdict('aucune erreur pendant les pas de jeu', !erreursPas.length, erreursPas);
+  return finir();
+}
+window.testerBrouillardEnLigne = testerBrouillardEnLigne;
+// <<< essais du lanceur de satellites
+
+// >>> essais de la relecture du brouillard
+// Corrections de la relecture indépendante du 2 décembre 2026 (un verdict au moins par correction).
+function testerRelectureBrouillard(){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  window.enregistrerVictoire = () => {};
+  const etatAvant = {opt:optionBrouillard, ligne:brouillardEnLigne, ia:BROUILLARD.iaAveugle, gal:optionGaleries};
+  const lancer = liste => {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.id !== 'J', niveau:k.id !== 'J' ? k.niveau : undefined})));
+    for(const id of campsEnJeu()) etatIA(id).active = false;
+  };
+  const duel = [{id:'J', faction:'halden', equipe:'A', niveau:'normal'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}];
+  const qgDe = c => ents.find(e => e.camp === c && e.type === 'qg' && !e.mort);
+  const avancer = s => { for(let i = 0; i < Math.round(s*20); i++) miseAJour(0.05); };
+  const caseLibre = (type, camp, d0) => { const q = qgDe(camp); for(let d = d0 || 4; d < 16; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++){
+    if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(type, q.c + dc, q.r + dr, false)) return [q.c + dc, q.r + dr]; } return null; };
+  const poserFini = (type, camp) => { const p = caseLibre(type, camp), b = construireBatiment(camp, type, p[0], p[1], []); b.enCours = false; b.progres = 1; b.pv = b.pvMax; return b; };
+  try {
+    optionBrouillard = true; BROUILLARD.iaAveugle = false; optionGaleries = true;
+    lancer(duel); avancer(1);
+    const qI = qgDe('I');
+    // ---------- 1. On ne bâtit pas dans le brouillard ----------
+    { const pJ = caseLibre('caserne', 'J'), pL = caseLibre('caserne', 'I'), pO = [qI.c, qI.r]; camps.J.reserves = 9000;
+      verdict('construction : vue près de chez soi, non vue près de la base adverse cachée ; l’ordinateur voyant n’est pas concerné',
+        emplacementVu('J', 'caserne', pJ[0], pJ[1]) && !emplacementVu('J', 'caserne', pL[0], pL[1]) && !emplacementVu('J', 'caserne', pO[0], pO[1]) && emplacementVu('I', 'caserne', pJ[0], pJ[1]));
+      const v1 = validerOrdre('J', {type:'construire', bat:'caserne', c:pL[0], r:pL[1]}), v2 = validerOrdre('J', {type:'construire', bat:'caserne', c:pO[0], r:pO[1]});
+      verdict('ordre de bâtir dans le brouillard : même refus sur une case libre et sur une case occupée par l’adversaire (rien n’est appris)',
+        v1.motif === MOTIF_HORS_DE_VUE && JSON.stringify(v1) === JSON.stringify(v2), [v1, v2]);
+      const v3 = validerOrdre('J', {type:'construire', bat:'caserne', c:pJ[0], r:pJ[1]});
+      verdict('ordre de bâtir en vue : accepté comme avant', !v3.motif, v3);
+      optionBrouillard = false;
+      const v4 = validerOrdre('J', {type:'construire', bat:'caserne', c:pL[0], r:pL[1]}), v5 = validerOrdre('J', {type:'construire', bat:'caserne', c:pO[0], r:pO[1]});
+      verdict('décoché : la règle n’existe pas (case libre lointaine acceptée, case occupée « Emplacement impossible. »)', emplacementVu('J', 'caserne', pL[0], pL[1]) && !v4.motif && v5.motif === 'Emplacement impossible.', [v4, v5]);
+      optionBrouillard = true; }
+    // ---------- 2. Unité cachée : jamais désignée par l'aperçu de l'ordre ----------
+    { const u = creerUnite('conscrit', 'I', qI.x + 150, qI.y + 150); calculerVueLocale();
+      verdict('unité adverse cachée : trouvée sans filtre, ignorée avec le filtre du joueur local', entiteSous(u.x, u.y) === u && entiteSous(u.x, u.y, connueLocale) !== u && !connueLocale(u));
+      verdict('la marque de l’invité passe par ce filtre (lu dans le code)', /entiteSous\(o\.x, o\.y, connueLocale\)/.test(String(retourOrdreLocal)) && /connueLocale\(cible\)/.test(String(retourOrdreLocal))); }
+    // ---------- 3. Galerie adverse cachée ----------
+    { const g = poserFini(FACTIONS[camps.I.faction].galerie, 'I'); calculerVueLocale();
+      const m = ents.find(e => e.camp === 'J' && e.est === 'unite' && e.def.arme && !e.def.ouvrier) || creerUnite('conscrit', 'J', qgDe('J').x + 120, qgDe('J').y + 120);
+      const o = {type:'droit', ids:[m.id], x:g.x, y:g.y, cibleId:g.id};
+      const va = validerOrdre('J', o);
+      verdict('galerie adverse fermée et jamais vue : pas de message « Galerie fermée » (il la révélerait)', galeriesActives() && galerieFermee(g) && !connueLocale(g) && !va.motif && !va.avis, va && {motif:va.motif, avis:va.avis});
+      alertes.J = {t:temps, x:g.x, y:g.y};
+      verdict('galerie jamais vue : la touche Espace n’y mène pas, et le départ de son missile est caché', !alerteMontrable(alertes.J) && departGalerieCache('I', g, g.x, g.y) === true && departGalerieCache('I', null, g.x, g.y) === true && departGalerieCache('J', g, g.x, g.y) === false);
+      memoireVue.A = memoireVue.A || {}; memoireVue.A[g.id] = souvenirDe(g); calculerVueLocale();
+      const vb = validerOrdre('J', o);
+      verdict('galerie déjà vue (en mémoire) : message, touche Espace et départ du missile comme avant', connueLocale(g) && /Galerie fermée/.test(vb.avis || '') && alerteMontrable(alertes.J) && departGalerieCache('I', g, g.x, g.y) === false, vb && vb.avis);
+      optionBrouillard = false; calculerVueLocale();
+      verdict('décoché : alerte toujours montrable, départ jamais caché', alerteMontrable(alertes.J) && departGalerieCache('I', g, g.x, g.y) === false && pointVuLocal(g.x, g.y) === true);
+      optionBrouillard = true;
+      // Ordinateur aveugle : l'ouverture d'une galerie se fait sur le vrai tableau des entités.
+      const vrais = ents, avant = empechementTirGalerie; let vu = null, apres = null;
+      try {
+        empechementTirGalerie = function(){ vu = ents === vrais; return avant.apply(this, arguments); };
+        entsVraisIA = vrais; ents = vrais.filter(e => e.camp === 'I');
+        const masque = ents; ouvrirGalerie(g, qgDe('J') ? 100 : 100, 100); apres = ents === masque;
+      } finally { ents = vrais; entsVraisIA = null; empechementTirGalerie = avant; }
+      verdict('ordinateur aveugle : la galerie s’ouvre sur le vrai tableau, puis le tableau réduit est remis', vu === true && apres === true, {vu, apres}); }
+    // ---------- 4. Extracteurs ----------
+    lancer(duel); avancer(1);
+    { const pN = caseLibre('extracteur', 'I', 5), n = creerBatiment('extracteur', 'N', pN[0], pN[1], true);
+      n.capture = {camp:'I', t:3, conteste:false}; calculerVueLocale();
+      verdict('extracteur neutre hors de vue en cours de capture : ni anneau ni ligne de capture', vueLocale(n) && !pointVuLocal(n.x, n.y, n.rayon) && /Hors de vue/.test(ligneCaptureExtracteur(n)) && /pointVuLocal/.test(String(dessinerCaptures)), ligneCaptureExtracteur(n));
+      const pV = caseLibre('extracteur', 'J', 4), nv = creerBatiment('extracteur', 'N', pV[0], pV[1], true);
+      nv.capture = {camp:'I', t:3, conteste:false}; calculerVueLocale();
+      verdict('extracteur neutre en vue : la capture est dite comme avant', pointVuLocal(nv.x, nv.y, nv.rayon) && /Capture en cours/.test(ligneCaptureExtracteur(nv)), ligneCaptureExtracteur(nv));
+      n.capture = null; nv.capture = null;
+      // Un extracteur à nous, loin de tout le reste, pris par l'adversaire.
+      n.camp = 'J'; calculerVueLocale();
+      const L0 = entitesAffichees();
+      verdict('extracteur à nous, isolé : montré lui-même, sans copie', L0.includes(n) && L0.filter(e => e.id === n.id).length === 1);
+      capturerExtracteur(n, 'I'); calculerVueLocale();
+      const L1 = entitesAffichees(), s = L1.find(e => e.id === n.id);
+      verdict('pris par l’adversaire hors de vue : il reste à l’écran, en souvenir, au camp qui l’a pris (il ne disparaît pas)', !vueLocale(n) && !L1.includes(n) && !!s && s.souvenir === true && s.camp === 'I', s && {souvenir:s.souvenir, camp:s.camp});
+      avancer(1); calculerVueLocale();
+      verdict('le souvenir tient au fil du jeu, et le moteur le connaît aussi (ordre d’attaque possible)', entitesAffichees().some(e => e.id === n.id && e.souvenir) && cibleConnue('J', n));
+      // Un extracteur à nous détruit : pas de fantôme.
+      nv.camp = 'J'; calculerVueLocale(); tuer(nv, null); calculerVueLocale();
+      verdict('extracteur à nous détruit : aucune copie ne reste à l’écran', !entitesAffichees().some(e => e.id === nv.id && e.souvenir) && !(memoireVue.A && memoireVue.A[nv.id]), memoireVue.A && memoireVue.A[nv.id]);
+      const sv = Sauvegarde.capturer('x'); let err = null; n.camp = 'J'; calculerVueLocale();
+      const texte = JSON.stringify(Sauvegarde.capturer('marque')); reinitialiserPartie();
+      try { Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } catch(e){ err = e.message; }
+      verdict('sauvegarde avec une marque « à nous » en mémoire : reprise acceptée', !err && !!sv, err); }
+    // ---------- 5. Sauvegarde : compteurs du lanceur bornés ----------
+    { const essai = f => { lancer(duel); avancer(1); const b = poserFini('lanceur', 'J'); f(b.sat); const t = JSON.stringify(Sauvegarde.capturer('x')); reinitialiserPartie();
+        try { Sauvegarde.restaurer(JSON.parse(t)); enJeu = true; return 'acceptée'; } catch(e){ return e.message; } };
+      const R = [essai(q => { q.stock = 99; }), essai(q => { q.stock = 1e9; }), essai(q => { q.fab = 2; q.fabT = -1e9; }), essai(q => { q.stock = 1.5; }), essai(q => { q.stock = 2; q.fab = 1; q.fabT = 5; }), essai(q => { q.fab = 1; q.fabT = 46; })];
+      verdict('sauvegarde modifiée (99 satellites, un milliard, délai négatif, demi-satellite, trois au total, délai trop long) : refusée à chaque fois', R.every(r => /lanceur illisible/.test(r)), R);
+      verdict('sauvegarde honnête (un en orbite, un en préparation) : acceptée', essai(q => { q.stock = 1; q.fab = 1; q.fabT = 20; }) === 'acceptée'); }
+    // ---------- 6. Équipe de plus de quatre camps : aucun satellite sur celui d'un coéquipier ----------
+    if(CARTE.id === 'couronneVarenne'){
+      const ids = ['J', 'I', 'K', 'L', 'M', 'O', 'P', 'Q'], A = ['J', 'K', 'L', 'M', 'O', 'P', 'Q'];
+      lancer(ids.map((id, i) => ({id, faction:i % 2 ? 'karsk' : 'halden', equipe:id === 'I' ? 'B' : 'A', niveau:'normal'})));
+      for(const id of A){ poserFini('lanceur', id).sat.stock = 2; }
+      const Z = zonesSatellites('A'), cles = new Set(Z.map(z => z.x + ':' + Math.round(z.y)));
+      verdict('sept camps dans une équipe, deux satellites chacun : quatorze zones, toutes différentes', Z.length === 14 && cles.size === 14, [Z.length, cles.size]);
+    }
+    { lancer([{id:'J', faction:'halden', equipe:'A', niveau:'normal'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}, {id:'K', faction:'karsk', equipe:'A', niveau:'normal'}, {id:'L', faction:'halden', equipe:'B', niveau:'normal'}]);
+      const bk = poserFini('lanceur', 'K'); bk.sat.stock = 1; const P = parcoursSatellite(), z = zonesSatellites('A')[0], att = zoneSatellite(temps, 1/8);
+      verdict('jusqu’à quatre camps par équipe : le décalage reste d’un huitième de tour par camp', !!z && z.x === att.x && z.y === att.y && P.tour > 0, [z, att]); }
+  } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  finally {
+    optionBrouillard = etatAvant.opt; brouillardEnLigne = etatAvant.ligne; BROUILLARD.iaAveugle = etatAvant.ia; optionGaleries = etatAvant.gal;
+    try { reinitialiserPartie(); } catch(e){}
+  }
+  return {carte:CARTE.id, verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)};
+}
+window.testerRelectureBrouillard = testerRelectureBrouillard;
+// <<< essais de la relecture du brouillard

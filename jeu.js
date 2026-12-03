@@ -337,6 +337,21 @@ function estExtracteur(e){ return !!(e && e.def && e.def.extracteur); }
 // construction, ni tables du jeu en ligne, ni préchauffage, ni vignette. Réglages : objet IMMEUBLE ci-dessous.
 Object.defineProperty(BATIMENTS, 'immeuble', {enumerable:false, value:{nom:'Immeuble', taille:3, pv:1500, cout:0, temps:0, immeuble:true,
   desc:'Immeuble de ville à occuper : cinq fantassins de combat au plus y entrent et tirent des fenêtres ; tant qu’il tient, il encaisse à leur place. Vide, il est neutre et intouchable.'}});
+// Lanceur de satellites (décembre 2026, demande du propriétaire du 28 novembre 2026, avec le brouillard de guerre) :
+// bâtiment constructible par les deux camps, UN SEUL MODÈLE aux couleurs du camp, proposé seulement quand l'option
+// « Brouillard de guerre » est cochée (batimentsConstructibles). Déclaré NON ÉNUMÉRABLE, comme l'extracteur et
+// l'immeuble : Object.keys(BATIMENTS), donc la table des bâtiments du jeu en ligne que les essais comparent, le
+// préchauffage et les vignettes d'avant, ne changent pas ; il est ajouté en fin de table du codec (batimentsCodec).
+// Sous-objet satellite : limite (lanceurs par camp, chantier compris), max (satellites par lanceur, en orbite ou en
+// préparation), cout et temps (prix et s de préparation d'un satellite), zone (côté, px, du carré vu), vitesse (px/s
+// de la descente du carré), pas (décalage vers la droite d'un passage au suivant, en part du côté : 0,85 laisse les
+// passages se recouvrir un peu). Les satellites restent en orbite jusqu'à la fin de la partie, mais sont perdus si le
+// lanceur est détruit (ils sont tenus par lui : b.sat). L'ordinateur ne le construit pas (ses plans sont fixes).
+Object.defineProperty(BATIMENTS, 'lanceur', {enumerable:false, value:{nom:'Lanceur de satellites', taille:3, pv:1200, cout:800, temps:35, requiert:'usine',
+  satellite:{limite:1, max:2, cout:800, temps:45, zone:800, vitesse:400, pas:0.85},
+  desc:'Lance jusqu’à deux satellites. Chacun montre un carré de la carte qui descend de haut en bas, puis recommence un peu plus à droite. Lanceur détruit : satellites perdus.'}});
+// Une entité est-elle un lanceur de satellites ? (fonction pure ; toujours fausse sans lanceur)
+function estLanceur(e){ return !!(e && e.def && e.def.satellite); }
 // Réglages des immeubles (lot 4) : places (occupants au plus), partPV (part de leurs PV du moment gardée par les
 // occupants à l'effondrement), valeur (points de commandement de qui l'effondre : comme un bâtiment sans prix),
 // entree (px entre le bord de l'unité et le bord du bâtiment, compté sur le carré de l'emprise, en deçà duquel une unité
@@ -837,6 +852,9 @@ function creerBatiment(type, camp, c, r, fini){
   if(D.defense && (D.defense.genre === 'parasol' || D.defense.genre === 'zenith')) b.para = {stock:0, fab:0, fabT:0, autorise:{}};
   // Extracteur (25 novembre 2026, lot 3) : capture en cours et horloge du revenu (voir majExtracteurs).
   if(D.extracteur) Object.assign(b, {capture:null, revenuT:0});
+  // Lanceur de satellites (décembre 2026) : sur le modèle de b.para. stock = satellites en orbite ; fab = satellites
+  // commandés en préparation ; fabT = s restantes de celui en cours. Aucun tirage au hasard.
+  if(D.satellite) b.sat = {stock:0, fab:0, fabT:0};
   // Immeuble (28 novembre 2026, lot 4) : occupants (unités retirées de ents, voir entrerImmeuble) et ruine.
   if(D.immeuble) Object.assign(b, {occupants:[], ruine:false});
   for(let rr=Math.max(0,r); rr<Math.min(LIGNES,r+t); rr++) for(let cc=Math.max(0,c); cc<Math.min(COLS,c+t); cc++) grille[rr*COLS+cc] = 3;
@@ -943,6 +961,309 @@ function autorise(genre, type){
 }
 
 // =====================================================================
+//  5 bis. BROUILLARD DE GUERRE (décembre 2026, demande du propriétaire du 28 novembre 2026)
+// =====================================================================
+// « Instaurer une option pour un brouillard de guerre. Soit on l'active avant la partie ou non. Si on l'active, on
+// voit sa base et l'endroit où nous avons des unités. » Escarmouche seulement (hors ligne et en ligne), option
+// décochée par défaut : décochée, RIEN de ce qui suit ne s'exécute (brouillardActif() est la seule porte).
+//
+// Principe : le brouillard est un MASQUE. Le moteur continue de tout simuler ; ce qui change, c'est ce que chaque
+// équipe a le droit de voir et de désigner. Une équipe voit : un disque autour de chacune de ses unités
+// (BROUILLARD.vueUnite), de chacun de ses bâtiments (vueBatiment) et de ses quartiers généraux (vueQG), plus les
+// zones de ses satellites (zonesSatellites). La vue est partagée entre coéquipiers (décision du propriétaire).
+// Les bâtiments déjà vus restent en mémoire (décision du propriétaire) : memoireVue garde, par équipe, une copie
+// figée de chaque bâtiment adverse à l'instant où il a été vu pour la dernière fois ; elle est montrée à la place du
+// vrai bâtiment tant qu'on ne le revoit pas, et retirée quand on revoit son emplacement vide.
+// En ligne (décision du propriétaire) : simple masque à l'écran de chacun. L'hôte envoie toujours tout l'état aux
+// invités ; rien n'est filtré sur le réseau. Un invité qui modifierait son jeu verrait donc toute la carte.
+// Le moteur n'applique qu'une règle : un ordre d'attaque ne peut pas désigner un ennemi que l'équipe ne voit pas et
+// ne connaît pas (cibleConnue) ; l'ordre devient un déplacement vers le point.
+// Aucun tirage au hasard ici, et rien de ce que lit empreinteEtat n'est écrit : brouillard coché et ordinateurs
+// voyants, une partie d'ordinateurs se joue exactement comme sans brouillard.
+const BROUILLARD = {
+  vueUnite:400,      // px autour de chaque unité (décision du propriétaire, 28 novembre 2026)
+  vueBatiment:400,   // px autour de chaque bâtiment autre que le QG (choix de l'auteur du lot, à valider)
+  vueQG:650,         // px autour du quartier général (valeur de la maquette, à valider)
+  memoireT:0.25,     // s de jeu entre deux mises à jour de la mémoire des équipes (moteur)
+  // Ordinateur dans le brouillard : interrupteur d'essai. false : tous les ordinateurs voient toute la carte (dit à
+  // l'écran) ; true : tous jouent dans le brouillard ; {I:true, …} : seulement ces camps (mesures en miroir).
+  iaAveugle:false,
+};
+// Option « Brouillard de guerre » de l'écran d'escarmouche, décochée par défaut (ou ?brouillard=1) ; en ligne, la
+// case de l'hôte dans le salon, transmise aux invités dans les données de lancement (debut.brouillard). À lire par
+// brouillardActif(), jamais directement.
+let optionBrouillard = false, brouillardEnLigne = false;
+function brouillardActif(){
+  return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionBrouillard === true : brouillardEnLigne === true);
+}
+// Mémoire des bâtiments vus : {équipe: {id du bâtiment: copie figée}}. État de la partie (sauvegardé, propre à
+// chaque monde du mode ?echo) ; vide tant que le brouillard est décoché.
+let memoireVue = {};
+let brouillardT = 0;   // s de jeu avant la prochaine mise à jour de la mémoire (moteur)
+function reinitialiserBrouillard(){ memoireVue = {}; brouillardT = 0; vueLocaleCourante = null; }
+// Sources de vue d'une équipe (lecture seule) : un disque {x, y, r} par unité et par bâtiment de l'équipe.
+// Un bâtiment en chantier éclaire comme un bâtiment fini. Les occupants d'un immeuble ne sont pas dans ents : c'est
+// l'immeuble, passé à leur camp, qui éclaire.
+function sourcesVue(equipe){
+  const S = [];
+  for(let i = 0; i < ents.length; i++){
+    const e = ents[i];
+    if(e.mort || e.camp === 'N' || e.camp === 'X' || equipeDe(e.camp) !== equipe) continue;
+    S.push({x:e.x, y:e.y, r:e.est === 'unite' ? BROUILLARD.vueUnite : e.type === 'qg' ? BROUILLARD.vueQG : BROUILLARD.vueBatiment});
+  }
+  return S;
+}
+// --- Satellites (décembre 2026) ---
+// Parcours d'un satellite sur la carte du moment (fonction pure) : pas = décalage d'un passage au suivant (px),
+// cols = nombre de passages pour couvrir la largeur, duree = s d'un passage (le carré entre par le haut, hors de la
+// carte, et sort par le bas), tour = s d'un parcours complet de la carte.
+function parcoursSatellite(){
+  const D = BATIMENTS.lanceur.satellite, pas = D.zone*D.pas, cols = Math.max(1, Math.ceil(LARG/pas)), duree = (HAUT + D.zone)/D.vitesse;
+  return {pas, cols, duree, tour:cols*duree};
+}
+// Carré vu par un satellite à l'heure t (fonction pure du temps de jeu : rien n'est gardé en mémoire, l'hôte et
+// l'invité, la partie reprise et la partie d'origine le calculent pareil). decalage : part de tour d'avance (0 à 1).
+function zoneSatellite(t, decalage){
+  const D = BATIMENTS.lanceur.satellite, P = parcoursSatellite();
+  let u = ((+t || 0) + (decalage || 0)*P.tour) % P.tour; if(u < 0) u += P.tour;
+  const col = Math.min(P.cols - 1, Math.floor(u/P.duree));
+  return {x:col*P.pas, y:-D.zone + (u - col*P.duree)*D.vitesse, l:D.zone, h:D.zone};
+}
+// Zones vues par les satellites d'une équipe : rectangles {x, y, l, h}. Un carré par satellite en orbite de chaque
+// lanceur fini et debout de l'équipe (vue partagée). Le second satellite d'un lanceur a un demi-tour d'avance sur le
+// premier ; les satellites des coéquipiers sont décalés d'un huitième de tour par camp, pour ne pas se superposer.
+function zonesSatellites(equipe){
+  const Z = [];
+  if(!brouillardActif()) return Z;
+  const rangs = {}; let j = 0;
+  for(const id of campsEnJeu()) if(equipeDe(id) === equipe) rangs[id] = j++;
+  // Un huitième de tour par camp jusqu'à quatre camps dans l'équipe ; au-delà (jusqu'à sept en solo), la part est
+  // réduite pour qu'aucun satellite ne retombe sur celui d'un coéquipier (relecture du 2 décembre 2026).
+  const part = 1/(2*Math.max(4, j));
+  for(let k = 0; k < ents.length; k++){
+    const b = ents[k];
+    if(!b.sat || b.mort || b.enCours || !(b.sat.stock > 0) || rangs[b.camp] === undefined) continue;
+    for(let i = 0; i < b.sat.stock; i++) Z.push(zoneSatellite(temps, i/2 + rangs[b.camp]*part));
+  }
+  return Z;
+}
+// Règle « un seul lanceur par camp, chantier compris » (lecture seule) : raison du refus, ou null.
+const MOTIF_SANS_BROUILLARD = 'Le lanceur de satellites ne sert qu’avec le brouillard de guerre.';
+const MOTIF_UN_LANCEUR = 'Un seul lanceur de satellites par camp.';
+const MOTIF_SATELLITES_PLEINS = 'Deux satellites au plus, en orbite ou en préparation.';
+function empechementLanceur(camp, type){
+  const D = BATIMENTS[type];
+  if(!D || !D.satellite) return null;
+  let n = 0;
+  for(const b of ents) if(b.est === 'batiment' && b.camp === camp && !b.mort && b.type === type) n++;
+  return n >= D.satellite.limite ? MOTIF_UN_LANCEUR : null;
+}
+// Raison pour laquelle ce lanceur ne peut pas commander un satellite maintenant, ou null (fonction pure).
+function empechementSatellite(b){
+  if(!estLanceur(b) || b.mort || !b.sat) return 'Ce bâtiment ne lance pas de satellite.';
+  if(!brouillardActif()) return MOTIF_SANS_BROUILLARD;
+  if(b.enCours) return 'Le lanceur est encore en construction.';
+  const q = b.sat, D = b.def.satellite;
+  if(q.stock + q.fab >= D.max) return D.max === 2 ? MOTIF_SATELLITES_PLEINS : D.max + ' satellites au plus, en orbite ou en préparation.';
+  const C = camps[b.camp];
+  if(!C || C.reserves < D.cout) return MOTIF_RESERVES;
+  return null;
+}
+// Commande d'un satellite : payée tout de suite, sans annulation ni remboursement (comme commanderMunition). Faux
+// (rien de prélevé) si empechementSatellite refuse ; le motif est alors dit au camp.
+function commanderSatellite(b){
+  const motif = empechementSatellite(b);
+  if(motif){ if(b && b.camp) notifier(b.camp, motif, motif === MOTIF_RESERVES ? 'alerte' : undefined); return false; }
+  const q = b.sat, D = b.def.satellite;
+  camps[b.camp].reserves -= D.cout;
+  if(q.fab === 0) q.fabT = D.temps;
+  q.fab++;
+  return true;
+}
+// Mise à jour d'un lanceur terminé et vivant (appelée par majBatiment) : la préparation avance, puis le satellite part.
+function majLanceur(b, dt){
+  const q = b.sat, D = b.def.satellite;
+  if(q.fab <= 0) return;
+  q.fabT -= dt;
+  if(q.fabT > 0) return;
+  q.fab--; q.stock++;
+  q.fabT = q.fab > 0 ? q.fabT + D.temps : 0;
+  notifier(b.camp, 'Satellite en orbite (' + q.stock + ' sur ' + D.max + ').', 'succes');
+}
+// Ligne d'état de la fiche du lanceur (fonction pure). Pour un autre camp : rien de ses satellites.
+function ligneEtatLanceur(b, proprietaire){
+  const D = b.def.satellite;
+  if(!proprietaire || !b.sat) return 'Lanceur de satellites';
+  const q = b.sat;
+  return 'Satellites en orbite : ' + q.stock + ' / ' + D.max + (q.fab > 0 ? ' · lancement dans ' + Math.max(1, Math.ceil(q.fabT - 1e-6)) + ' s' + (q.fab > 1 ? ' (+' + (q.fab - 1) + ' en attente)' : '') : '');
+}
+// Vue d'une équipe à cet instant : {equipe, sources, zones}. À recalculer quand les entités ont bougé.
+function vueEquipe(equipe){ return {equipe, sources:sourcesVue(equipe), zones:zonesSatellites(equipe)}; }
+// Un point est-il vu ? marge (px) : élargit chaque source et chaque zone (rayon de l'entité regardée). Fonction pure.
+function pointVu(V, x, y, marge){
+  const m = marge || 0, S = V.sources, Z = V.zones;
+  for(let i = 0; i < S.length; i++){ const s = S[i], dx = x - s.x, dy = y - s.y, r = s.r + m; if(dx*dx + dy*dy < r*r) return true; }
+  for(let i = 0; i < Z.length; i++){ const z = Z[i]; if(x >= z.x - m && x <= z.x + z.l + m && y >= z.y - m && y <= z.y + z.h + m) return true; }
+  return false;
+}
+// Une entité est-elle vue par l'équipe ? Les siennes toujours ; le camp neutre (bâtiments de la Régie, extracteurs et
+// immeubles libres : ils font partie de la carte) et les envahisseurs du mode Surprises aussi ; sinon, si son bord
+// touche une source ou une zone. Fonction pure.
+function entiteVue(V, e){
+  if(e.camp === 'N' || e.camp === 'X' || equipeDe(e.camp) === V.equipe) return true;
+  return pointVu(V, e.x, e.y, e.rayon || 0);
+}
+// Copie figée d'un bâtiment pour la mémoire : ses champs du moment, sans ce qui désigne d'autres entités ni ce qui
+// continuerait de renseigner (file de production, cible, point de ralliement, occupants).
+function souvenirDe(b){
+  const s = Object.assign({}, b);
+  s.souvenir = true; s.selectionne = false; s.cible = null; s.file = []; s.rally = null; s.prodT = 0;
+  if(b.gal) s.gal = Object.assign({}, b.gal, {cx:0, cy:0});
+  if(b.para) s.para = {stock:0, fab:0, fabT:0, autorise:{}};
+  if(b.capture) s.capture = null;
+  if(b.occupants) s.occupants = [];
+  if(b.sat) s.sat = {stock:0, fab:0, fabT:0};   // un souvenir ne dit rien des satellites de l'adversaire
+  return s;
+}
+// Met à jour la mémoire de l'équipe de V : copie rafraîchie de chaque bâtiment adverse vu ; souvenir retiré quand le
+// bâtiment est devenu nôtre, ou quand on revoit son emplacement alors qu'il n'existe plus.
+// Bâtiment qui peut changer de main (extracteur, immeuble) et qui est à nous : une marque « à nous » est gardée
+// (relecture du 2 décembre 2026). S'il nous est pris alors que plus rien de nous ne l'éclaire, il reste à l'écran,
+// au camp qui l'a pris (le message « Un extracteur nous a été pris » nomme déjà ce camp), au lieu de disparaître.
+function majMemoire(V){
+  const M = memoireVue[V.equipe] || (memoireVue[V.equipe] = {}), vivants = new Set();
+  for(let i = 0; i < ents.length; i++){
+    const e = ents[i];
+    if(e.est !== 'batiment' || e.mort) continue;
+    vivants.add(e.id);
+    if(e.camp !== 'N' && e.camp !== 'X' && equipeDe(e.camp) === V.equipe){
+      if(e.def.extracteur || e.def.immeuble){ if(!M[e.id] || !M[e.id].aNous) M[e.id] = {id:e.id, aNous:true}; }
+      else if(M[e.id]) delete M[e.id];
+    }
+    else if(entiteVue(V, e) || (M[e.id] && M[e.id].aNous)) M[e.id] = souvenirDe(e);
+  }
+  for(const id in M){ const s = M[id]; if(!vivants.has(s.id) && (s.aNous || pointVu(V, s.x, s.y, s.rayon || 0))) delete M[id]; }
+  return M;
+}
+// Souvenir d'un bâtiment dans la mémoire M (les marques « à nous » ne sont pas des souvenirs), ou null.
+function souvenirDans(M, id){ const s = M && M[id]; return s && !s.aNous ? s : null; }
+// Équipes dont le moteur tient la mémoire : celles qui comptent un joueur humain (règle des ordres d'attaque) ou un
+// ordinateur qui joue dans le brouillard.
+function equipesSuivies(){
+  const L = [];
+  for(const id of campsEnJeu()){
+    const C = camps[id]; if(C.elimine) continue;
+    if(C.ia && !ordinateurAveugle(id)) continue;
+    const q = equipeDe(id); if(!L.includes(q)) L.push(q);
+  }
+  return L;
+}
+// Pas du moteur (miseAJour) : rien si le brouillard est décoché.
+function majBrouillard(dt){
+  if(!brouillardActif()) return;
+  brouillardT -= dt;
+  if(brouillardT > 0) return;
+  brouillardT = BROUILLARD.memoireT;
+  for(const q of equipesSuivies()) majMemoire(vueEquipe(q));
+}
+// L'équipe connaît-elle cette entité, au point de pouvoir la désigner ? Vue à l'instant, ou bâtiment en mémoire.
+// Lecture seule (la vue est recalculée : les ordres sont rares).
+function cibleConnue(camp, e){
+  const q = equipeDe(camp);
+  if(entiteVue(vueEquipe(q), e)) return true;
+  return e.est === 'batiment' && !!souvenirDans(memoireVue[q], e.id);
+}
+// Cet ordinateur joue-t-il dans le brouillard ? (interrupteur BROUILLARD.iaAveugle ; faux brouillard décoché)
+function ordinateurAveugle(id){
+  const a = BROUILLARD.iaAveugle;
+  return (a === true || (!!a && a[id] === true)) && brouillardActif();
+}
+// Au moins un ordinateur de la partie voit-il toute la carte ? (pour le dire à l'écran)
+function ordinateursVoientTout(){ return campsIA().some(id => !ordinateurAveugle(id)); }
+// --- Affichage : la vue du joueur local ---
+// vueLocaleCourante : vue de l'équipe du joueur de ce poste, recalculée à chaque image par dessiner() ; null quand
+// rien n'est masqué (brouillard décoché, partie finie, joueur local éliminé : le brouillard se lève alors).
+let vueLocaleCourante = null;
+function calculerVueLocale(){
+  const C = camps[campLocal()];
+  if(!brouillardActif() || partieFinie || !C || C.elimine) return (vueLocaleCourante = null);
+  const V = vueEquipe(equipeDe(campLocal()));
+  V.memoire = majMemoire(V);
+  return (vueLocaleCourante = V);
+}
+// Le joueur local voit-il cette entité à l'écran ? (toujours vrai sans brouillard)
+function vueLocale(e){ const V = vueLocaleCourante; return !V || entiteVue(V, e); }
+// La connaît-il (vue, ou bâtiment gardé en mémoire) ? Sert au clic droit et au curseur.
+function connueLocale(e){ const V = vueLocaleCourante; return !V || entiteVue(V, e) || (e.est === 'batiment' && !!souvenirDans(V.memoire, e.id)); }
+// Relecture du 2 décembre 2026 : quatre aides contre les fuites d'information.
+// Un point de la carte est-il vu par le joueur local ? (toujours vrai sans brouillard)
+function pointVuLocal(x, y, marge){ const V = vueLocaleCourante; return !V || pointVu(V, x, y, marge || 0); }
+// Une alerte (touche Espace) peut-elle être montrée ? Celle d'une galerie adverse que le joueur n'a jamais vue ne
+// doit pas y mener la caméra : il faut que le point soit vu, ou qu'un bâtiment gardé en mémoire s'y trouve.
+function alerteMontrable(al){
+  const V = vueLocaleCourante;
+  if(!V || pointVu(V, al.x, al.y, 0)) return true;
+  for(const id in V.memoire){ const s = V.memoire[id]; if(!s.aNous && Math.abs(s.x - al.x) < 5 && Math.abs(s.y - al.y) < 5) return true; }
+  return false;
+}
+// Le départ d'un missile de galerie doit-il être caché au joueur local ? (lu par r3d-effets.js : le missile est alors
+// dessiné comme une frappe venue du ciel, sans trajet depuis la galerie.) b : la galerie si elle existe encore.
+function departGalerieCache(camp, b, x, y){
+  const V = vueLocaleCourante;
+  if(!V || equipeDe(camp) === V.equipe) return false;
+  return b ? !connueLocale(b) : !(typeof x === 'number' && typeof y === 'number' && pointVu(V, x, y, 60));
+}
+// Brouillard coché : un camp ne bâtit que là où son équipe voit (le centre et les quatre coins de l'emprise). Sans
+// cette règle, le fantôme de placement, rouge sur les cases occupées, dessinait les bases adverses cachées case par
+// case. Ne concerne pas l'ordinateur voyant (comme cibleOrdre). Choix de l'auteur du lot, à valider.
+const MOTIF_HORS_DE_VUE = 'On ne bâtit pas dans le brouillard.';
+function emplacementVu(camp, type, c, r){
+  if(!brouillardActif() || !camps[camp] || (camps[camp].ia && !ordinateurAveugle(camp))) return true;
+  const t = BATIMENTS[type].taille, V = vueEquipe(equipeDe(camp)), x0 = c*TUILE, y0 = r*TUILE, l = t*TUILE;
+  return pointVu(V, x0 + l/2, y0 + l/2) && pointVu(V, x0, y0) && pointVu(V, x0 + l, y0) && pointVu(V, x0, y0 + l) && pointVu(V, x0 + l, y0 + l);
+}
+// Ce que l'écran montre : les entités vues, et pour les bâtiments adverses hors de vue leur souvenir (y compris
+// ceux qui ont été détruits depuis, tant qu'on n'a pas revu l'emplacement). Sans brouillard : ents lui-même.
+const LISTE_AFFICHEE = [];
+function entitesAffichees(){
+  const V = vueLocaleCourante;
+  if(!V) return ents;
+  const L = LISTE_AFFICHEE, M = V.memoire, vivants = new Set();
+  L.length = 0;
+  for(let i = 0; i < ents.length; i++){
+    const e = ents[i];
+    if(e.est === 'batiment') vivants.add(e.id);
+    if(entiteVue(V, e)) L.push(e);
+    else if(e.est === 'batiment' && souvenirDans(M, e.id)) L.push(M[e.id]);
+  }
+  for(const id in M) if(!M[id].aNous && !vivants.has(M[id].id)) L.push(M[id]);
+  return L;
+}
+// Effets et projectiles montrés : ceux dont un bout est vu, plus les marques au sol (ordres donnés, zones visées) du
+// joueur local. Sans brouillard : les tableaux eux-mêmes.
+const EFFETS_AFFICHES = [], PROJECTILES_AFFICHES = [];
+function effetsAffiches(){
+  const V = vueLocaleCourante;
+  if(!V) return effets;
+  const L = EFFETS_AFFICHES; L.length = 0;
+  for(let i = 0; i < effets.length; i++){
+    const f = effets[i];
+    if(f.type === 'ordre' || (f.camp && CAMPS_JOUEURS.includes(f.camp) && equipeDe(f.camp) === V.equipe) || pointVu(V, f.x, f.y, 40) || (typeof f.x2 === 'number' && pointVu(V, f.x2, f.y2, 40))) L.push(f);
+  }
+  return L;
+}
+function projectilesAffiches(){
+  const V = vueLocaleCourante;
+  if(!V) return projectiles;
+  const L = PROJECTILES_AFFICHES; L.length = 0;
+  for(let i = 0; i < projectiles.length; i++){
+    const p = projectiles[i], k = p.duree > 0 ? Math.max(0, Math.min(1, p.t/p.duree)) : 1;
+    if((p.camp && CAMPS_JOUEURS.includes(p.camp) && equipeDe(p.camp) === V.equipe) || pointVu(V, p.sx + (p.tx - p.sx)*k, p.sy + (p.ty - p.sy)*k, 40)) L.push(p);
+  }
+  return L;
+}
+
+// =====================================================================
 //  6. LOGIQUE DES UNITÉS ET DES BÂTIMENTS
 // =====================================================================
 // Aura d'un bâtiment : le dépôt ne ravitaille que pour la faction dont c'est le bâtiment spécial (Karsk).
@@ -962,6 +1283,9 @@ function batimentsConstructibles(F){
   // Lot B (21 novembre 2026, cahier § 12.2) : Batterie Zénith en dernier (Halden 11 boutons, Karsk 10). En ligne aussi
   // depuis le 22 novembre 2026 (réglage de l'hôte, comme le reste des galeries).
   if(F.galerie && galeriesActives()) liste.push('zenith');
+  // Lanceur de satellites (décembre 2026) : en dernier, seulement brouillard de guerre coché (demande du
+  // propriétaire : absent de la barre quand l'option est décochée) ; la liste d'avant ne change pas.
+  if(F.galerie && brouillardActif()) liste.push('lanceur');
   return liste;
 }
 // Option « Galeries de tir » en vigueur ? Jamais en mission, jamais dans la vitrine ?demo. En solo : la case de
@@ -995,7 +1319,7 @@ function empechementDefense(camp, type){
 }
 // Toutes les limites par camp (galerie, défense antimissile) en un seul appel, pour chaque endroit qui décide si l'on
 // peut construire : ordre construire, barre de construction, boutons d'un ouvrier sélectionné.
-function empechementLimite(camp, type){ return empechementGalerie(camp, type) || empechementDefense(camp, type); }
+function empechementLimite(camp, type){ return empechementGalerie(camp, type) || empechementDefense(camp, type) || empechementLanceur(camp, type); }
 function dansAura(u){
   const r2 = (faction(u.camp).rayonAura || 0) ** 2;
   if(!r2) return false;
@@ -1821,6 +2145,7 @@ function majBatiment(b, dt){
   if(b.enCours) return;
   if(b.gal) majGalerie(b, dt);   // galerie de tir (novembre 2026) : fabrication et cycle de tir
   if(b.para) majParasol(b, dt);  // Batterie Parasol (19 novembre 2026) : fabrication des munitions
+  if(b.sat) majLanceur(b, dt);   // lanceur de satellites (décembre 2026) : préparation des satellites
   if(b.def.arme) majDefense(b, dt);
   if(b.occupants && b.occupants.length) tirOccupants(b, dt);   // immeuble occupé (28 novembre 2026, lot 4)
   if(!b.file.length) return;
@@ -2338,6 +2663,8 @@ function infliger(c, deg, auteur){
 // sansDecompte (1er décembre 2026, lot règles, règle 1) : mort d'une unité d'un camp éliminé ; elle n'entre ni dans les
 // « pertes » de son camp ni dans les « ennemis détruits » des autres. Absent (tous les autres appels) : comme avant.
 function tuer(c, auteur, sansDecompte){
+  // Lanceur de satellites détruit (décembre 2026) : ses satellites sont perdus (ils ne tiennent que par lui) ; dit au camp.
+  if(c && c.sat && !c.mort && c.sat.stock > 0) notifier(c.camp, 'Lanceur détruit : ' + (c.sat.stock > 1 ? c.sat.stock + ' satellites perdus.' : 'satellite perdu.'), 'alerte');
   // Immeuble (28 novembre 2026, lot 4) : jamais détruit ni retiré (la grille resterait libérée) ; il s'effondre en ruine.
   if(c.def && c.def.immeuble){ effondrerImmeuble(c, auteur); return; }
   c.mort = true; c.pv = 0;
@@ -2630,6 +2957,16 @@ function empechementTirGalerie(b, x, y){
 // sont engagés ; l'ordre ne s'annule pas. Alerte aux adversaires, sur la galerie (alerte Espace) : le point
 // visé n'est pas révélé avant le départ. Faux (rien de changé) si empechementTirGalerie refuse.
 function ouvrirGalerie(b, x, y){
+  // Ordinateur dans le brouillard (relecture du 2 décembre 2026) : sa réflexion lit un tableau réduit à ce qu'il
+  // connaît, mais l'ouverture est un effet du moteur (alertes, propositions d'interception aux batteries adverses,
+  // même cachées) : elle se fait sur le vrai tableau.
+  if(entsVraisIA && ents !== entsVraisIA){
+    const masque = ents; ents = entsVraisIA;
+    try { return ouvrirGalerieReelle(b, x, y); } finally { ents = masque; }
+  }
+  return ouvrirGalerieReelle(b, x, y);
+}
+function ouvrirGalerieReelle(b, x, y){
   const motif = empechementTirGalerie(b, x, y);
   if(motif){ if(b && b.camp) notifier(b.camp, motif, 'alerte'); return false; }
   const g = b.gal, camp = b.camp;
@@ -3948,7 +4285,32 @@ function menaceMajeureIA(id, menaces, armee, bats){
   let maison = 0; for(const u of armee) if(!u.enVague && bats.some(b => dist(b, u) < 700)) maison += valeurCombat(u);
   return m > maison;
 }
+// Ordinateur dans le brouillard de guerre (décembre 2026, interrupteur BROUILLARD.iaAveugle, voir ordinateurAveugle).
+// Réponse du propriétaire du 28 novembre 2026 : « je préfère que le brouillard soit aussi pour lui sauf si impact sur
+// la difficulté (ennemis moins bons) ». Toute la réflexion d'un camp (majIACampVoyant, Ultra compris) lit le tableau
+// ents : le temps de cette réflexion, ents est remplacé par ce que l'équipe du camp CONNAÎT. Elle connaît : ses propres
+// entités et celles de ses coéquipiers, le camp neutre et les envahisseurs, les unités adverses qu'elle voit à
+// l'instant, les bâtiments adverses qu'elle voit ou a déjà vus (memoireVue), et les quartiers généraux adverses, dont
+// l'emplacement est celui des bases de la carte, connu de tout joueur. Elle ne triche pas autrement ; en revanche un
+// bâtiment déjà vu puis détruit hors de sa vue sort de sa liste aussitôt (petit avantage, accepté).
+// Ce que la réflexion crée pendant ce temps (chantier, renforts) est remis à la fin du vrai tableau, dans l'ordre.
+// Interrupteur éteint ou brouillard décoché : majIACampVoyant est appelée telle quelle, rien ne change.
+let entsVraisIA = null;   // le vrai tableau des entités pendant la réflexion d'un ordinateur aveugle, sinon null
 function majIACamp(id, ia){
+  if(!ordinateurAveugle(id)) return majIACampVoyant(id, ia);
+  const vrais = ents, V = vueEquipe(equipeDe(id)), M = memoireVue[V.equipe] || {};
+  const connus = vrais.filter(e => entiteVue(V, e) || (e.est === 'batiment' && (e.type === 'qg' || !!souvenirDans(M, e.id))));
+  const n0 = connus.length;
+  ents = connus; entsVraisIA = vrais;
+  try { majIACampVoyant(id, ia); }
+  finally {
+    entsVraisIA = null;
+    if(ents !== connus) console.warn('[Brouillard] le tableau des entités a été remplacé pendant la réflexion de ' + id);
+    ents = vrais;
+    for(let i = n0; i < connus.length; i++) vrais.push(connus[i]);
+  }
+}
+function majIACampVoyant(id, ia){
   const C = camps[id], F = FACTIONS[C.faction];
   // Extracteurs capturés (25 novembre 2026, lot 3) : hors de « bats » (ils ne sont pas la base : ni plan, ni défense,
   // ni réparation, ni centre de la base). Sans extracteur, la liste est exactement celle d'avant.
@@ -6700,9 +7062,9 @@ function dessinerCalque(){
   // Au dézoom, seules les unités sélectionnées ou sérieusement blessées gardent leur barre,
   // pour ne pas couvrir le champ de bataille d'un tapis de barres.
   const loin = R3D.vue.distance > 1200;
-  for(const e of ents){
+  for(const e of entitesAffichees()){   // (brouillard de guerre : seulement ce que le joueur voit)
     const bouclier = !!e.def.bouclier && e.bouclierMax > 0;   // vaisseau-mère : barre toujours visible, bouclier au-dessus
-    if(e.ruine) continue;   // immeuble en ruine (lot 4) : pas de barre
+    if(e.ruine || e.souvenir) continue;   // immeuble en ruine (lot 4), bâtiment gardé en mémoire (brouillard) : pas de barre
     if(!(e.selectionne || bouclier || e.pv < e.pvMax || (e.est === 'unite' && e.rang > 0))) continue;
     if(loin && e.est === 'unite' && !e.selectionne && !bouclier && e.pv >= e.pvMax*0.5) continue;
     const p = R3D.solVersEcran(e.x, e.y, hauteurBarre(e));
@@ -6774,7 +7136,7 @@ function dessinerZonesProtegees(g){
 // couleur du camp qui capture ; pointillé orangé quand la capture est contestée (rien n'avance).
 function dessinerCaptures(g){
   for(const e of ents){
-    if(e.mort || !e.def.extracteur || !e.capture) continue;
+    if(e.mort || !e.def.extracteur || !e.capture || !pointVuLocal(e.x, e.y, e.rayon)) continue;   // (brouillard : capture hors de vue non montrée, extracteur neutre compris)
     const c = R3D.solVersEcran(e.x, e.y, 1);
     if(!c.devant || c.x < -150 || c.y < -150 || c.x > largEcran + 150 || c.y > hautEcran + 150) continue;
     const K = e.capture, r = e.def.taille*TUILE*0.78, k = Math.max(0, Math.min(1, K.t/EXTRACTEUR.duree));
@@ -6801,12 +7163,18 @@ function dessiner(dt){
   R3D.majCamera();
   if(mode && mode.type === 'placer'){
     const {c, r} = cellulePlacement();
-    R3D.Batiments.fantome(mode.bat, camps[campJoueur].faction, c, r, emplacementValide(mode.bat, c, r, false));
+    R3D.Batiments.fantome(mode.bat, camps[campJoueur].faction, c, r, emplacementVu(campJoueur, mode.bat, c, r) && emplacementValide(mode.bat, c, r, false));
   } else R3D.Batiments.fantome(null);
-  R3D.Unites.sync(ents, temps, dt);
-  R3D.Batiments.sync(ents, noeuds, temps, dt);
-  if(R3D.Aliens && R3D.Aliens.sync) R3D.Aliens.sync(ents, effets, temps, dt);   // module facultatif (r3d-aliens.js)
-  R3D.Effets.sync(effets, projectiles, temps, dt);
+  // Brouillard de guerre (décembre 2026) : la vue du joueur local est recalculée ici, une fois par image ; tout ce
+  // qui dessine lit ensuite entitesAffichees(), effetsAffiches() et projectilesAffiches(). Sans brouillard, ce
+  // sont les tableaux du moteur eux-mêmes : rien ne change.
+  const V = calculerVueLocale(), vus = entitesAffichees(), fx = effetsAffiches();
+  if(V && selection.some(e => !vueLocale(e))) selectionner(selection.filter(vueLocale));   // une unité adverse sortie de la vue quitte la sélection
+  R3D.Unites.sync(vus, temps, dt);
+  R3D.Batiments.sync(vus, noeuds, temps, dt);
+  if(R3D.Aliens && R3D.Aliens.sync) R3D.Aliens.sync(vus, fx, temps, dt);   // module facultatif (r3d-aliens.js)
+  R3D.Effets.sync(fx, projectilesAffiches(), temps, dt);
+  if(R3D.Brouillard) R3D.Brouillard.maj(V);   // voile sombre au sol (r3d-brouillard.js) ; V nul : voile retiré
   R3D.rendre(temps, dt);
   dessinerCalque();
   // Minicarte (fluidité) : redessinée au plus 8 fois par seconde de temps réel, ou tout de suite quand
@@ -6825,6 +7193,21 @@ const COULEUR_MINERAI_MINI = '#efe6d2';   // blanc cassé
 const COULEUR_ALERTE_MINI = '#ff4fd8';    // magenta vif
 const COULEUR_EXTRACTEUR_MINI = '#9ea6ab';   // extracteur neutre : gris (25 novembre 2026) ; immeuble neutre de même (lot 4)
 const COULEUR_RUINE_MINI = '#4a4e52';        // immeuble en ruine : gris sombre (28 novembre 2026, lot 4)
+const COULEUR_SOUVENIR_MINI = '#8b8f94';     // bâtiment adverse gardé en mémoire (brouillard de guerre) : gris
+// Voile du brouillard sur la minicarte : tout est assombri, sauf les disques de vue et les zones des satellites,
+// dont le cadre est tracé en clair. Calque de travail à la taille de la minicarte, réutilisé.
+const miniVoile = document.createElement('canvas'); miniVoile.width = 240; miniVoile.height = 168;
+function dessinerBrouillardMinicarte(g, V){
+  const h = miniVoile.getContext('2d'), k = ECH;
+  h.globalCompositeOperation = 'source-over';
+  h.clearRect(0, 0, 240, 168);
+  h.fillStyle = 'rgba(12,16,22,0.72)'; h.fillRect(0, 0, 240, 168);
+  h.globalCompositeOperation = 'destination-out'; h.fillStyle = '#000';
+  for(const s of V.sources){ h.beginPath(); h.arc(s.x*k, s.y*k, s.r*k, 0, Math.PI*2); h.fill(); }
+  for(const z of V.zones) h.fillRect(z.x*k, z.y*k, z.l*k, z.h*k);
+  g.drawImage(miniVoile, 0, 0);
+  if(V.zones.length){ g.strokeStyle = '#7fe0ff'; g.lineWidth = 1; for(const z of V.zones) g.strokeRect(z.x*k, z.y*k, z.l*k, z.h*k); }
+}
 function dessinerMinicarte(){
   const g = mctx;
   g.drawImage(miniFond, 0, 0);
@@ -6835,11 +7218,14 @@ function dessinerMinicarte(){
     g.beginPath(); g.moveTo(x, y-2.2); g.lineTo(x+1.6, y); g.lineTo(x, y+2.2); g.lineTo(x-1.6, y); g.closePath(); g.fill();
   }
   for(const z of MS.zones){ g.strokeStyle = z.couleur || '#ffd27a'; g.lineWidth = 1; rond(g, z.x*ECH, z.y*ECH, Math.max(3, z.r*ECH)); g.stroke(); }
-  for(const e of ents){
+  if(vueLocaleCourante) dessinerBrouillardMinicarte(g, vueLocaleCourante);   // brouillard de guerre : voile, sous les points
+  for(const e of entitesAffichees()){
     const F = faction(e.camp);
     // Couleur du camp (escarmouche) ; sans elle (missions) : allié en couleur propre, sinon celle de la faction.
     const coulCamp = couleurCamp(e.camp);
     g.fillStyle = coulCamp || (allies(e.camp, campJoueur) ? COULEUR_ALLIE : F.couleur);
+    // Bâtiment gardé en mémoire (brouillard de guerre) : carré gris, quel que soit son camp.
+    if(e.souvenir){ g.fillStyle = COULEUR_SOUVENIR_MINI; const t = e.def.taille*TUILE*ECH; g.fillRect(e.x*ECH-t/2, e.y*ECH-t/2, t, t); continue; }
     if(e.def.forme === 'vaisseauMere'){
       // Vaisseau-mère : son emprise, cerclée, et un point central.
       g.strokeStyle = F.couleur; g.lineWidth = 1.5; rond(g, e.x*ECH, e.y*ECH, Math.max(5, e.rayon*ECH*0.8)); g.stroke();
@@ -6865,10 +7251,11 @@ function dessinerMinicarte(){
     }
     else g.fillRect(e.x*ECH-1, e.y*ECH-1, 2.5, 2.5);
   }
-  for(const e of effets) if(e.type === 'marqueur'){ g.strokeStyle = COULEUR_ALERTE_MINI; rond(g, e.x*ECH, e.y*ECH, e.r*ECH); g.stroke(); }
+  for(const e of effetsAffiches()) if(e.type === 'marqueur'){ g.strokeStyle = COULEUR_ALERTE_MINI; rond(g, e.x*ECH, e.y*ECH, e.r*ECH); g.stroke(); }
   // Galerie adverse en cycle de tir (novembre 2026) : marque clignotante à son emplacement, tant qu'elle est
   // ouverte (b.galT non nul). Le point visé n'est pas montré. Sans galerie, rien n'est dessiné.
-  for(const e of ents) if(e.galT != null && !e.mort && estGalerie(e) && hostile(campJoueur, e.camp)){
+  // (Brouillard de guerre : seulement une galerie que le joueur voit ou a déjà vue.)
+  for(const e of ents) if(e.galT != null && !e.mort && estGalerie(e) && hostile(campJoueur, e.camp) && connueLocale(e)){
     const x = e.x*ECH, y = e.y*ECH, r = 5 + 2*Math.abs(Math.sin(performance.now()/180));
     g.strokeStyle = COULEUR_ALERTE_MINI; g.lineWidth = 1.5; rond(g, x, y, r); g.stroke();
     g.beginPath(); g.moveTo(x - r - 3, y); g.lineTo(x + r + 3, y); g.moveTo(x, y - r - 3); g.lineTo(x, y + r + 3); g.stroke();
@@ -7062,7 +7449,7 @@ function construirePanneau(){
         () => { mode = {type:'placer', bat:t}; },
         b => { b.dataset.cout = D.cout; if(D.requiert) b.dataset.requiert = D.requiert;
           // Galerie de tir (une par camp) et défense antimissile (1 batterie, 3 radars) : limites par camp.
-          if(D.galerie || D.defense){ b.dataset.limite = t; b.dataset.titre = b.title; } });
+          if(D.galerie || D.defense || D.satellite){ b.dataset.limite = t; b.dataset.titre = b.title; } });
     }
   }
   if(unites.length && unites.some(u => (u.def.arme || u.def.repare) && !u.def.ouvrier)){
@@ -7127,6 +7514,15 @@ function construirePanneau(){
         X.stockMax + ' au plus, prêtes ou en fabrication. Une munition par tir d’interception, réussi ou non.',
         () => ordonner({type:'fabriquerMunition', id}),
         b => { b.dataset.paraFab = '1'; b.dataset.titre = b.title; });
+    }
+    // Lanceur de satellites terminé (décembre 2026) : un bouton, grisé avec sa raison (rafraichirPanneau).
+    if(estLanceur(e) && brouillardActif()){
+      const X = e.def.satellite, id = e.id;
+      ajouter(`Lancer un satellite<span class="c">${X.cout} réserves</span>`,
+        'Prépare et lance un satellite (' + X.temps + ' s, payé à la commande, sans remboursement). ' + X.max + ' au plus. ' +
+        'Il montre un carré de ' + Math.round(X.zone/TUILE) + ' cases de côté qui descend la carte de haut en bas, puis recommence un peu plus à droite. Perdu si le lanceur est détruit.',
+        () => ordonner({type:'lancerSatellite', id}),
+        b => { b.dataset.satFab = '1'; b.dataset.titre = b.title; });
     }
   }
 }
@@ -7231,6 +7627,7 @@ function rafraichirPanneau(){
       else if(estGalerie(e)) ecrireTexte(s, 'État : ' + ligneEtatGalerie(e, e.camp === campJoueur));   // galerie de tir (novembre 2026)
       else if(estExtracteur(e)) ecrireTexte(s, ligneCaptureExtracteur(e));                              // extracteur (25 novembre 2026)
       else if(estImmeuble(e)) ecrireTexte(s, ligneOccupantsImmeuble(e));                                // immeuble (28 novembre 2026)
+      else if(e.def.satellite) ecrireTexte(s, ligneEtatLanceur(e, e.camp === campJoueur));               // lanceur de satellites (décembre 2026)
       else if(e.def.defense) ecrireTexte(s, ligneEtatDefense(e, e.camp === campJoueur).etat);         // défense antimissile (19 novembre 2026)
       else if(e.def.arme) ecrireTexte(s, (e.cible ? 'Engage une cible' : 'En veille') + ' · portée ' + e.def.portee);
       else if(e.file.length) ecrireTexte(s, e.bloque ? (e.blocage === 'places' ? 'Production suspendue : aucune place libre' : 'Production suspendue : effectif maximal atteint')
@@ -7281,6 +7678,13 @@ function rafraichirPanneau(){
       const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
       if(b.title !== titre) b.title = titre;
     }
+    // Lanceur de satellites (décembre 2026) : « Lancer un satellite », grisé avec sa raison.
+    if(b.dataset.satFab && e && estLanceur(e)){
+      const raison = empechementSatellite(e);
+      if(b.disabled !== !!raison) b.disabled = !!raison;
+      const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
+      if(b.title !== titre) b.title = titre;
+    }
     const n = b.querySelector('.n');
     if(n && e) { let k = 0; for(const t of e.file) if(t === n.dataset.type) k++; ecrireTexte(n, k ? k : ''); }
   }
@@ -7325,6 +7729,7 @@ function ligneRevenuExtracteur(e, vue){
   return 'Revenu : ' + t + (e.camp === vue ? ' · prochain versement dans ' + Math.max(0, Math.ceil(EXTRACTEUR.periode - (e.revenuT || 0) - 1e-9)) + ' s' : '');
 }
 function ligneCaptureExtracteur(e){
+  if(!pointVuLocal(e.x, e.y, e.rayon)) return 'Hors de vue : on ne sait pas si quelqu’un le capture';   // brouillard
   const K = e.capture;
   if(!K) return e.camp === 'N' ? 'Aucune capture en cours · un ouvrier le capture par clic droit' : 'Aucune capture en cours';
   if(K.conteste) return 'Capture contestée : ouvriers de deux équipes ennemies sur place';
@@ -7530,6 +7935,11 @@ function contenuInfobulle(it, raison){
       ['Chances', Math.round(chancesDepuisRadars(0, X.genre)) + ' % sans radar, ' + Math.round(chancesDepuisRadars(3, X.genre)) + ' % avec trois']);
     else lignes.push(['Effet', 'chances d’interception : ' + [0, 1, 2, 3].map(n => Math.round(chancesDepuisRadars(n)) + ' %').join(' → ') + ' (0 à 3 radars)'], ['Portée', 'tout le camp']);
     lignes.push(['Limite', X.limite + ' par camp']);
+  } else if(bat && D.satellite){
+    // Lanceur de satellites (décembre 2026) : ni arme ni portée.
+    const X = D.satellite;
+    lignes.push(['Satellite', X.cout + ' réserves, ' + X.temps + ' s (' + X.max + ' au plus)'],
+      ['Zone vue', 'carré de ' + Math.round(X.zone/TUILE) + ' cases de côté, qui balaie la carte'], ['Limite', X.limite + ' par camp']);
   } else lignes.push(['Cibles', ciblesTexte(D)]);
   if(D.forme === 'helico') lignes.push(['Limite', HELICOS_PAR_AEROPORT + ' par aéroport']);
   if(D.avion) lignes.push(['Limite', PLACES_AEROPORT.length + ' avions par aéroport']);
@@ -7933,27 +8343,34 @@ if(el('defense')) el('defense').addEventListener('click', ev => {
 // =====================================================================
 function versMonde(sx, sy){ return R3D.ecranVersSol(sx, sy) || {x:-9999, y:-9999}; }
 // Entité sous un point du sol (coordonnées de jeu).
-function entiteSous(x, y){
+// garder (facultatif) : fonction qui dit quelles entités comptent (brouillard de guerre : celles que le joueur local
+// voit ou connaît) ; absente, toutes comptent, comme avant.
+function entiteSous(x, y, garder){
   let best = null, bd = Infinity;
   for(const e of ents){
     if(e.est === 'unite'){
+      if(garder && !garder(e)) continue;
       const d = Math.hypot(e.x-x, e.y-y);
       if(d < e.rayon+6 && d < bd){ bd = d; best = e; }
     }
   }
   if(best) return best;
-  for(const e of ents) if(e.est === 'batiment' && Math.abs(e.x-x) < e.rayon && Math.abs(e.y-y) < e.rayon) return e;
+  for(const e of ents) if(e.est === 'batiment' && Math.abs(e.x-x) < e.rayon && Math.abs(e.y-y) < e.rayon && (!garder || garder(e))) return e;
   return null;
 }
 // Entité sous le curseur (pixels écran) : lancer de rayon 3D d'abord, puis repli au sol.
 const RAYON_CLIC_VOL = 22, RAYON_CLIC_SOL = 26;   // pixels d'écran autour de l'image d'un appareil en vol, d'une unité au sol
 // exact (relecture du 29 novembre 2026) : sans la tolérance des unités au sol, comme avant le lot ; sert à
 // l'attaque-déplacement, où une cible désignée change l'ordre (seules les unités capables de la viser le reçoivent).
-function entiteSousEcran(sx, sy, exact){
+// (Brouillard de guerre, décembre 2026 : selection vrai = pour sélectionner, seules les entités VUES comptent ; sinon
+// (clic droit, curseur) les entités CONNUES, c'est-à-dire vues ou bâtiments gardés en mémoire. Sans brouillard, les
+// deux filtres laissent tout passer.)
+function entiteSousEcran(sx, sy, exact, selection){
+  const garder = !vueLocaleCourante ? null : selection ? vueLocale : connueLocale;
   let racines = R3D.Unites.racines().concat(R3D.Batiments.racines());
   if(R3D.Aliens && R3D.Aliens.racines) racines = racines.concat(R3D.Aliens.racines() || []);
   const id = R3D.pick(sx, sy, racines);
-  if(id != null){ const e = ents.find(x => x.id === id); if(e) return e; }
+  if(id != null){ const e = ents.find(x => x.id === id); if(e && (!garder || garder(e))) return e; }
   // Repli pour les appareils en vol : leur point au sol est loin de leur image à l'écran, on compare
   // donc en pixels, à leur altitude.
   // (29 novembre 2026, lot « confort », demande du propriétaire : « augmenter la zone hit box des unités pour la
@@ -7965,18 +8382,18 @@ function entiteSousEcran(sx, sy, exact){
   // que lisent les ordres, ne change pas.)
   let best = null, bd = RAYON_CLIC_VOL;
   for(const e of ents){
-    if(e.est !== 'unite' || e.mort || !enVol(e)) continue;
+    if(e.est !== 'unite' || e.mort || !enVol(e) || (garder && !garder(e))) continue;
     const p = R3D.solVersEcran(e.x, e.y, altitudeDe(e));
     if(!p.devant) continue;
     const d = Math.hypot(p.x - sx, p.y - sy);
     if(d < bd){ bd = d; best = e; }
   }
   if(best) return best;
-  const m = versMonde(sx, sy), dessous = entiteSous(m.x, m.y);
+  const m = versMonde(sx, sy), dessous = entiteSous(m.x, m.y, garder);
   if(dessous || exact) return dessous;
   bd = RAYON_CLIC_SOL;
   for(const e of ents){
-    if(e.est !== 'unite' || e.mort || enVol(e)) continue;
+    if(e.est !== 'unite' || e.mort || enVol(e) || (garder && !garder(e))) continue;
     const p = R3D.solVersEcran(e.x, e.y, 6);
     if(!p.devant) continue;
     const d = Math.hypot(p.x - sx, p.y - sy);
@@ -8054,7 +8471,8 @@ function ordonner(ordre){
 // =====================================================================
 const TYPES_ORDRES = ['droit', 'attaqueDeplacement', 'arret', 'ralliement', 'construire', 'produire', 'retirer',
   'pouvoir', 'pause', 'abandon', 'alliance', 'proposerTreve', 'fabriquerMissile', 'tirGalerie', 'fabriquerMunition', 'repondreInterception',
-  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir'];
+  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite'];
+// Lanceur de satellites (décembre 2026) : 'lancerSatellite' {id} ; code réseau 'satellite' ; refusé brouillard décoché.
 // Immeubles (28 novembre 2026, lot 4) : 'occuper' {ids (fantassins de combat), cibleId (immeuble)} et 'sortir'
 // {cibleId (immeuble à soi)} ; le clic droit de fantassins sur un immeuble occupable mène à 'occuper'
 // (appliquerOrdreDroit), le bouton « Faire sortir » de la fiche à 'sortir', et l'ordinateur s'en sert (immeublesIA).
@@ -8154,7 +8572,8 @@ function validerOrdre(camp, o){
       // il devient un déplacement, ou une attaque-déplacement, vers le point, sans cible, avec un mot au
       // joueur. Les unités tireront d'elles-mêmes à l'ouverture. Seulement si l'ordre est bien une attaque
       // (au moins une unité armée) ; sans galerie, ne change rien.
-      const vise = !galeriesActives() ? null : c.cible !== undefined ? c.cible : entiteSous(o.x, o.y);
+      // (Brouillard : une galerie que l'équipe ne connaît pas ne déclenche pas ce message, qui la révélerait.)
+      const vise = !galeriesActives() ? null : cibleOrdre(camp, o, c.cible !== undefined ? c.cible : entiteSous(o.x, o.y));
       if(vise && galerieFermee(vise) && hostile(camp, vise.camp) && l.some(e => e.est === 'unite' && e.def.arme && !e.def.ouvrier))
         return {entites:l, cible:null, avis:'Galerie fermée : intouchable. Vos unités l’attendront devant.'};
       return {entites:l, cible:c.cible};
@@ -8173,6 +8592,7 @@ function validerOrdre(camp, o){
       if(!D || !batimentsConstructibles(faction(camp)).includes(o.bat) || !autorise('batiments', o.bat)) return non('Bâtiment impossible pour ce camp.', 'type');
       if(!estEntier(o.c) || !estEntier(o.r)) return non('Case invalide.', 'coordonnees');
       // Mêmes contrôles et même ordre que l'ancien tenterPlacement (messages identiques).
+      if(!emplacementVu(camp, o.bat, o.c, o.r)) return non(MOTIF_HORS_DE_VUE, 'emplacement', 'alerte');   // brouillard : avant tout contrôle qui renseignerait
       if(!emplacementValide(o.bat, o.c, o.r, false)) return non('Emplacement impossible.', 'emplacement', 'alerte');
       if(C.reserves < D.cout) return non('Réserves insuffisantes.', 'reserves', 'alerte');
       if(D.requiert && !ents.some(b => b.camp === camp && b.type === D.requiert && !b.enCours && !b.mort))
@@ -8279,6 +8699,16 @@ function validerOrdre(camp, o){
       const m = empechementMunition(b);
       return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'defense', 'alerte') : {bat:b};
     }
+    // Lanceur de satellites (décembre 2026) : mêmes contrôles que le moteur (empechementSatellite), avant tout prélèvement.
+    case 'lancerSatellite': {
+      if(!brouillardActif()) return non(MOTIF_SANS_BROUILLARD, 'satellite', 'alerte');
+      const l = entitesDeLOrdre(camp, [o.id], 'batiment');
+      if(typeof l === 'string') return non(l, 'entites');
+      const b = l[0];
+      if(!estLanceur(b)) return non('Ce bâtiment n’est pas un lanceur de satellites.', 'type', 'alerte');
+      const m = empechementSatellite(b);
+      return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'satellite', 'alerte') : {bat:b};
+    }
     case 'capturer': {
       const l = entitesDeLOrdre(camp, o.ids, 'unite');
       if(typeof l === 'string') return non(l, 'entites');
@@ -8328,14 +8758,26 @@ function executerOrdre(camp, ordre){
   if(v.motif) return {ok:false, motif:v.motif, code:v.code, genre:v.genre};
   return appliquerOrdre(camp, ordre, v);
 }
+// Cible d'un ordre « droit » ou « attaqueDeplacement » compte tenu du brouillard de guerre (décembre 2026).
+// cible : celle de validerOrdre (undefined = à chercher sous le point, pour le clic droit). Brouillard décoché, ou
+// camp tenu par un ordinateur voyant : rendue telle quelle. Sinon la cible est résolue ici, et une cible hostile
+// inconnue de l'équipe (cibleConnue) devient null : l'ordre se réduit à un déplacement.
+function cibleOrdre(camp, o, cible){
+  if(!brouillardActif() || (camps[camp].ia && !ordinateurAveugle(camp))) return cible;
+  const c = cible === undefined ? entiteSous(o.x, o.y) : cible;
+  return c && hostile(camp, c.camp) && !cibleConnue(camp, c) ? null : c;
+}
 // Application d'un ordre déjà validé (v : données de validerOrdre).
 function appliquerOrdre(camp, o, v){
   const fait = (retour, plus) => Object.assign({ok:true}, retour ? {retour} : null, plus || null);
   if(v.avis) notifier(camp, v.avis);   // ordre accepté mais transformé (galerie adverse fermée) : on le dit
   switch(o.type){
-    case 'droit': return fait(appliquerOrdreDroit(camp, v.entites, o.x, o.y, v.cible));
+    // Brouillard de guerre (décembre 2026) : un ennemi que l'équipe ne voit pas et ne connaît pas ne peut pas être
+    // désigné (clic sur la minicarte, ordre d'un invité) : l'ordre devient un déplacement vers le point. Décoché :
+    // cibleOrdre rend v.cible tel quel.
+    case 'droit': return fait(appliquerOrdreDroit(camp, v.entites, o.x, o.y, cibleOrdre(camp, o, v.cible)));
     case 'attaqueDeplacement': {
-      const unites = v.entites.filter(e => !e.def.ouvrier && (e.def.arme || e.def.repare)), cible = v.cible;
+      const unites = v.entites.filter(e => !e.def.ouvrier && (e.def.arme || e.def.repare)), cible = cibleOrdre(camp, o, v.cible);
       if(cible && hostile(camp, cible.camp)){ for(const u of unites) if(u.def.arme && peutCibler(u, cible)){ u.ordre = {type:'attaquer', cible}; u.cible = cible; } }
       else ordonnerFormation(unites, o.x, o.y, 'attaqueDeplacement');
       return fait([{x:o.x, y:o.y, couleur:'#ff6b4a'}]);
@@ -8373,6 +8815,7 @@ function appliquerOrdre(camp, o, v){
     case 'tirGalerie': return ouvrirGalerie(v.bat, o.x, o.y) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Tir refusé.', code:'galerie'};
     case 'fabriquerMissileLourd': return commanderMissileLourd(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'galerie'};
     case 'fabriquerMunition': return commanderMunition(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'defense'};
+    case 'lancerSatellite': return commanderSatellite(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'satellite'};
     case 'repondreInterception': return repondreInterception(camp, o.oui, o.cle) ? fait() : {ok:false, motif:'Réponse refusée.', code:'etat'};
     case 'capturer': return fait(ordonnerCapture(v.entites, v.cible));
     case 'occuper': return fait(ordonnerOccupation(v.entites, v.cible));
@@ -8508,7 +8951,7 @@ addEventListener('mouseup', e => {
     if(e.shiftKey) liste = [...new Set([...selection.filter(s => s.est === 'unite'), ...liste])];
     selectionner(liste);
   } else {
-    const cible = entiteSousEcran(souris.x, souris.y);
+    const cible = entiteSousEcran(souris.x, souris.y, false, true);   // (brouillard : on ne sélectionne que ce que l'on voit)
     if(!cible) selectionner([]);
     else if(e.shiftKey && cible.camp === campJoueur && cible.est === 'unite' && selection.every(s => s.camp === campJoueur && s.est === 'unite')){
       selectionner(selection.includes(cible) ? selection.filter(s => s !== cible) : [...selection, cible]);
@@ -8699,7 +9142,7 @@ addEventListener('keydown', e => {
   else if(k === 's'){ arreter(); }
   else if(k === 'a'){ if(selection.some(u => u.camp === campJoueur && u.est === 'unite' && (u.def.arme || u.def.repare) && !u.def.ouvrier)) mode = {type:'attaque'}; }
   else if(k === 'h'){ const q = ents.find(b => b.camp === campJoueur && b.type === 'qg'); if(q) centrerSur(q.x, q.y); }
-  else if(k === ' '){ e.preventDefault(); const al = alerteDe(campLocal()); if(temps - al.t < 60) centrerSur(al.x, al.y); }
+  else if(k === ' '){ e.preventDefault(); const al = alerteDe(campLocal()); if(temps - al.t < 60 && alerteMontrable(al)) centrerSur(al.x, al.y); }
   else if(k === 'o' && MISSION){ basculerObjectifs(); }
   // (Groupes : pavé numérique seulement, en tête de cet écouteur ; Ctrl + chiffre et la rangée du haut, supprimés.)
   if(e.key.startsWith('Arrow')) e.preventDefault();
@@ -9308,6 +9751,7 @@ function demarrerMission(){
   // Missions : toujours J (le joueur) contre I (l'ordinateur), sans équipe ni couleur de camp.
   camps = {};
   reinitialiserIA();
+  reinitialiserBrouillard();   // brouillard de guerre : mémoire des équipes vidée
   secoursCamps = new Set(); secoursT = 0;   // revenu de secours (voir revenuSecours)
   campJoueur = 'J';
   camps.J = {id:'J', faction:facJ, reserves:nombre(R.J, 1000), points:0, recharges:{}, ia:false};
@@ -9600,10 +10044,11 @@ function memoriserCarte(id){ try { localStorage.setItem(CLE_CARTE, id); } catch(
 // Recharge la page sur l'écran de l'escarmouche, avec la carte demandée (réglages du menu conservés).
 function rechargerAvecCarte(id){
   const p = new URLSearchParams(location.search);
-  for(const k of ['mission', 'campagne', 'demo', 'surprises', 'galeries', 'reserves', 'collecte']) p.delete(k);
+  for(const k of ['mission', 'campagne', 'demo', 'surprises', 'galeries', 'brouillard', 'reserves', 'collecte']) p.delete(k);
   p.set('carte', id); p.set('diff', difficulte);
   const c = el('modeSurprises'); if(c && c.checked && !p.has('surprise')) p.set('surprises', '1');
   const g = el('modeGaleries'); if(g && g.checked) p.set('galeries', '1');   // galeries de tir (novembre 2026)
+  const b = el('modeBrouillard'); if(b && b.checked) p.set('brouillard', '1');   // brouillard de guerre (décembre 2026)
   if(reservesDepart !== RESERVES_DEPART_DEFAUT) p.set('reserves', String(reservesDepart));   // réserves de départ
   if(chargeCollecteurs === 100) p.set('collecte', '100');   // charge des collecteurs
   location.href = location.pathname + '?' + p.toString();
@@ -10090,6 +10535,18 @@ function initInterfaceGaleries(params){
   if(params.get('galeries') === '1'){ optionGaleries = true; galeriesEnLigne = true; }   // (galeriesEnLigne : case du salon pré-cochée)
   const c = el('modeGaleries');
   if(c){ c.checked = optionGaleries; c.onchange = () => { optionGaleries = c.checked; }; }
+  // Brouillard de guerre (décembre 2026) : même principe (?brouillard=1 ; brouillardEnLigne : case du salon pré-cochée).
+  if(params.get('brouillard') === '1'){ optionBrouillard = true; brouillardEnLigne = true; }
+  const k = el('modeBrouillard');
+  if(k){ k.checked = optionBrouillard; k.onchange = () => { optionBrouillard = k.checked; }; }
+  const x = el('explBrouillardIA'); if(x) x.textContent = phraseBrouillardIA();
+}
+// Ce que l'écran dit de l'ordinateur et du brouillard (une seule source : l'interrupteur BROUILLARD.iaAveugle).
+function phraseBrouillardIA(){ return BROUILLARD.iaAveugle === true ? 'L’ordinateur joue lui aussi dans le brouillard.' : 'L’ordinateur, lui, voit toute la carte.'; }
+// Message de début de partie quand le brouillard est coché (null sinon) : il dit si l'ordinateur voit tout.
+function messageBrouillard(){
+  if(!brouillardActif()) return null;
+  return 'Brouillard de guerre : vous ne voyez que les alentours de vos bâtiments et de vos unités.' + (campsIA().length ? ' ' + (ordinateursVoientTout() ? 'L’ordinateur, lui, voit toute la carte.' : 'L’ordinateur joue lui aussi dans le brouillard.') : '');
 }
 // Début d'une escarmouche (appelé par demarrer) : tirage de la surprise et de son instant.
 function preparerSurprises(){
@@ -10202,6 +10659,7 @@ function avancerCinematique(dtReel){
   R3D.Batiments.sync(ents, noeuds, temps, 0);
   if(R3D.Aliens && R3D.Aliens.sync) R3D.Aliens.sync(ents, effets, temps, 0);
   R3D.Effets.sync(effets, projectiles, temps, 0);
+  if(R3D.Brouillard) R3D.Brouillard.maj(null);   // brouillard de guerre : levé pendant la cinématique
   R3D.rendre(temps, dtReel);
   kctx.clearRect(0, 0, largEcran, hautEcran);
 }
@@ -10627,6 +11085,7 @@ function miseAJour(dt){
   }
   revenuSecours(dt);
   majExtracteurs(dt);   // extracteurs (25 novembre 2026, lot 3) : revenu et captures ; sans extracteur, ne fait rien
+  majBrouillard(dt);    // brouillard de guerre (décembre 2026) : mémoire des équipes ; décoché, ne fait rien
   for(let i=0; i<ents.length; i++){
     const e = ents[i]; if(e.mort) continue;
     if(e.est === 'unite') majUnite(e, dt); else majBatiment(e, dt);
@@ -11146,6 +11605,7 @@ function demarrer(facJ, config, options){
   if(pb){ console.warn('[Escarmouche] configuration refusée (' + pb + ') : duel classique.'); liste = configurationDuel(liste && liste[0] ? liste[0].faction : facJ); }
   camps = {};
   reinitialiserIA();
+  reinitialiserBrouillard();   // brouillard de guerre : mémoire des équipes vidée
   secoursCamps = new Set(); secoursT = 0;   // revenu de secours (voir revenuSecours)
   campJoueur = options && options.campLocal && liste.some(k => k.id === options.campLocal) ? options.campLocal : 'J';
   liste.forEach((k, i) => {
@@ -11206,6 +11666,7 @@ function demarrer(facJ, config, options){
     message(CARTE.nom + '. ' + liste.length + ' camps : ' + n + ' adversaire' + (n > 1 ? 's' : '') + (a ? ', ' + a + ' allié' + (a > 1 ? 's' : '') : '') +
       '. Détruisez toutes les bases adverses.', 'succes');
   }
+  if(modeReseau === null){ const mb = messageBrouillard(); if(mb) message(mb, 'info'); }   // brouillard de guerre (décembre 2026) ; décoché : rien (en ligne : messageReglagesEnLigne)
   construireBandeauCamps();
   jouerMusique('calme');
   if(!window.MODE_DEMO) preparerSurprises();
@@ -11506,7 +11967,8 @@ function tablesReseau(){
   const t = {unites:Object.keys(UNITES), batiments:Object.keys(BATIMENTS), camps:['J', 'I', 'K', 'L', 'N', 'X', 'M', 'O', 'P', 'Q'],
     pouvoirs:[...pouvoirs].sort(), projectiles:PROJECTILES_RESEAU, armes:[...armes].sort(), effets:EFFETS_RESEAU};
   // (29 novembre 2026, lot 4 en ligne : l'immeuble, non énumérable lui aussi, après l'extracteur ; indices d'avant inchangés.)
-  t.batimentsCodec = t.batiments.concat(['extracteur', 'immeuble']);
+  // (Décembre 2026 : le lanceur de satellites, non énumérable lui aussi, après l'immeuble ; indices d'avant inchangés.)
+  t.batimentsCodec = t.batiments.concat(['extracteur', 'immeuble', 'lanceur']);
   t.armesEffet = [null].concat(t.armes); t.roles = [null].concat([...roles].sort());
   t.ensembleArmes = new Set(t.armes);
   return (tablesReseau.t = t);
@@ -11666,6 +12128,10 @@ function fabriquerInstantane(){
       // Batterie Parasol terminée (lot 2) : munitions, fabrication, heure du dernier tir (caisson). Les accords
       // d'avance (para.autorise) ne partent pas : l'invité lit sa réponse dans l'événement « interception ».
       if(e.para && !e.enCours){ const p = e.para; r.para = {stock:p.stock, fab:p.fab, fabT:p.fabT}; if(typeof e.intT === 'number') r.intT = e.intT; }
+      // Lanceur de satellites terminé (décembre 2026) : satellites en orbite, en préparation, s restantes. Il voyage
+      // dans les champs de la batterie (r.para : mêmes trois nombres, un bâtiment n'est jamais les deux), pour ne pas
+      // toucher au format du codec ; batimentRecu le relit comme r.sat d'après le type du bâtiment.
+      if(e.sat && !e.enCours){ const q = e.sat; r.para = {stock:q.stock, fab:q.fab, fabT:q.fabT}; }
       // Extracteur (26 novembre 2026, grande carte en ligne) : capture en cours (camp, s cumulées, contestée) et heure du
       // dernier versement (temps − revenuT, seulement s'il rapporte : propriétaire en jeu) ; extension du codec,
       // qExtracteur. Son propriétaire est le camp du bâtiment.
@@ -11750,7 +12216,8 @@ const CODES_ORDRES = {droit:'droit', attaqueDeplacement:'attaqueDep', arret:'arr
   fabriquerMissile:'fabMissile', tirGalerie:'tirGalerie', fabriquerMunition:'fabMunition', repondreInterception:'repInter',
   fabriquerMissileLourd:'fabLourd',   // lot B en ligne (22 novembre 2026) ; même code dans REGLAGES.typesOrdres
   capturer:'capturer',                // extracteurs en ligne (26 novembre 2026) ; même code dans REGLAGES.typesOrdres
-  occuper:'occuper', sortir:'sortir'}; // immeubles en ligne (29 novembre 2026, lot 4) ; mêmes codes dans REGLAGES.typesOrdres
+  occuper:'occuper', sortir:'sortir',  // immeubles en ligne (29 novembre 2026, lot 4) ; mêmes codes dans REGLAGES.typesOrdres
+  lancerSatellite:'satellite'};        // lanceur de satellites (décembre 2026) ; même code dans REGLAGES.typesOrdres
 const TYPES_ORDRES_RESEAU = Object.assign(Object.create(null), Object.fromEntries(Object.entries(CODES_ORDRES).map(([t, c]) => [c, t])));
 function ordreVersReseau(o){
   const code = Object.prototype.hasOwnProperty.call(CODES_ORDRES, o.type) ? CODES_ORDRES[o.type] : null;
@@ -11889,6 +12356,7 @@ function batimentRecu(b){
   if(!b || !entierEntre(b.id, 1, 65535) || !aCle(BATIMENTS, b.type) || !aCle(camps, b.camp)) return null;
   if(b.type === 'extracteur' && !extracteursCarte(CARTE).length) return null;   // pas d'extracteur sur une carte qui n'en a pas
   if(b.type === 'immeuble' && !immeublesCarte(CARTE).length) return null;       // ni d'immeuble (29 novembre 2026, lot 4)
+  if(b.type === 'lanceur' && !brouillardActif()) return null;                   // ni de lanceur sans brouillard de guerre (décembre 2026)
   if(!entierEntre(b.c, 0, COLS - 1) || !entierEntre(b.r, 0, LIGNES - 1) || !(estNombre(b.pvMax) && b.pvMax > 0)) return null;
   const r = Object.assign({}, b);
   r.pv = bornerNb(b.pv, 0, b.pvMax, 0); r.progres = bornerNb(b.progres, 0, 1, 1); r.avancement = bornerNb(b.avancement, 0, 1, 0);
@@ -11900,7 +12368,16 @@ function batimentRecu(b){
   r.intT = r.para && estNombre(b.intT) ? bornerNb(b.intT, 0, 1e7, 0) : null;
   r.extr = extracteurRecu(b);
   r.imm = immeubleRecu(b);
+  r.sat = satelliteRecu(b);
   return r;
+}
+// État d'un lanceur de satellites reçu (décembre 2026) : seulement pour un lanceur ; il voyage dans les champs de la
+// batterie (b.para, voir fabriquerInstantane) ; entiers de 0 au maximum, fabT fini borné ; sinon null. Fonction pure.
+function satelliteRecu(b){
+  const p = b.para, D = BATIMENTS[b.type];
+  if(!p || typeof p !== 'object' || !D || !D.satellite) return null;
+  const e = v => entierEntre(v, 0, D.satellite.max) ? v : 0;
+  return {stock:e(p.stock), fab:e(p.fab), fabT:bornerNb(p.fabT, 0, 255, 0)};
 }
 // État d'un immeuble reçu (29 novembre 2026, lot 4 en ligne) : seulement pour un immeuble (sinon null, y compris un état
 // d'immeuble posé sur un autre bâtiment) ; ruine booléenne stricte ; occupants : IMMEUBLE.places au plus, identifiants
@@ -12042,6 +12519,7 @@ function creerBatimentInvite(r){
   // 2026 : Batterie Zénith de même.)
   if(D.defense && GENRES_BATTERIES.includes(D.defense.genre)) b.para = {stock:0, fab:0, fabT:0, autorise:{}};
   if(D.extracteur) Object.assign(b, {capture:null, revenuT:0});   // extracteur (26 novembre 2026) : comme creerBatiment
+  if(D.satellite) b.sat = {stock:0, fab:0, fabT:0};               // lanceur de satellites (décembre 2026) : comme creerBatiment
   // Immeuble (29 novembre 2026, lot 4) : comme creerBatiment ; le nom du quartier, qui ne voyage pas, est relu dans la
   // carte (même case).
   if(D.immeuble){ const q = immeublesCarte(CARTE).find(e => e.c === r.c && e.r === r.r); Object.assign(b, {occupants:[], ruine:false, quartier:q && typeof q.nom === 'string' ? q.nom : null}); }
@@ -12083,6 +12561,8 @@ function majBatimentInvite(b, r){
     p.stock = q ? q.stock : 0; p.fab = q ? q.fab : 0; p.fabT = q ? q.fabT : 0;
     if(r.intT != null) b.intT = r.intT; else delete b.intT;
   }
+  // Lanceur de satellites (décembre 2026) : de même. Sans état (chantier) : aucun satellite.
+  if(b.sat){ const p = b.sat, q = r.sat; p.stock = q ? q.stock : 0; p.fab = q ? q.fab : 0; p.fabT = q ? q.fabT : 0; }
   // Extracteur (26 novembre 2026) : capture en cours et revenu, tels que l'hôte les tient (anneau, fiche). Son
   // propriétaire est b.camp, recopié plus haut (modèle et minicarte suivent).
   if(b.def.extracteur){ const q = r.extr; b.capture = q && q.capture ? Object.assign({}, q.capture) : null; b.versementT = q ? q.versementT : null; }
@@ -12418,6 +12898,13 @@ function envoyerOrdreInvite(camp, ordre){
   // Défense antimissile (19 novembre 2026) : même chose.
   // (20 novembre 2026, galeries en ligne : réglage coché, ces quatre ordres sont contrôlés sur l'état affiché par le
   // même validerOrdre que le solo, refus dit tout de suite, puis envoyés ; l'hôte les valide de nouveau.)
+  // Lanceur de satellites (décembre 2026) : contrôlé ici sur l'état affiché (refus dit tout de suite), puis envoyé ;
+  // l'hôte le valide de nouveau.
+  if(ordre.type === 'lancerSatellite'){
+    let v;
+    try { v = validerOrdre(camp, ordre); } catch(err){ v = {motif:'Ordre illisible.', code:'invalide'}; }
+    if(v.motif) return {ok:false, motif:v.motif, code:v.code, genre:v.genre};
+  }
   let reponseLocale = null;
   // (22 novembre 2026, lot B en ligne : fabriquerMissileLourd de même, contrôlé par empechementFabricationLourd.)
   if(ordre.type === 'fabriquerMissileLourd' || ordre.type === 'fabriquerMissile' || ordre.type === 'tirGalerie' || ordre.type === 'fabriquerMunition' || ordre.type === 'repondreInterception'){
@@ -12474,8 +12961,8 @@ function retourOrdreLocal(o){
   if(o.type !== 'droit') return null;
   const mes = (Array.isArray(o.ids) ? o.ids : []).map(ent).filter(Boolean);
   if(!mes.some(e => e.est === 'unite')) return m(o.x, o.y, '#7dff8a');
-  const cible = o.cibleId === undefined ? entiteSous(o.x, o.y) : ent(o.cibleId);
-  if(cible && hostile(campLocal(), cible.camp)) return m(cible.x, cible.y, '#ff6b4a');
+  const cible = o.cibleId === undefined ? entiteSous(o.x, o.y, connueLocale) : ent(o.cibleId);
+  if(cible && hostile(campLocal(), cible.camp) && connueLocale(cible)) return m(cible.x, cible.y, '#ff6b4a');   // (brouillard : jamais sur un ennemi inconnu)
   const n = noeuds.find(k => k.reste > 0 && Math.hypot(k.x - o.x, k.y - o.y) < k.rayon + 10);
   if(n && mes.some(e => e.def.collecteur)) return m(n.x, n.y, '#5fc3e4');
   return m(o.x, o.y, '#7dff8a');
@@ -12496,6 +12983,7 @@ function preparerMondeInvite(listeCamps, campId){
   for(const k in alertes) delete alertes[k];
   popMax = POP_PAR_CAMPS[listeCamps.length] || 60;
   campJoueur = campId; roleMonde = 'invite'; journalReseau = null;
+  reinitialiserBrouillard();   // brouillard de guerre : la mémoire de l'invité repart de zéro
   reinitialiserInvite();
 }
 
@@ -12504,7 +12992,7 @@ function nouveauMonde(role){ return {role, muet:false, grille:new Uint8Array(gri
 function sauverMonde(m){
   if(!m) return;
   Object.assign(m, {ents, projectiles, effets, evenements, camps, temps, prochainId, campJoueur, selection, groupes, mode, enPause, partieFinie,
-    population, noeuds, statsCamps, issuePartie, journal:journalReseau, alertes:Object.assign({}, alertes)});
+    population, noeuds, statsCamps, issuePartie, journal:journalReseau, alertes:Object.assign({}, alertes), memoireVue, brouillardT});
   m.grille.set(grille);
 }
 function chargerMonde(m){
@@ -12512,6 +13000,7 @@ function chargerMonde(m){
   prochainId = m.prochainId; campJoueur = m.campJoueur; selection = m.selection; groupes = m.groupes; mode = m.mode;
   enPause = m.enPause; partieFinie = m.partieFinie; population = m.population; noeuds = m.noeuds; statsCamps = m.statsCamps;
   issuePartie = m.issuePartie; journalReseau = m.journal;
+  memoireVue = m.memoireVue || {}; brouillardT = m.brouillardT || 0;   // brouillard de guerre : une mémoire par monde
   grille.set(m.grille);
   for(const k in alertes) delete alertes[k];
   Object.assign(alertes, m.alertes);
@@ -12787,7 +13276,7 @@ function rendreSalon(){
       ${rep ? `<p class="note" id="salonReprise">${echapper(texteRepriseSalon())}</p>` : ''}
       <p class="note">Carte : <b>${echapper(CARTE.nom)}</b>${rep ? '' : ' (pour en changer, revenez à l’écran précédent)'}. Les ordinateurs jouent en difficulté
       <select id="salonDiff"${fige}>${Object.keys(DIFFICULTES).map(d => `<option value="${d}"${d === difficulte ? ' selected' : ''}>${{facile:'Facile', normal:'Normale', difficile:'Difficile', ultra:'Ultra'}[d] || d}</option>`).join('')}</select>.</p>
-      ${rep ? '' : caseGaleriesSalon() + reglagesSalonHtml()}
+      ${rep ? '' : caseGaleriesSalon() + caseBrouillardSalon() + reglagesSalonHtml()}
       <label class="champ">Votre pseudonyme<input type="text" id="salonPseudo" maxlength="16" value="${echapper(lirePseudo())}" placeholder="Hôte" autocomplete="off"></label>
       <div class="raccourcis" id="salonRacc"></div><div class="emplacements">${lignes.join('')}</div>
       <p class="note">${rep ? '« Joueur (en attente) » : une place pour l’ami qui tenait ce camp. Une place de joueur restée vide au lancement est tenue par l’ordinateur.' : '« Joueur (en attente) » : une place pour un ami, qui choisira Halden ou Karsk. Une place de joueur restée vide au lancement est fermée.'}</p>
@@ -12822,7 +13311,7 @@ function rendreSalon(){
       <div class="boutons" style="margin-top:0"><button class="petit" id="bCopierLien" type="button">Copier le lien d’invitation</button>
       <input type="text" class="lienSalon" id="lienSalon" readonly value="${echapper(S.lien())}"></div>
       <p class="note">Serveur : ${echapper(S.serveur.nom || S.serveur.url)} · carte : ${echapper(CARTE.nom)} · ordinateurs en difficulté ${echapper(difficulte)}.</p>
-      ${rep ? '' : caseGaleriesSalon() + reglagesSalonHtml()}
+      ${rep ? '' : caseGaleriesSalon() + caseBrouillardSalon() + reglagesSalonHtml()}
       <div class="raccourcis" id="salonRacc"></div><div class="emplacements">${lignes.join('')}</div>${notes}
       <div class="boutons"><button class="grand principal" id="bLancerSalon" type="button"${pb ? ' disabled' : ''}>Lancer la partie</button>
       <button class="grand" id="bFermerSalon" type="button">Fermer le salon</button></div>
@@ -12903,6 +13392,14 @@ function caseGaleriesSalon(){
 function brancherCaseGaleriesSalon(){
   const c = el('salonGaleries');
   if(c) c.onchange = () => { galeriesEnLigne = c.checked === true; publierReglagesSalon(); };
+  const b = el('salonBrouillard');
+  if(b) b.onchange = () => { brouillardEnLigne = b.checked === true; publierReglagesSalon(); };
+}
+// Case « Brouillard de guerre » de l'hôte (décembre 2026), à côté de celle des galeries, sur les deux écrans de
+// préparation ; transmise aux invités par la description du salon et par les données de lancement (debut.brouillard).
+function caseBrouillardSalon(){
+  return `<label class="champ" style="flex-direction:row;align-items:center;gap:.5em"><input type="checkbox" id="salonBrouillard"${brouillardEnLigne ? ' checked' : ''}>
+    <span><b>Brouillard de guerre</b> <span class="note">(chacun ne voit que les alentours de ses bâtiments et de ses unités, et ceux de ses coéquipiers ; ${echapper(phraseBrouillardIA())})</span></span></label>`;
 }
 // Réserves de départ et charge des collecteurs en ligne (29 novembre 2026, lot « confort », demande du propriétaire :
 // « en mode multijoueurs, pouvoir également modifier le nombre de ressources de départ et ressources des
@@ -12915,6 +13412,8 @@ const AVERTISSEMENT_COLLECTE_100 = 'Collecteurs à 100 : le revenu de tous les c
 // Réglages de l'hôte tels qu'ils partent sur le réseau (description du salon et données de lancement).
 function reglagesSalon(){
   const R = {galeries:galeriesEnLigne === true, reserves:reservesDepart, collecte:chargeCollecteurs === 100 ? 100 : COLLECTEUR_HABITUEL.capacite};
+  // Brouillard de guerre (décembre 2026) : le champ n'existe que coché (décoché, les réglages publiés sont ceux d'avant).
+  if(brouillardEnLigne === true) R.brouillard = true;
   // Reprise d'une sauvegarde (2 décembre 2026) : dite aux invités, avec le pseudonyme de qui tenait chaque camp.
   if(enLigne.reprise && enLigne.repriseCamps){ R.reprise = true; R.anciens = {}; for(const c of enLigne.repriseCamps) if(c.pseudo && c.id !== 'J') R.anciens[c.id] = String(c.pseudo).slice(0, 16); }
   return R;
@@ -12925,8 +13424,10 @@ function donneesLancementSalon(publics){ return Object.assign({carte:CARTE.id, e
 // reserves vaut null quand elles ne sont pas annoncées (elles arrivent de toute façon par les instantanés).
 function reglagesDuDebut(d){
   const o = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
-  return {galeries:o.galeries === true, collecte:o.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite,
+  const R = {galeries:o.galeries === true, collecte:o.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite,
     reserves:typeof o.reserves === 'number' && RESERVES_DEPART_CHOIX.includes(o.reserves) ? o.reserves : null};
+  if(o.brouillard === true) R.brouillard = true;   // brouillard de guerre (décembre 2026) : booléen strict, absent sinon
+  return R;
 }
 // Invité, au lancement et au retour dans une partie : les réglages de l'hôte sont appliqués à ce poste. La charge
 // n'est écrite que dans la table de l'unité (fiche du collecteur) : chargeCollecteurs et reservesDepart, qui sont
@@ -12934,17 +13435,20 @@ function reglagesDuDebut(d){
 function appliquerReglagesInvite(debut){
   const R = reglagesDuDebut(debut);
   galeriesEnLigne = R.galeries;
+  brouillardEnLigne = R.brouillard === true;   // brouillard de guerre (décembre 2026)
   appliquerChargeCollecteurs(R.collecte);
   return R;
 }
 function texteReglages(R){
-  return (R.reserves == null ? '' : 'réserves de départ ' + R.reserves.toLocaleString('fr-FR') + ' · ') + 'collecteurs : ' + R.collecte + ' par voyage · galeries de tir : ' + (R.galeries ? 'oui' : 'non');
+  return (R.reserves == null ? '' : 'réserves de départ ' + R.reserves.toLocaleString('fr-FR') + ' · ') + 'collecteurs : ' + R.collecte + ' par voyage · galeries de tir : ' + (R.galeries ? 'oui' : 'non')
+    + (R.brouillard === true ? ' · brouillard de guerre : oui' : '');   // (dit seulement quand il est coché)
 }
 // Message de début de partie, seulement quand un réglage sort de l'habituel (null sinon).
 function messageReglagesEnLigne(R){
   const L = [];
   if(R.reserves != null && R.reserves !== RESERVES_DEPART_DEFAUT) L.push('réserves de départ ' + R.reserves.toLocaleString('fr-FR'));
   if(R.collecte === 100) L.push('collecteurs à 100 par voyage (revenu doublé pour tous)');
+  if(R.brouillard === true) L.push('brouillard de guerre (' + (campsIA().length ? (ordinateursVoientTout() ? 'l’ordinateur, lui, voit toute la carte' : 'l’ordinateur joue lui aussi dans le brouillard') : 'vue partagée entre coéquipiers') + ')');
   return L.length ? 'Réglages de l’hôte : ' + L.join(' ; ') + '.' : null;
 }
 function reglagesSalonHtml(){
