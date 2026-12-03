@@ -1986,6 +1986,10 @@ mémoire, ordres, équipes et élimination, empreintes inchangées, sauvegarde, 
 ennemi inconnu changé en déplacement par l'hôte, lanceur et satellite commandés par l'invité, sauvegarde par l'hôte
 et reprise).
 
+**Publié le 3 décembre 2026** sur accord exprès du propriétaire (commit `bbd246d`) ; vérifié après l'envoi : la page
+du site porte les 23 balises `?v=57`, `r3d-brouillard.js` et le nouveau `jeu.js` sont servis. Le jeu publié n'a pas
+été rejoué sur le site lui-même. Les sauvegardes de la version 56 ne sont plus reprenables.
+
 **Rejoué sur le code final, après les corrections de la relecture (2 décembre 2026).** Les six parties de référence,
 brouillard décoché puis coché (douze pages neuves) : empreintes inchangées. Défense 84/84, galeries 75/75, règles
 28/28, immeubles 47/47, extracteurs 29/29, sauvegarde 33/33 et 34/34, confort 69/69, brouillard 61/61 (deux cartes),
