@@ -440,7 +440,7 @@ CARTES.couronneVarenne = {
 CARTES.troisRivieres = {
   id: 'troisRivieres',
   nom: 'Les Trois Rivières',
-  description: 'Grande carte à six bases autour du Lac de Sel ; trois rivières la coupent en trois secteurs de deux bases, reliés par des ponts. Pompes à pétrole à capturer (hors ligne).',
+  description: 'Grande carte à six bases autour du Lac de Sel ; trois rivières la coupent en trois secteurs de deux bases, reliés par des ponts. Pompes à pétrole à capturer (hors ligne). En ligne : quatre joueurs au plus, six camps.',
   taille: { cols: 140, lignes: 98 },   // comme la Couronne de Varenne
   graine: 61207,
   ambiance: 'midi',
@@ -518,7 +518,8 @@ CARTES.troisRivieres = {
     [2184, 2965, 5000],   // avance sud-ouest
     [2080, 1400, 10000],   // rive du lac, secteur ouest
     [3520, 1400, 10000],   // rive du lac, secteur est
-    [2420, 2780, 10000],   // rive du lac, secteur sud
+    [2480, 2800, 5000],   // rive du lac, secteur sud, ouest
+    [3120, 2800, 5000],   // rive du lac, secteur sud, est
   ],
   structures: [
     { type: 'village', x: 2150, y: 1180, l: 180, h: 120, nom: "Village des Gués" },
