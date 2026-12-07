@@ -435,3 +435,109 @@ CARTES.couronneVarenne = {
   ],
 };
 // <<< Couronne de Varenne
+// ---------------------------------------------------------------------
+// >>> Les Trois Rivières : bloc fabriqué par travaux/carte6/fabrique_carte.py, ne pas modifier à la main
+CARTES.troisRivieres = {
+  id: 'troisRivieres',
+  nom: 'Les Trois Rivières',
+  description: 'Grande carte à six bases autour du Lac de Sel ; trois rivières la coupent en trois secteurs de deux bases, reliés par des ponts. Pompes à pétrole à capturer (hors ligne).',
+  taille: { cols: 140, lignes: 98 },   // comme la Couronne de Varenne
+  graine: 61207,
+  ambiance: 'midi',
+  cote: null,
+  rivieres: [
+    { points: [[3230, 1960], [3197, 2075], [3104, 2172], [2965, 2237], [2800, 2260], [2635, 2237], [2496, 2172], [2403, 2075], [2370, 1960], [2403, 1845], [2496, 1748], [2635, 1683], [2800, 1660], [2965, 1683], [3104, 1748], [3197, 1845], [3230, 1960]], largeur: 440 },   // Lac de Sel
+    { points: [[2790, -40], [2840, 260], [2740, 640], [2850, 1040], [2800, 1500]], largeur: 110 },   // riviere du nord
+    { points: [[3330, 2230], [3800, 2380], [4300, 2540], [4800, 2700], [5640, 2960]], largeur: 110 },   // riviere de l est
+    { points: [[2270, 2230], [1800, 2380], [1300, 2540], [800, 2700], [-40, 2960]], largeur: 110 },   // riviere de l ouest
+  ],
+  ponts: [
+    { x: 2826, y: 177, angle: 2.976, longueur: 220, largeur: 80 },
+    { x: 2743, y: 651, angle: 2.873, longueur: 220, largeur: 80 },
+    { x: 2837, y: 1156, angle: 3.25, longueur: 220, largeur: 80 },
+    { x: 3745, y: 2363, angle: 1.88, longueur: 220, largeur: 80 },
+    { x: 4415, y: 2577, angle: 1.88, longueur: 220, largeur: 80 },
+    { x: 5177, y: 2817, angle: 1.871, longueur: 220, largeur: 80 },
+    { x: 1855, y: 2363, angle: 4.403, longueur: 220, largeur: 80 },
+    { x: 1185, y: 2577, angle: 4.403, longueur: 220, largeur: 80 },
+    { x: 423, y: 2817, angle: 4.412, longueur: 220, largeur: 80 },
+    { x: 2370, y: 1960, angle: 0, longueur: 560, largeur: 80 },
+    { x: 3230, y: 1960, angle: 0, longueur: 560, largeur: 80 },
+  ],
+  cretes: [],
+  rochers: 70,
+  zonesSansRochers: [ { x: 1800, y: 1160, l: 2000, h: 1600 } ],   // le lac et ses rives
+  bosquets: [
+    { x: 1050, y: 1300, r: 90 },
+    { x: 4550, y: 1300, r: 90 },
+    { x: 1900, y: 1250, r: 70 },
+    { x: 3700, y: 1250, r: 70 },
+    { x: 2250, y: 3550, r: 90 },
+    { x: 3350, y: 3550, r: 90 },
+    { x: 650, y: 3500, r: 80 },
+    { x: 4950, y: 3500, r: 80 },
+    { x: 900, y: 380, r: 70 },
+    { x: 4700, y: 380, r: 70 },
+    { x: 2350, y: 2400, r: 60 },
+    { x: 3250, y: 2400, r: 60 },
+  ],
+  routes: [
+    [[540, 1900], [1300, 1880], [1950, 1960]],
+    [[5020, 1900], [4300, 1880], [3650, 1960]],
+    [[1500, 540], [900, 1250], [540, 1900]],
+    [[4100, 540], [4700, 1250], [5020, 1900]],
+    [[1500, 540], [2200, 760], [2502, 717], [2743, 651], [2984, 585], [3400, 760], [4100, 540]],
+    [[2150, 1400], [2588, 1129], [2837, 1156], [3086, 1183], [3450, 1400]],
+    [[540, 1900], [900, 2500], [349, 2578], [423, 2817], [497, 3056], [1300, 3050], [1500, 3340]],
+    [[5020, 1900], [4700, 2500], [5251, 2578], [5177, 2817], [5103, 3056], [4300, 3050], [4100, 3340]],
+    [[1950, 1960], [1779, 2125], [1855, 2363], [1931, 2601], [2400, 2900]],
+    [[3650, 1960], [3821, 2125], [3745, 2363], [3669, 2601], [3200, 2900]],
+    [[1500, 3340], [2800, 3420], [4100, 3340]],
+    [[2800, 3420], [2800, 2700]],
+    [[1600, 2200], [1109, 2339], [1185, 2577], [1261, 2815], [1900, 2750]],
+    [[4000, 2200], [4491, 2339], [4415, 2577], [4339, 2815], [3700, 2750]],
+  ],
+  noeuds: [
+    [749, 1559, 6000],   // base ouest
+    [731, 2252, 6000],   // base ouest
+    [1275, 2161, 5000],   // avance ouest
+    [4829, 2252, 6000],   // base est
+    [4811, 1559, 6000],   // base est
+    [4285, 2161, 5000],   // avance est
+    [1891, 454, 6000],   // base nord-ouest
+    [1380, 921, 6000],   // base nord-ouest
+    [1823, 1250, 5000],   // avance nord-ouest
+    [3711, 3432, 6000],   // base sud-est
+    [4215, 2957, 6000],   // base sud-est
+    [3416, 2965, 5000],   // avance sud-est
+    [4220, 921, 6000],   // base nord-est
+    [3709, 454, 6000],   // base nord-est
+    [3777, 1250, 5000],   // avance nord-est
+    [1385, 2957, 6000],   // base sud-ouest
+    [1889, 3432, 6000],   // base sud-ouest
+    [2184, 2965, 5000],   // avance sud-ouest
+    [2080, 1400, 10000],   // rive du lac, secteur ouest
+    [3520, 1400, 10000],   // rive du lac, secteur est
+    [2420, 2780, 10000],   // rive du lac, secteur sud
+  ],
+  structures: [
+    { type: 'village', x: 2150, y: 1180, l: 180, h: 120, nom: "Village des Gués" },
+    { type: 'village', x: 3270, y: 1180, l: 180, h: 120, nom: "Rive-Haute" },
+    { type: 'port', x: 2730, y: 2560, l: 140, h: 100, nom: "Port du Lac" },
+    { type: 'phare', x: 2760, y: 1920, l: 80, h: 80, nom: "Feu du Lac" },
+    { type: 'ferme', x: 1000, y: 1000, l: 160, h: 100, nom: "Mas d’Orge" },
+    { type: 'ferme', x: 4440, y: 1000, l: 160, h: 100, nom: "Mas des Puits" },
+    { type: 'village', x: 2700, y: 3080, l: 180, h: 120, nom: "Hameau du Sud" },
+    { type: 'ferme', x: 1880, y: 2820, l: 160, h: 100, nom: "Ferme Basse" },
+    { type: 'ferme', x: 3560, y: 2820, l: 160, h: 100, nom: "Ferme des Joncs" },
+    { type: 'ruines', x: 1700, y: 1780, l: 140, h: 100, nom: "Ruines de Salvette" },
+    { type: 'ruines', x: 3760, y: 1780, l: 140, h: 100, nom: "Ruines de Montsel" },
+  ],
+  // 0 ouest contre 1 est, 2 nord-ouest contre 3 sud-est, 4 nord-est contre 5 sud-ouest ;
+  // secteurs : ouest (0, 2), est (1, 4), sud (3, 5).
+  bases: [ { c: 12, r: 46 }, { c: 124, r: 46 }, { c: 36, r: 12 }, { c: 101, r: 82 }, { c: 101, r: 12 }, { c: 36, r: 82 } ],
+  // Pompes à pétrole : extracteurs à capturer (escarmouche hors ligne seulement), coin haut-gauche en cases ;
+  // une près de chaque base (dans l'ordre des bases), puis six disputées près des ponts du milieu.
+  extracteurs: [ { c: 13, r: 35 }, { c: 124, r: 35 }, { c: 45, r: 4 }, { c: 110, r: 91 }, { c: 93, r: 4 }, { c: 28, r: 91 }, { c: 60, r: 10 }, { c: 78, r: 10 }, { c: 115, r: 57 }, { c: 114, r: 78 }, { c: 23, r: 57 }, { c: 24, r: 78 } ],
+};
+// <<< Les Trois Rivières
