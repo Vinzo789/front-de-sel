@@ -2697,6 +2697,31 @@
   // qui finit vite (1 − k²) ; la pose fermée n'arrive qu'avec galT nul.
   //   vantaux : 0 fermés à plat … 1 ouverts à plat (180°) ; table : 0 au fond de la fosse … 1 en haut ;
   //   n : lanceurs engagés (absent : tous) ; ouverte : faux seulement pour galT nul.
+  // ----- Fusée du lanceur de satellites (3 décembre 2026) -----
+  // Pose de la fusée d'après l'état du lanceur (b.sat = {stock, fab, fabT} : fabT = secondes de préparation qui
+  // restent, sur `temps` au total). Fonction pure : le rendu n'a pas d'autre mémoire, donc l'hôte, l'invité et la
+  // partie reprise dessinent la même chose. Rien en préparation : table vide (etages tous à 0).
+  //   construction : chaque étage grandit l'un après l'autre (etages[i] de 0 à 1), fini FUSEE.pret s avant la fin ;
+  //   fumee        : FUSEE.fumee s avant la fin, de la fumée au pied ;
+  //   decollage    : FUSEE.decollage s avant la fin, la fusée monte (hauteur, en unités du modèle) et rétrécit en
+  //                  haut de course ; à la fin de la préparation, le satellite est en orbite (règle inchangée).
+  const FUSEE = {pret:9, fumee:7, decollage:4, hauteur:1300};   // hauteur portée de 520 à 1300 le 3 décembre 2026 (propriétaire : « monter plus haut »)
+  function poseFusee(sat, temps, sortie){
+    const p = sortie || {};
+    p.etages = p.etages || [0, 0, 0];
+    p.etages[0] = p.etages[1] = p.etages[2] = 0; p.hauteur = 0; p.echelle = 1; p.fumee = false; p.vol = 0;
+    if(!sat || !(sat.fab > 0) || !(temps > 0)) return p;
+    const reste = Math.max(0, Math.min(temps, +sat.fabT || 0)), duree = Math.max(1, temps - FUSEE.pret);
+    const k = Math.min(1, (temps - reste)/duree)*3;
+    for(let i = 0; i < 3; i++) p.etages[i] = Math.max(0, Math.min(1, k - i));
+    p.fumee = reste <= FUSEE.fumee;
+    if(reste < FUSEE.decollage){
+      const u = (FUSEE.decollage - reste)/FUSEE.decollage;      // 0 au départ, 1 à la mise en orbite
+      p.vol = u; p.hauteur = FUSEE.hauteur*u*u; p.echelle = u > 0.9 ? Math.max(0.001, 1 - (u - 0.9)/0.1) : 1;
+    }
+    return p;
+  }
+  const _poseF = {};
   function poseTrappe(galT, galN, sortie){
     const g = sortie || {}, C = CYCLE_GALERIE, e = TRAPPE.entrouvert;
     g.n = typeof galN === 'number' ? galN : 9;
@@ -3171,20 +3196,28 @@
     B.cyl('opaque', beton, fx, h0, fz, 17, 1.8, 8, {ao:0.2});
     B.cyl('metal', '#3a4146', fx, h0 + 1.8, fz, 7, 1.4, 12);
     B.boite('opaque', '#5a5852', fx - 4, h0, fz + 15, fx + 4, h0 + 0.6, fz + 34, {ao:0});
-    // Lanceur : corps, bande du camp, coiffe renflée et sa pointe
+    // Lanceur : corps, bande du camp, coiffe renflée et sa pointe. 3 décembre 2026 (demande du propriétaire : « on ne
+    // le voit pas décoller », puis « on voit le satellite se construire au fur et à mesure ») : la fusée n'est plus
+    // dans le décor fixe. Trois étages animés (type « fusee », voir poseFusee) : premier étage et propulseurs
+    // d'appoint, second étage à la bande du camp, coiffe. Table vide quand rien n'est en préparation.
     const y0 = h0 + 3.2;
-    B.cyl('opaque', blanc, fx, y0, fz, 4.4, 30, 16, {ao:0.1});
-    B.cyl('opaque', P.accent, fx, y0 + 17, fz, 4.5, 4, 16, {ao:0});
-    B.cyl('metal', '#2f3539', fx, y0 + 26.5, fz, 4.5, 0.8, 16, {ao:0});
-    B.cyl('opaque', '#f4f4f0', fx, y0 + 30, fz, 5.4, 8, 16, {ao:0});
-    B.piece('opaque', gCone(16), '#f4f4f0', fx, y0 + 43, fz, 10.8, 10, 10.8, 0, 0, 0, {ao:0});
-    B.piece('opaque', gCone(12), P.accent, fx, y0 + 48.6, fz, 2.4, 2.4, 2.4, 0, 0, 0, {ao:0});
+    const E1 = new Bati(0, 'opaque'), E2 = new Bati(0, 'opaque'), E3 = new Bati(0, 'opaque');
+    E1.cyl('opaque', blanc, 0, 0, 0, 4.4, 15, 16, {ao:0.1});
     for(const dz of [-6, 6]){
-      B.cyl('opaque', '#d5d7d2', fx, y0, fz + dz, 1.7, 15, 10, {ao:0.1});
-      B.piece('opaque', gCone(10), P.accent, fx, y0 + 16.6, fz + dz, 3.4, 3.2, 3.4, 0, 0, 0, {ao:0});
-      B.cyl('metal', '#3a4146', fx, y0 - 1.4, fz + dz, 1.9, 1.4, 10, {ao:0});
+      E1.cyl('opaque', '#d5d7d2', 0, 0, dz, 1.7, 15, 10, {ao:0.1});
+      E1.piece('opaque', gCone(10), P.accent, 0, 16.6, dz, 3.4, 3.2, 3.4, 0, 0, 0, {ao:0});
+      E1.cyl('opaque', '#3a4146', 0, -1.4, dz, 1.9, 1.4, 10, {ao:0});
     }
-    B.cyl('metal', '#3a4146', fx, y0 - 1.6, fz, 3.4, 1.6, 12, {ao:0});
+    E1.cyl('opaque', '#3a4146', 0, -1.6, 0, 3.4, 1.6, 12, {ao:0});
+    E2.cyl('opaque', blanc, 0, 0, 0, 4.4, 15, 16, {ao:0.1});
+    E2.cyl('opaque', P.accent, 0, 2, 0, 4.5, 4, 16, {ao:0});
+    E2.cyl('opaque', '#2f3539', 0, 11.5, 0, 4.5, 0.8, 16, {ao:0});
+    E3.cyl('opaque', '#f4f4f0', 0, 0, 0, 5.4, 8, 16, {ao:0});
+    E3.piece('opaque', gCone(16), '#f4f4f0', 0, 13, 0, 10.8, 10, 10.8, 0, 0, 0, {ao:0});
+    E3.piece('opaque', gCone(12), P.accent, 0, 18.6, 0, 2.4, 2.4, 2.4, 0, 0, 0, {ao:0});
+    m.anims.push({type:'fusee', etage:0, x:fx, y:y0, z:fz, bati:E1});
+    m.anims.push({type:'fusee', etage:1, x:fx, y:y0 + 15, z:fz, bati:E2});
+    m.anims.push({type:'fusee', etage:2, x:fx, y:y0 + 30, z:fz, bati:E3});
     // Tour de service en treillis, plate-forme et passerelles vers le lanceur
     const tx = fx - 16;
     treillis(B, 'metal', ['#aab4bc', '#aab4bc', '#aab4bc', P.accent], tx, fz, h0, 46, 7, 5.5, 8, 0.5);
@@ -3427,6 +3460,7 @@
       // 2 décembre 2026, lot allure : tables des galeries cachées au repos, vantaux de Karsk tournés (son pivot est posé en haut de course :
       // sans cela, le fantôme de placement, que majBatiment n'anime pas, la montrerait sur les vantaux fermés).
       if(a.type === 'galerie' && a.role === 'table') p.visible = false;
+      if(a.type === 'fusee') p.visible = false;   // table vide tant que rien n'est en préparation (fantôme compris)
       if(a.type === 'galerie' && a.role === 'vantail') p.rotation.y = a.rotY || 0;   // charnières de Karsk le long de x
       return {def:a, pivot:p, enfant, eclair, lourd};
     });
@@ -3665,6 +3699,40 @@
           const parti = actif && p.t >= CYCLE_GALERIE.depart + CYCLE_GALERIE.ecart*(lourd ? 0 : d.rang);
           if(a.eclair){ a.eclair.visible = !lourd; a.eclair.scale.setScalar(parti ? 0.001 : 1); }
           if(a.lourd){ a.lourd.visible = lourd; a.lourd.scale.setScalar(parti ? 0.001 : 1); }
+        }
+      }
+      else if(d.type === 'fusee'){
+        // Lanceur de satellites (3 décembre 2026) : la fusée suit poseFusee. En ligne, l'invité reçoit fabT en
+        // secondes entières : entre deux valeurs, il fait courir le compte lui-même (s.satT), sans jamais le dépasser.
+        const q = b.sat, T = b.def && b.def.satellite ? b.def.satellite.temps : 45;
+        let reste = q ? +q.fabT || 0 : 0;
+        if(d.etage === 0){
+          if(q && q.fab > 0 && reste === Math.round(reste) && reste > 0){
+            if(s.satRef !== reste || !(s.satT <= reste)){ s.satRef = reste; s.satT = reste; }
+            else if(dt > 0) s.satT = Math.max(reste - 1, s.satT - dt);
+            reste = s.satT;
+          } else { s.satRef = null; s.satT = reste; }
+          s.satReste = reste;
+          poseFusee(q && q.fab > 0 && !s.chantier ? {fab:q.fab, fabT:reste} : null, T, _poseF);
+          // Fumée au pied avant le départ, puis flamme et panache sous la fusée qui monte
+          if(dt > 0 && _poseF.fumee){
+            s.tFusee = (s.tFusee || 0) - dt;
+            if(s.tFusee <= 0){
+              s.tFusee = _poseF.vol > 0 ? 0.05 : 0.16;
+              const wx = b.x + d.x, wy = b.y + d.z, hf = H + d.y + _poseF.hauteur;
+              const fumee = (x, y, h, k) => { const e = E(); if(e && e.emettreFumeeGrise) e.emettreFumeeGrise(x, y, h, k); else if(e && e.emettreFumee) e.emettreFumee(x, y, h, k); };   // panache clair
+              if(_poseF.vol > 0){
+                if(_poseF.echelle > 0.05){ feu(wx, wy, hf - 3, 1); feu(wx + (Math.random() - .5)*3, wy + (Math.random() - .5)*3, hf - 8, 0.8); fumee(wx, wy, hf - 12, 0.9); }
+                if(_poseF.vol < 0.35) fumee(wx + (Math.random() - .5)*26, wy + (Math.random() - .5)*26, H + d.y, 1);
+              } else fumee(wx + (Math.random() - .5)*14, wy + (Math.random() - .5)*14, H + d.y - 1, 0.5);
+            }
+          }
+        }
+        const e = _poseF.etages[d.etage] || 0;
+        a.pivot.visible = e > 0;
+        if(e > 0){
+          a.pivot.position.y = d.y + _poseF.hauteur;
+          a.pivot.scale.set(_poseF.echelle, Math.max(0.001, e)*_poseF.echelle, _poseF.echelle);
         }
       }
       else if(d.type === 'lanceur'){
@@ -4115,6 +4183,11 @@
     // 2 décembre 2026, lot allure : pose de la trappe enterrée, fonction pure (objet neuf à chaque appel), pour les
     // essais « pose fermée ⇔ galerieFermee » (cahier § 3).
     poseTrappe(galT, galN){ return poseTrappe(galT, galN); },
+    // 3 décembre 2026 : pose de la fusée du lanceur de satellites, fonction pure (objet neuf), et ses réglages (copie).
+    poseFusee(sat, temps){ return poseFusee(sat, temps); },
+    get FUSEE(){ return Object.assign({}, FUSEE); },
+    // Pièces animées d'un modèle, pour les essais : [{type, etage, geos:bool}] (lecture seule).
+    animsModele(type, camp){ return modele(type, variante(camp)).anims.map(x => ({type:x.type, etage:x.etage, geos:!!x.geos})); },
     // Point de départ du vol (nouveauMissile) : repère du bâtiment ; null si le modèle n'a pas de table pour ce tir.
     departGalerie(type, camp, rang, lourd){ return departGalerie(type, variante(camp), rang, lourd); },
     // Réglages de la pose, pour l'essai de retrait seulement (testerGaleries) : {entrouvert, courbe}.

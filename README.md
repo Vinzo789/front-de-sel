@@ -25,6 +25,10 @@ la bibliothèque 3D three.js est chargée au démarrage.
   Les dix immeubles de la ville s'occupent : clic droit de l'infanterie de combat sur un immeuble vide
   (cinq fantassins au plus) ; ils tirent de l'intérieur sans rien risquer tant que l'immeuble tient. Détruit,
   il reste en ruine et ses occupants sortent blessés. Le bouton « Faire sortir » le rend neutre.
+- Une grande carte à six camps, « Les Trois Rivières » (même taille que la Couronne) : six bases autour d'un lac,
+  trois rivières qui coupent la carte en trois secteurs, onze ponts pour les franchir, des villages, un port et
+  un phare. Douze pompes neutres à capturer comme les extracteurs (hors ligne seulement). Jusqu'à cinq
+  ordinateurs ; en ligne, quatre joueurs au plus.
 - Réglages de l'escarmouche : réserves de départ (de 0 à 2 500) et charge des
   collecteurs (50 ou 100 par voyage).
 - Mode « Surprises », à cocher sur l'écran de l'escarmouche.
@@ -43,7 +47,8 @@ la bibliothèque 3D three.js est chargée au démarrage.
   Avec cette option, le Lanceur de
   satellites (800 réserves, un par camp, après l'usine de blindés) lance
   jusqu'à deux satellites (800 chacun) : chacun montre un carré de la carte qui
-  descend de haut en bas, puis recommence un peu plus à droite. Si le lanceur
+  descend de haut en bas, puis recommence un peu plus à droite. On voit la
+  fusée se construire sur le lanceur, puis décoller. Si le lanceur
   est détruit, ses satellites sont perdus. L'ordinateur, lui, voit toute la
   carte. En ligne, le brouillard est un simple masque à l'écran.
 - Escarmouche en ligne, de 2 à 4 joueurs (voir plus bas).

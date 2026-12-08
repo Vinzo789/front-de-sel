@@ -8498,7 +8498,10 @@ function scenariosSauvegarde(){
   const duel = [c('J', 'halden', 'A', 'difficile'), c('I', 'karsk', 'B', 'difficile')];
   const S = [
     {nom:'duel Difficile', liste:duel, graine:7, t1:240, t2:420},
-    {nom:'duel Ultra contre Normale, pas irréguliers', liste:[c('J', 'karsk', 'A', 'ultra'), c('I', 'halden', 'B', 'normal')], graine:11, t1:300, t2:480, irregulier:true},
+    // (3 décembre 2026, collecteurs : t1 et t2 valaient 300 et 480. Depuis que les collecteurs ne se gênent plus, Ultra bat
+    // Normale avant 480 s sur les sept graines essayées (11 à 17 : fin entre 340 et 445 s), et une partie finie ne se
+    // sauvegarde pas. Même durée rejouée, 180 s, mais plus tôt.)
+    {nom:'duel Ultra contre Normale, pas irréguliers', liste:[c('J', 'karsk', 'A', 'ultra'), c('I', 'halden', 'B', 'normal')], graine:11, t1:150, t2:330, irregulier:true},
     {nom:'missile de galerie en vol', liste:duel, graine:3, t1:5, t2:200, galeries:true, attendreEvenement:'missile'},
     {nom:'missile de galerie en vol, pas irréguliers', liste:[c('J', 'karsk', 'A', 'difficile'), c('I', 'halden', 'B', 'ultra')], graine:5, t1:5, t2:200, galeries:true, attendreEvenement:'missile', irregulier:true},
     {nom:'pouvoir en cours (frappe, essaim ou marteau)', liste:[c('J', 'halden', 'A', 'ultra'), c('I', 'karsk', 'B', 'ultra')], graine:9, t1:200, t2:900, attendreEvenement:'pouvoir'},
@@ -9087,8 +9090,8 @@ function testerSatellites(){
       camps.J.elimine = false; }
     // ---------- 9. L'ordinateur ne le construit pas ----------
     { const r = avecGraine(4242, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}], 300); return {e:empreinteEtat().empreinte, lanceurs:ents.filter(e => e.type === 'lanceur').length, actif:brouillardActif()}; });
-      verdict('partie d’ordinateurs, brouillard coché : aucun lanceur construit' + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (7d442efb)' : ''),
-        r.actif === true && r.lanceurs === 0 && (CARTE.id !== 'portCalmes' || r.e === '7d442efb'), r); }
+      verdict('partie d’ordinateurs, brouillard coché : aucun lanceur construit' + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (e396da9d depuis les collecteurs du 3 décembre 2026 ; 7d442efb avant)' : ''),
+        r.actif === true && r.lanceurs === 0 && (CARTE.id !== 'portCalmes' || r.e === 'e396da9d'), r); }
     // ---------- 10. Modèle 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.modele === 'function'){
       let err = null, m = null; try { m = R3D.Batiments.modele('lanceur', 'halden'); } catch(e){ err = e.message; }
@@ -9322,3 +9325,119 @@ function testerRelectureBrouillard(){
 }
 window.testerRelectureBrouillard = testerRelectureBrouillard;
 // <<< essais de la relecture du brouillard
+
+// >>> essais de la fusée du lanceur
+// 3 décembre 2026 : la fusée du lanceur de satellites se construit étage par étage puis décolle (rendu seulement ;
+// la règle « satellite en orbite au bout de 45 s » ne change pas : voir testerSatellites).
+function testerFusee(){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  try {
+    const RB = window.R3D && R3D.Batiments, T = BATIMENTS.lanceur.satellite.temps, F = RB.FUSEE, p = (fab, fabT) => RB.poseFusee({stock:0, fab, fabT}, T);
+    const vide = e => e[0] === 0 && e[1] === 0 && e[2] === 0;
+    verdict('rien en préparation : table vide (aussi pour un souvenir, un lanceur plein ou un état absent)', vide(p(0, 0).etages) && vide(RB.poseFusee({stock:2, fab:0, fabT:0}, T).etages) && vide(RB.poseFusee(null, T).etages) && vide(RB.poseFusee(undefined, T).etages));
+    verdict('commande à l’instant : rien encore sur la table', vide(p(1, T).etages) && p(1, T).hauteur === 0);
+    const tiers = (T - F.pret)/3, a = p(1, T - tiers/2), b = p(1, T - tiers), c = p(1, T - 1.5*tiers), d = p(1, T - 2.5*tiers);
+    verdict('construction : le premier étage grandit seul, puis le deuxième, puis la coiffe', Math.abs(a.etages[0] - 0.5) < 1e-9 && a.etages[1] === 0 && Math.abs(b.etages[0] - 1) < 1e-9 && b.etages[1] < 1e-9 && c.etages[0] === 1 && Math.abs(c.etages[1] - 0.5) < 1e-9 && c.etages[2] === 0 && d.etages[1] === 1 && Math.abs(d.etages[2] - 0.5) < 1e-9, [a.etages, b.etages, c.etages, d.etages]);
+    const pret = p(1, F.pret);
+    verdict('fusée complète ' + F.pret + ' s avant la fin, encore posée et sans fumée', pret.etages.every(e => e === 1) && pret.hauteur === 0 && pret.fumee === false && pret.echelle === 1, pret);
+    verdict('fumée au pied ' + F.fumee + ' s avant la fin, fusée toujours posée jusqu’à ' + F.decollage + ' s', p(1, F.fumee).fumee === true && p(1, F.fumee + 0.1).fumee === false && p(1, F.decollage).hauteur === 0 && p(1, F.decollage + 1).hauteur === 0);
+    const m1 = p(1, F.decollage/2), m2 = p(1, 0.01);
+    verdict('décollage : elle monte de plus en plus vite et disparaît en haut juste avant la mise en orbite', Math.abs(m1.hauteur - F.hauteur/4) < 1e-6 && m1.echelle === 1 && m2.hauteur > F.hauteur*0.99 && m2.echelle < 0.05 && F.hauteur >= 1300, [m1, m2]);
+    let mono = true, av = p(1, T);
+    for(let r = T; r >= 0; r -= 0.25){ const x = p(1, r); if(x.hauteur < av.hauteur - 1e-9 || x.etages.some((e, i) => e < av.etages[i] - 1e-9)) mono = false; av = x; }
+    verdict('du début à la fin, rien ne recule (étages et hauteur ne font que croître)', mono);
+    verdict('deuxième satellite en attente : même pose que pour un seul (une fusée à la fois)', JSON.stringify(p(2, 20)) === JSON.stringify(p(1, 20)));
+    verdict('valeurs hors bornes sans erreur (délai négatif, trop long, illisible)', p(1, -5).hauteur > 0 && vide(p(1, 999).etages) && Number.isFinite(p(1, NaN).hauteur));
+    verdict('la règle ne bouge pas : préparation de ' + T + ' s, décollage dans ce délai', T === 45 && F.decollage < F.fumee && F.fumee < F.pret && F.pret < T, F);
+    { let err = null, A = null; try { A = RB.animsModele('lanceur', 'J'); } catch(e){ err = e.message; }
+      const F = (A || []).filter(x => x.type === 'fusee');
+      verdict('modèle 3D : la fusée est faite de trois étages animés (0, 1, 2), chacun avec sa géométrie', !err && F.length === 3 && F.map(x => x.etage).join() === '0,1,2' && F.every(x => x.geos), err || A); }
+  } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  return {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)};
+}
+window.testerFusee = testerFusee;
+// <<< essais de la fusée du lanceur
+// >>> essais des collecteurs qui ne se touchent plus
+// 3 décembre 2026 (?v=58) : places réservées au champ, quais réservés au dépôt, écart en route (REGLES_COLLECTE).
+// « Contact » : deux collecteurs du joueur dont les cercles se recouvrent de plus d'un demi-pixel, compté à chaque
+// pas de 0,05 s. Chaque scène est jouée avec la règle et, pour comparer, sans elle (REGLES_COLLECTE.places = false).
+function testerCollecteurs(){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  window.enregistrerVictoire = () => {};
+  const duel = [{id:'J', faction:'halden', equipe:'A', niveau:'normal'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}];
+  const lancer = () => {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer(duel[0].faction, duel.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.id !== 'J', niveau:k.id !== 'J' ? k.niveau : undefined})));
+    for(const id of campsEnJeu()) etatIA(id).active = false;
+  };
+  const cols = () => ents.filter(e => e.est === 'unite' && e.def.collecteur && e.camp === 'J' && !e.mort);
+  // Joue « secondes » de partie ; rend contacts, recouvrement maximal, récolte et livraisons par collecteur.
+  const jouer = (secondes) => {
+    const r = {contacts:0, pire:0, livraisons:{}}, r0 = camps.J.reserves, avant = new Map();
+    for(let s = 0; s < Math.round(secondes*20); s++){
+      for(const c of cols()) avant.set(c.id, c.charge);
+      miseAJour(0.05);
+      const L = cols();
+      for(const c of L){ if((avant.get(c.id) || 0) > 0 && c.charge === 0) r.livraisons[c.id] = (r.livraisons[c.id] || 0) + 1; }
+      for(let i = 0; i < L.length; i++) for(let j = i + 1; j < L.length; j++){
+        const d = Math.hypot(L[i].x - L[j].x, L[i].y - L[j].y), m = L[i].rayon + L[j].rayon;
+        if(d < m - 0.5){ r.contacts++; r.pire = Math.max(r.pire, m - d); }
+      }
+    }
+    r.recolte = camps.J.reserves - r0; r.pire = +r.pire.toFixed(1); r.nb = cols().length;
+    return r;
+  };
+  const scene = (regle, enPlus, secondes, memeChamp) => {
+    lancer(); REGLES_COLLECTE.places = regle;
+    const q = ents.find(e => e.camp === 'J' && e.type === 'qg');
+    for(let i = 0; i < enPlus; i++) creerUnite('collecteur', 'J', q.x - 100 + (i % 6)*40, q.y + 110 + Math.floor(i/6)*40);
+    if(memeChamp){ const n = noeudProche(q); for(const c of cols()) c.ordre = ordreRecolte(n); }
+    const r = jouer(secondes);
+    r.places = cols().map(c => c.ordre && c.ordre.type === 'recolter' ? [noeuds.indexOf(c.ordre.noeud), c.ordre.pl] : null);
+    return r;
+  };
+  const M = {};   // mesures brutes (contacts et récolte, avec et sans la règle), pour les notes
+  try {
+    // 1. Géométrie : fonctions pures.
+    const n0 = {x:1000, y:1000}, P = placesChamp(n0), ecart = L => { let m = Infinity; for(let i = 0; i < L.length; i++) for(let j = i + 1; j < L.length; j++) m = Math.min(m, Math.hypot(L[i].x - L[j].x, L[i].y - L[j].y)); return m; };
+    verdict('champ : 14 places (6 puis 8), jamais à moins de 40 px l’une de l’autre (deux collecteurs font 30 px)', P.length === 14 && P.filter(x => x.rang === 0).length === 6 && ecart(P) >= 40, {n:P.length, ecart:ecart(P)});
+    verdict('champ : les six premières places sont dans l’ancienne zone de chargement (44 px du centre)', P.filter(x => x.rang === 0).every(x => Math.hypot(x.x - n0.x, x.y - n0.y) <= COLLECTE_DIST + 14));
+    lancer();
+    const q = ents.find(e => e.camp === 'J' && e.type === 'qg'), Q = quaisDepot(q), h = q.def.taille*TUILE/2;
+    verdict('dépôt : des quais sur les quatre murs, hors du bâtiment, à portée de déchargement, à 38 px au moins l’un de l’autre',
+      Q.length >= 8 && ecart(Q) >= 38 && Q.every(x => Math.max(Math.abs(x.x - q.x), Math.abs(x.y - q.y)) > h + 15 && distBord(x, q) <= COLLECTE_DEPOT), {n:Q.length, ecart:ecart(Q)});
+    verdict('choix d’une place : la plus proche qui soit libre ; -1 quand tout est pris', (() => {
+      const u = {x:n0.x + 60, y:n0.y}, L = P.map(x => ({x:x.x - n0.x + q.x, y:x.y - n0.y + q.y + 200, rang:x.rang})), v = {x:L[0].x + 5, y:L[0].y};
+      return choisirPlace(v, L, () => false) === 0 && choisirPlace(v, L, k => k === 0) !== 0 && choisirPlace(v, L, () => true) === -1; })());
+    // 2. Deux collecteurs (début de partie), 5 minutes.
+    const a2 = scene(true, 0, 300), b2 = scene(false, 0, 300);
+    M.deux = {contactsAvec:a2.contacts, contactsSans:b2.contacts, recolteAvec:a2.recolte, recolteSans:b2.recolte};
+    verdict('deux collecteurs, 5 min : aucun contact ou presque (40 au plus ; dix mesures du 3 décembre : de 0 à 13, contre 76 à 5 675 sans la règle)', a2.contacts <= 40 && a2.nb === 2, a2);
+    verdict('deux collecteurs : pas moins de récolte qu’avant', a2.recolte >= b2.recolte, {avec:a2.recolte, sans:b2.recolte});
+    // 3. Six collecteurs, 5 minutes.
+    const a6 = scene(true, 4, 300), b6 = scene(false, 4, 300);
+    M.six = {contactsAvec:a6.contacts, contactsSans:b6.contacts, recolteAvec:a6.recolte, recolteSans:b6.recolte, pire:a6.pire};
+    verdict('six collecteurs, 5 min : cinq fois moins de contacts que sans la règle, et moins de 1 000 (dix mesures du 3 décembre : de 301 à 735, contre 5 589 à 7 435)', a6.contacts*5 <= b6.contacts && a6.contacts < 1000 && a6.nb === 6, {avec:a6.contacts, sans:b6.contacts, pire:a6.pire});
+    verdict('six collecteurs : la scène de comparaison (sans la règle) montre bien le défaut (plus de 1 500 contacts)', b6.contacts > 1500, {sans:b6.contacts});
+    verdict('six collecteurs : pas moins de récolte qu’avant, et chacun livre au moins cinq fois', a6.recolte >= b6.recolte && Object.keys(a6.livraisons).length === 6 && Object.values(a6.livraisons).every(x => x >= 5), {avec:a6.recolte, sans:b6.recolte, livraisons:a6.livraisons});
+    verdict('six collecteurs : sur un même champ, jamais deux fois la même place', (() => { const vus = new Set(); for(const x of a6.places){ if(!x || x[1] <= 0) continue; const k = x.join(':'); if(vus.has(k)) return false; vus.add(k); } return a6.places.every(x => x && x[1] > 0); })(), a6.places);
+    // 4. Seize collecteurs sur un seul champ (plus que de places) : personne ne reste bloqué.
+    const a16 = scene(true, 14, 300, true);
+    M.seize = {contactsAvec:a16.contacts, recolteAvec:a16.recolte};
+    verdict('seize collecteurs sur un seul champ : chacun livre au moins une fois (pas de blocage)', a16.nb === 16 && Object.keys(a16.livraisons).length === 16, {nb:a16.nb, livrent:Object.keys(a16.livraisons).length, contacts:a16.contacts});
+    // 5. Dépôt indisponible en route (ici : remis en chantier) : le collecteur attend, puis reprend un quai et livre.
+    lancer(); REGLES_COLLECTE.places = true;
+    { const c = cols()[0], q1 = ents.find(e => e.camp === 'J' && e.type === 'qg');
+      for(let i = 0; i < 1200 && !(c.travaille && c.ordre && !c.ordre.retour); i++) miseAJour(0.05);   // jusqu'au champ
+      c.charge = c.def.capacite; for(let i = 0; i < 20; i++) miseAJour(0.05);
+      const avait = !!(c.ordre && c.ordre.retour && c.ordre.qd === q1.id);
+      q1.enCours = true; for(let i = 0; i < 20; i++) miseAJour(0.05);
+      const attend = c.attenteDepot === true;
+      q1.enCours = false; for(let i = 0; i < 600 && c.charge > 0; i++) miseAJour(0.05);
+      verdict('dépôt indisponible en route : le collecteur attend sans erreur, puis livre quand le dépôt revient', avait && attend && c.charge === 0, {avait, attend, charge:c.charge}); }
+  } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  REGLES_COLLECTE.places = true;
+  return {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok), mesures:M};
+}
+window.testerCollecteurs = testerCollecteurs;
+// <<< essais des collecteurs qui ne se touchent plus

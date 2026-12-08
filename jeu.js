@@ -2092,13 +2092,114 @@ function champPour(u){
   }
   return best;
 }
-function ordreRecolte(n){ return {type:'recolter', noeud:n, ox:(Math.random()-.5)*44, oy:(Math.random()-.5)*44, retour:false, decharge:0}; }
+// Collecteurs qui ne se rentrent plus dedans (3 décembre 2026, ?v=58). Trois règles, toutes dans majCollecteur :
+//  1. au champ, chacun réserve une place (o.pl) sur un anneau autour du minerai et la garde d'un voyage à l'autre ;
+//  2. au dépôt, chacun réserve un quai (o.qd, o.qx, o.qy) le long des murs, rendu après le déchargement ;
+//  3. en route, un collecteur qui en voit un autre devant lui s'écarte (à droite si l'autre vient en face).
+// Aucun tirage au sort : à égalité, l'ordre des places décide. REGLES_COLLECTE.places = false rend l'ancienne
+// conduite (essais de comparaison seulement).
+const REGLES_COLLECTE = {places:true, arrivee:6, patience:2.5, vue:80, couloir:36, halte:38};
+function ordreRecolte(n){ return {type:'recolter', noeud:n, ox:(Math.random()-.5)*44, oy:(Math.random()-.5)*44, retour:false, decharge:0,
+  pl:0, pt:0, sur:false, qd:0, qx:0, qy:0, qt:0}; }
+// Places autour d'un champ : six sur un premier anneau (42 px du centre, dans l'ancienne zone de chargement),
+// huit sur un second (84 px) qui ne sert que si le premier est plein. Fonction pure.
+function placesChamp(n){
+  const L = [];
+  for(let i = 0; i < 6; i++){ const a = i*Math.PI/3; L.push({x:n.x + Math.cos(a)*42, y:n.y + Math.sin(a)*42, rang:0}); }
+  for(let i = 0; i < 8; i++){ const a = (i + .5)*Math.PI/4; L.push({x:n.x + Math.cos(a)*84, y:n.y + Math.sin(a)*84, rang:1}); }
+  return L;
+}
+// Quais d'un dépôt : le long des quatre murs, à 22 px du mur, espacés d'au moins 38 px. Fonction pure.
+function quaisDepot(d){
+  const h = d.def.taille*TUILE/2, k = Math.max(1, Math.floor(2*h/38)), pas = 2*h/k, e = h + 22, L = [];
+  for(let i = 0; i < k; i++){
+    const t = -h + pas*(i + .5);
+    L.push({x:d.x + t, y:d.y + e, rang:0}, {x:d.x + t, y:d.y - e, rang:0}, {x:d.x + e, y:d.y + t, rang:0}, {x:d.x - e, y:d.y + t, rang:0});
+  }
+  return L;
+}
+// La place libre la plus proche de l'unité ; -1 s'il n'y en a aucune. Le second anneau coûte 200 px de plus, et une
+// place collée à une place déjà prise 60 px de plus : tant qu'il reste de la place, on en laisse une vide entre deux.
+function choisirPlace(u, L, prise){
+  const P = L.map((q, i) => prise(i));
+  let best = -1, bs = Infinity;
+  for(let i = 0; i < L.length; i++){
+    const q = L[i];
+    if(P[i] || !libre(q.x, q.y)) continue;
+    let sc = Math.hypot(q.x - u.x, q.y - u.y) + q.rang*200;
+    for(let j = 0; j < L.length; j++) if(P[j] && Math.hypot(L[j].x - q.x, L[j].y - q.y) < 50){ sc += 60; break; }
+    if(sc < bs){ bs = sc; best = i; }
+  }
+  return best;
+}
+// Tour du champ : pour gagner une place de l'autre côté du minerai (ou en repartir), le collecteur ne coupe pas à
+// travers les places des autres : il suit un cercle de 100 px autour du champ, par pas de 40 degrés, puis va droit
+// quand sa destination est à peu près dans son axe. Rend le point à viser (la destination elle-même s'il n'y a pas
+// de détour à faire, ou si le détour passe par une case interdite). Fonction pure, à libre() près.
+function contournerChamp(u, n, tx, ty){
+  const du = Math.hypot(u.x - n.x, u.y - n.y);
+  if(du > 220 || du < 1) return null;
+  const au = Math.atan2(u.y - n.y, u.x - n.x), at = Math.atan2(ty - n.y, tx - n.x);
+  let diff = at - au; while(diff > Math.PI) diff -= 2*Math.PI; while(diff < -Math.PI) diff += 2*Math.PI;
+  const pas = 40*Math.PI/180;
+  if(Math.abs(diff) <= pas) return null;
+  const a = au + (diff > 0 ? pas : -pas), x = n.x + Math.cos(a)*100, y = n.y + Math.sin(a)*100;
+  return libre(x, y) ? {x, y} : null;
+}
+// Un pas de route d'un collecteur vers (tx, ty) : il s'écarte d'abord des autres collecteurs, et s'arrête un
+// instant plutôt que d'en heurter un qui est juste devant lui. Rend ce que rend allerVers.
+function avancerCollecteur(u, tx, ty, dt){
+  // Jamais d'attente sans fin : au-delà de 3 s d'arrêt cumulé (u.halteT), il avance quand même.
+  if(esquiverCollecteurs(u, tx, ty, dt) && (u.halteT || 0) < 3){ u.halteT = (u.halteT || 0) + dt; return false; }
+  u.halteT = Math.max(0, (u.halteT || 0) - dt);
+  return allerVers(u, tx, ty, dt);
+}
+// Écart latéral d'un collecteur en route, pour ne pas toucher un autre collecteur vu devant lui (tx, ty : sa
+// destination). Près de sa destination il ne s'écarte plus : sa place lui est réservée. Rend true s'il doit
+// laisser passer : un autre collecteur est juste devant lui, au travail, ou prioritaire (le plus petit numéro
+// passe ; l'autre attend en continuant de se décaler). Deux collecteurs ne s'attendent donc jamais l'un l'autre.
+function esquiverCollecteurs(u, tx, ty, dt){
+  if(!REGLES_COLLECTE.places) return false;
+  if(Math.hypot(tx - u.x, ty - u.y) < 36) return false;
+  let halte = false;
+  const p = u.chemin && u.chemin.length ? u.chemin[0] : {x:tx, y:ty};
+  let hx = p.x - u.x, hy = p.y - u.y; const hd = Math.hypot(hx, hy);
+  if(hd < 1) return false;
+  hx /= hd; hy /= hd;
+  const rx = -hy, ry = hx;                       // la droite du collecteur (y vers le bas)
+  let somme = 0;
+  for(let i = 0; i < ents.length; i++){
+    const c = ents[i];
+    if(c === u || c.est !== 'unite' || !c.def.collecteur || c.mort) continue;
+    const dx = c.x - u.x, dy = c.y - u.y;
+    if(Math.abs(dx) > REGLES_COLLECTE.vue || Math.abs(dy) > REGLES_COLLECTE.vue) continue;
+    const d = Math.hypot(dx, dy);
+    if(d >= REGLES_COLLECTE.vue || d < 0.01) continue;
+    if(dx*hx + dy*hy <= 0) continue;             // derrière : rien
+    const cote = dx*rx + dy*ry;                  // > 0 : l'autre est à droite
+    if(Math.abs(cote) >= REGLES_COLLECTE.couloir) continue;
+    const poids = Math.min(1, (REGLES_COLLECTE.vue - d)/36);
+    let enFace = false, roule = false;
+    if(c.chemin && c.chemin.length && !c.travaille){
+      const q = c.chemin[0], cx = q.x - c.x, cy = q.y - c.y;
+      enFace = cx*hx + cy*hy < 0; roule = true;
+    }
+    if(d < REGLES_COLLECTE.halte && Math.abs(cote) < 30 && (c.travaille || c.id < u.id)) halte = true;
+    // En face : chacun serre à droite. Sinon (arrêté, ou dans le même sens) : du côté opposé à l'autre.
+    somme += poids * (enFace ? 1 : cote > 0 ? -1 : cote < 0 ? 1 : (u.id < c.id ? 1 : -1));
+  }
+  if(!somme) return halte;
+  const v = u.def.vitesse*dt*0.9*Math.max(-1, Math.min(1, somme));
+  const nx = u.x + rx*v, ny = u.y + ry*v;
+  if(libre(nx, ny)){ u.x = nx; u.y = ny; }
+  return halte;
+}
 function majCollecteur(u, dt){
   const D = u.def;
   let o = u.ordre;
   u.travaille = false; u.attenteDepot = false;
   if(o && (o.type === 'aller' || o.type === 'attaqueDeplacement')){
-    if(allerVers(u, o.x, o.y, dt)){ u.ordre = null; u.chemin = null; u.inactifT = 0; }
+    if(avancerCollecteur(u, o.x, o.y, dt)){ u.ordre = null; u.chemin = null; u.inactifT = 0; }
     return;
   }
   if(o && o.type === 'chemin'){ suivreChemin(u, dt); return; }
@@ -2124,7 +2225,30 @@ function majCollecteur(u, dt){
   if(o.retour){
     const d = depotProche(u);
     if(!d){ u.chemin = null; u.attenteDepot = true; return; }   // comportement sûr : il attend un dépôt
-    if(distBord(u, d) > COLLECTE_DEPOT){ allerVers(u, d.x, d.y, dt); o.decharge = 0; return; }
+    if(!REGLES_COLLECTE.places){
+      if(distBord(u, d) > COLLECTE_DEPOT){ allerVers(u, d.x, d.y, dt); o.decharge = 0; return; }
+    } else {
+      // Quai réservé : choisi une fois par voyage (ou si le dépôt a changé), rendu après le déchargement.
+      if(o.qd !== d.id){
+        const L = quaisDepot(d);
+        const i = choisirPlace(u, L, k => ents.some(c => c !== u && c.est === 'unite' && c.def.collecteur && !c.mort && c.ordre
+          && c.ordre.type === 'recolter' && c.ordre.retour && c.ordre.qd === d.id && c.ordre.qx === L[k].x && c.ordre.qy === L[k].y));
+        o.qd = d.id; o.qt = 0; o.pt = 0; o.sur = false;
+        if(i >= 0){ o.qx = L[i].x; o.qy = L[i].y; } else { o.qx = d.x; o.qy = d.y; }
+      }
+      const pres = distBord(u, d) <= COLLECTE_DEPOT;
+      if(pres) o.qt += dt;
+      // Arrivé : sur son quai ; ou déjà en train de décharger ; ou près du dépôt depuis trop longtemps (quai inaccessible).
+      const arrive = Math.hypot(o.qx - u.x, o.qy - u.y) <= REGLES_COLLECTE.arrivee
+        || (pres && (o.decharge > 0 || o.qt >= REGLES_COLLECTE.patience));
+      if(!arrive){
+        // En quittant le champ, il en fait le tour plutôt que de couper à travers les places des autres.
+        const k = o.noeud && dist(u, o.noeud) < 100 ? contournerChamp(u, o.noeud, o.qx, o.qy) : null;
+        if(k){ u.repath = Math.min(u.repath, 0.4); avancerCollecteur(u, k.x, k.y, dt); }
+        else avancerCollecteur(u, o.qx, o.qy, dt);
+        o.decharge = 0; return;
+      }
+    }
     u.chemin = null; u.travaille = true;
     o.decharge += dt;
     if(o.decharge < D.dechargement) return;
@@ -2132,11 +2256,38 @@ function majCollecteur(u, dt){
     const gain = Math.round(u.charge * mult);
     if(camps[u.camp]) camps[u.camp].reserves += gain;
     if(u.camp === campJoueur) MS.recolte += gain;
-    u.charge = 0; o.retour = false; o.decharge = 0;
+    u.charge = 0; o.retour = false; o.decharge = 0; o.qd = 0; o.qt = 0;
     return;
   }
-  const n = o.noeud, tx = n.x + o.ox, ty = n.y + o.oy;
-  if(dist(u, n) > COLLECTE_DIST + 14 && Math.hypot(tx - u.x, ty - u.y) > 10){ allerVers(u, tx, ty, dt); return; }
+  const n = o.noeud;
+  if(!REGLES_COLLECTE.places){
+    const tx = n.x + o.ox, ty = n.y + o.oy;
+    if(dist(u, n) > COLLECTE_DIST + 14 && Math.hypot(tx - u.x, ty - u.y) > 10){ allerVers(u, tx, ty, dt); return; }
+  } else {
+    o.qd = 0;
+    // Place réservée autour du champ : choisie une fois, gardée d'un voyage à l'autre.
+    if(!o.pl){
+      const L = placesChamp(n);
+      const i = choisirPlace(u, L, k => ents.some(c => c !== u && c.est === 'unite' && c.def.collecteur && !c.mort && c.ordre
+        && c.ordre.type === 'recolter' && c.ordre.noeud === n && c.ordre.pl === k + 1));
+      if(i >= 0){ o.pl = i + 1; o.ox = L[i].x - n.x; o.oy = L[i].y - n.y; } else o.pl = -1;
+      o.pt = 0; o.sur = false;
+    }
+    const tx = n.x + o.ox, ty = n.y + o.oy, dz = Math.hypot(tx - u.x, ty - u.y);
+    const zone = dist(u, n) <= COLLECTE_DIST + 14 || dz <= 20;
+    if(o.sur && dz > 16) o.sur = false;
+    if(!o.sur){
+      if(zone) o.pt += dt;
+      // Arrivé : sur sa place ; ou dans la zone depuis trop longtemps (place inaccessible, ou aucune place libre).
+      if(dz <= REGLES_COLLECTE.arrivee || (zone && (o.pl < 0 || o.pt >= REGLES_COLLECTE.patience))) o.sur = true;
+      else {
+        const k = contournerChamp(u, n, tx, ty);
+        if(k){ u.repath = Math.min(u.repath, 0.4); avancerCollecteur(u, k.x, k.y, dt); }
+        else avancerCollecteur(u, tx, ty, dt);
+        return;
+      }
+    }
+  }
   u.chemin = null; u.travaille = true;
   const q = Math.min(D.chargement*dt, D.capacite - u.charge, n.reste);
   n.reste = Math.max(0, n.reste - q); u.charge += q; u.recolteT = temps;

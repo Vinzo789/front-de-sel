@@ -46,7 +46,7 @@ d'effets, et les modules 3D les mettent en scène à chaque image, à travers
 l'objet global `R3D`. On peut donc modifier les règles sans toucher au rendu,
 et inversement.
 
-Chaque balise `<script>` porte un numéro de version (`?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
+Chaque balise `<script>` porte un numéro de version (`?v=58` au 3 décembre 2026 : fusée du lanceur de satellites, construction et décollage ; `?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
 l'augmenter à chaque modification d'un fichier**, sinon le navigateur garde
 l'ancienne version en mémoire.
 
@@ -1864,6 +1864,110 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   plus aucune `?v=54`, et le `jeu.js` servi est identique au fichier du dépôt. Aucun essai n'a été rejoué sur le
   site lui-même. Chaque joueur doit recharger la page : un invité resté en version 54 voit la trappe se fermer
   2 secondes trop tôt.
+
+### Carte « Les Trois Rivières » et publication de la version 58 (8 décembre 2026)
+
+Accord du propriétaire le 8 décembre 2026 : « Tu peux publier la version 58, en ce compris la nouvelle carte ».
+Il a été donné en connaissance des échecs et de l'effet sur l'équilibre notés ci-dessous (collecteurs).
+
+- **Carte** (`cartes.js`, `CARTES.troisRivieres`, 140 × 98 cases comme la Couronne) : demande du propriétaire, « une
+  carte 6 joueurs, avec la superficie d'une carte 8 joueurs », avec rivières, ponts, bâtiments civils et pompes à
+  pétrole « à capturer, rapportent ». Six bases autour d'un lac en anneau (île du phare), trois rivières, onze ponts,
+  onze bâtiments civils, vingt-deux champs, douze pompes (les extracteurs existants). Le bloc est fabriqué par
+  `travaux/carte6/fabrique_carte.py` (hors dépôt).
+- **Choix faits sans le propriétaire** : le nom ; le lac en anneau ; les pompes des bases du sud derrière la base ;
+  le champ riche du sud coupé en deux champs symétriques de 5 000.
+- **Vu passer le 7 décembre** (fichiers de la version 58) : chaque base rejoint les cinq autres, et seulement sa
+  voisine sans les ponts ; les douze pompes sur terrain libre ; l'écran d'escarmouche propose la carte et cinq
+  ordinateurs ; parties à six ordinateurs sans erreur, contrôle anti-triche à 0, ponts franchis, pompes capturées ;
+  duel de référence `e396da9d` inchangé ; images 3D du lac, des ponts, d'une pompe, du port, d'une base.
+- **Rejoué le 8 décembre avant l'envoi** : `testerFusee` 11 / 11, `testerCollecteurs` 12 / 12, une partie de 600 s à
+  deux ordinateurs sur la nouvelle carte (aucune erreur, huit pompes capturées, anti-triche à 0). Les autres suites
+  n'ont pas été rejouées ce jour-là : `jeu.js` n'a pas changé depuis les passages du 3 décembre.
+- **Limites connues** : les pompes s'appellent encore « Extracteur » et sont décrites comme pompant de la saumure ;
+  en ligne, pas de pompes, quatre joueurs au plus, et les boutons rapides du salon sont pensés pour huit camps.
+- **Non vérifié** : le jeu à la souris, l'équilibre ressenti, le jeu en ligne sur cette carte, l'allure de nuit.
+
+### Collecteurs qui ne se rentrent plus dedans (3 décembre 2026, `?v=58`)
+
+Demande du propriétaire : « les collecteuses ont tendance à se rentrer dedans ; elles doivent choisir un chemin
+qui fait qu'elles ne se touchent pas ».
+
+- **Cause.** Tous les collecteurs visaient le centre du dépôt et s'arrêtaient au même point du même mur ; au
+  champ, ils s'arrêtaient à l'entrée de la zone sans gagner leur décalage ; en route, rien ne les écartait
+  (`separer` ne repousse qu'après recouvrement).
+- **Règles** (`jeu.js`, `majCollecteur`, réglages dans `REGLES_COLLECTE`) : une place réservée par collecteur
+  autour du champ (`placesChamp` : six à 42 px du centre, huit à 84 px si les six sont prises ; gardée d'un voyage
+  à l'autre) ; un quai réservé le long des murs du dépôt (`quaisDepot`, rendu après le déchargement) ; on laisse
+  une place vide entre deux tant qu'il en reste (`choisirPlace`) ; tour du champ plutôt que traversée
+  (`contournerChamp`) ; en route, écart sur le côté, à droite si l'autre vient en face (`esquiverCollecteurs`), et
+  court arrêt derrière un collecteur au travail ou prioritaire (plus petit numéro), 3 s au plus d'affilée
+  (`avancerCollecteur`, `u.halteT`). Aucun tirage au sort ajouté. `REGLES_COLLECTE.places = false` rend l'ancienne
+  conduite (comparaison dans les essais seulement). Champs ajoutés à l'ordre de récolte : `pl, pt, sur, qd, qx,
+  qy, qt` (sauvegardés par le codec général).
+- **Mesures** (`testerCollecteurs()`, « contact » = deux cercles qui se recouvrent de plus d'un demi-pixel, compté
+  à chaque pas de 0,05 s, 5 minutes de jeu ; dix passages sur Port-Calmes et Couronne) : deux collecteurs, 0 à 13
+  contacts contre 76 à 5 675 sans la règle ; six collecteurs, 301 à 735 contre 5 589 à 7 435 (recouvrement maximal
+  6 à 8 px sur 30). Il reste donc des frôlements à six collecteurs, surtout près du dépôt : « ne se touchent
+  jamais » n'est pas atteint. Seize collecteurs sur un seul champ (plus que de places) : tous livrent, mais
+  environ 3 000 à 4 000 contacts.
+- **Effet de bord sur l'équilibre, non demandé.** Les collecteurs perdent moins de temps : récolte de 2 050 à
+  2 450 en 5 minutes à deux collecteurs (Port-Calmes), de 5 350-5 650 à 6 000-6 150 à six. Tous les camps en
+  profitent, ordinateurs compris ; les parties entre ordinateurs se déroulent autrement et souvent plus vite.
+- **Références, toutes changées** (option décochée, pages neuves, une seule passe chacune) : duel `7d442efb` →
+  `e396da9d` (à 300 s : J 13 entités et I 20, contre J 23 et I 3 avant ; une seule partie) ; quatre camps
+  `2f6c871f` → `a3d7f932` ; n° 1 `4864d7fc` → `e8fb9ac3` ; n° 2 galeries `e9dcb24e` → `2476a6f5`
+  (partie non finie à 900 s, J était éliminé à 757 s) ; n° 3 `a83f12c2` → `a717905d` (J éliminé à 316 s) ; n° 4
+  Couronne `7eed3271` → `b1f94d92` (J éliminé à 406 s).
+- **Essais existants modifiés à cause de ce changement** (à connaître) : dans `testerSatellites`, l'empreinte
+  attendue du duel brouillard coché devient `e396da9d` ; dans `scenariosSauvegarde`, le scénario « duel Ultra
+  contre Normale, pas irréguliers » passe de t1 300 / t2 480 à 150 / 330 (Ultra bat maintenant Normale avant
+  480 s sur les sept graines essayées, et une partie finie ne se sauvegarde pas).
+- **Suites rejouées après la version finale du code** : `testerCollecteurs` 12 / 12 (deux cartes), fusée 11 / 11,
+  satellites 29 / 29, brouillard 61 / 61, relecture 21 / 21 et 22 / 22, galeries 75 / 75, sauvegarde 33 / 33,
+  extracteurs 29 / 29, immeubles 47 / 47, règles 28 / 28 ; en ligne : confort 12 / 12, défense 21 / 21, grande
+  carte 19 / 19 (18 au premier passage : un extracteur déjà pris par un ordinateur), immeubles 17 / 17, règles
+  7 / 7, sauvegarde 13 / 13, brouillard 20 / 20.
+- **Échecs constatés, laissés tels quels** : `avecGraine(7, testerDefense)` 83 / 84 (« Ultra bâtit sa Zénith dès
+  sa défense légère complète » : pas bâtie en 600 s sur ce tirage ; 84 / 84 sur les graines 1 à 5) ;
+  `testerUltra` Port-Calmes 2 / 3 (3 / 3 avant : un va-et-vient d'armée dans « UU H(J) g1 ») et Gorges 3 / 4
+  (comme avant, mais le cas en échec n'est plus le même : « UH(I)-D g1 ») ; collecteur bloqué d'affilée 1 à 3 s
+  dans les sept cas ; `testerGaleriesEnLigne` 19 / 20, deux fois (« hôte payé 800 » lit 750 : le collecteur de
+  l'invité livre 50 entre les deux lectures de réserves ; l'essai n'a pas été modifié).
+- **Aussi rejoués** : `testerConfort` 69 / 69 (fenêtre 1280 × 800) ; les huit missions, 60 s sans joueur, graine 7,
+  une page chacune, aucune erreur de console : `halden-1` `2c67c29c` et `karsk-1` `209146c3` inchangées (pas de
+  collecteur), les six autres changées (`b260abd8`, `95772d5c`, `4b01249b`, `6778d27f`, `f0e1be41`, `22ce9806`).
+- **Non vérifié** : le déplacement vu chez un invité en ligne, la fluidité avec beaucoup de collecteurs, un passage
+  étroit sur chaque carte, une mission jouée jusqu'au bout.
+- **Publication** : accord du propriétaire donné le 8 décembre 2026, publiée ce jour-là.
+
+### Fusée du lanceur de satellites : construction et décollage (3 décembre 2026, `?v=58`)
+
+Remarque du propriétaire sur la version 57 : « lorsque le satellite peut être lancé, on ne le voit pas décoller ».
+Constat reproduit : la fusée faisait partie du décor fixe du bâtiment, rien ne bougeait, seul un message s'affichait.
+Ses réponses du 3 décembre : décollage avec fumée au pied, flamme et panache, « ok » ; table vide après le départ et
+nouvelle fusée à la commande suivante, « ok », avec en plus « on voit le satellite se construire au fur et à mesure
+pendant sa construction » ; en ligne, « les amis le voient juste si leur satellite passe à ce moment-là » (donc
+seulement s'ils voient le lanceur : c'est ce que fait déjà le brouillard).
+
+Fait (rendu seulement, r3d-batiments.js ; aucune règle ni aucun échange réseau modifié) : la fusée est sortie du décor
+fixe et devient trois étages animés (type « fusee »). `poseFusee(sat, temps)`, fonction pure de `b.sat` : pendant les
+45 s de préparation, premier étage, second étage puis coiffe grandissent l'un après l'autre (finis 9 s avant la fin),
+fumée au pied 7 s avant la fin, décollage 4 s avant la fin (la fusée monte, flamme et panache, et disparaît en haut) ;
+à 45 s, le satellite est en orbite comme avant. Rien en préparation : table vide (lanceur neuf, deux satellites en
+orbite, bâtiment seulement gardé en mémoire). L'invité reçoit le délai en secondes entières : il fait courir le compte
+entre deux valeurs. Choix fait sans le propriétaire : un lanceur neuf a la table vide (la fusée n'existe que pendant
+une préparation), ce qui découle de sa demande de la voir se construire ; la construction dure 36 s. Après avoir vu un
+lancement dans le jeu, il a demandé de « voir le satellite monter plus haut. Le reste est parfait » : hauteur de montée
+portée de 520 à 1 300 unités, la fusée ne rétrécit plus que dans le dernier dixième du vol.
+Essais : `testerFusee()` (11 verdicts). Rejoué en version 58 : les six références brouillard décoché et le duel
+coché, inchangés ; satellites 29/29, brouillard 61/61, relecture 21/21 et 22/22, fusée 11/11 (deux cartes), sauvegarde
+33/33, brouillard en ligne 20/20. Vu dans le vrai jeu (jeu et dessin avancés pas à pas) : table vide, étages qui
+montent, fusée prête, décollage avec flamme et panache, table vide ensuite, sans erreur ; captures 4 à 7 dans
+`travaux/brouillard/captures/`. Non vérifié : le décollage vu par un invité (le lissage du compte n'est que relu), les
+autres suites (non rejouées : le changement ne touche que le dessin d'un bâtiment), la fluidité sur le portable cible.
+Relevé au passage : le verdict « modèle 3D du lanceur » de `testerSatellites` ne s'exécute pas (l'accès qu'il attend
+n'existe pas) ; `testerFusee` le remplace par un vrai contrôle (`R3D.Batiments.animsModele`).
 
 ### Lot « brouillard de guerre et lanceur de satellites » (2 décembre 2026, `?v=57`)
 
