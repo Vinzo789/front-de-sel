@@ -2530,8 +2530,8 @@ function testerGrandeCarteEnLigne(cle){
       verdict('réserves de I : aucun écart entre l’invité et l’hôte au même instant', M.reservesComp > 100 && M.reservesEcart === 0, {comparaisons:M.reservesComp, ecartMax:M.reservesEcart});
       const restesH = dansMonde(H, () => noeuds.map(n => Math.round(n.reste))), restesI = noeuds.map(n => Math.round(n.reste));
       M.minerai.ecartFinal = Math.max(...restesH.map((v, i) => Math.abs(v - restesI[i])));
-      verdict('champs au contenu doublé : capacités identiques (12 000 au plus des deux côtés), événements « minerai » appliqués tels quels par l’invité',
-        M.minerai.maxInvite === 12000 && M.minerai.maxHote === 12000 && M.minerai.evenements >= 3 && M.minerai.ecarts === 0 && M.minerai.plusGrand > 5000, M.minerai);
+      verdict('champs au contenu doublé : capacités identiques (10 000 au plus des deux côtés depuis le 8 décembre 2026, 12 000 avant), événements « minerai » appliqués tels quels par l’invité',
+        M.minerai.maxInvite === 10000 && M.minerai.maxHote === 10000 && M.minerai.evenements >= 3 && M.minerai.ecarts === 0 && M.minerai.plusGrand > 5000, M.minerai);
       verdict('aucun instantané tronqué (projectiles et effets) en début de partie', M.instantanes > 100 && M.tronques === 0,
         {instantanes:M.instantanes, tronques:M.tronques, octets:echo.salonHote.statistiques().instantanes});
       const se = await salonsEssai;

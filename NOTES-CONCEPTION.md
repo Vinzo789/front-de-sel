@@ -46,7 +46,7 @@ d'effets, et les modules 3D les mettent en scène à chaque image, à travers
 l'objet global `R3D`. On peut donc modifier les règles sans toucher au rendu,
 et inversement.
 
-Chaque balise `<script>` porte un numéro de version (`?v=59` au 8 décembre 2026 : extracteurs renommés « Pompe à pétrole » ; `?v=58` au 3 décembre 2026 : fusée du lanceur de satellites, construction et décollage ; `?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
+Chaque balise `<script>` porte un numéro de version (`?v=60` au 8 décembre 2026 : 10 000 par champ de minerai sur toutes les cartes ; `?v=59` au 8 décembre 2026 : extracteurs renommés « Pompe à pétrole » ; `?v=58` au 3 décembre 2026 : fusée du lanceur de satellites, construction et décollage ; `?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
 l'augmenter à chaque modification d'un fichier**, sinon le navigateur garde
 l'ancienne version en mémoire.
 
@@ -1864,6 +1864,27 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   plus aucune `?v=54`, et le `jeu.js` servi est identique au fichier du dépôt. Aucun essai n'a été rejoué sur le
   site lui-même. Chaque joueur doit recharger la page : un invité resté en version 54 voit la trappe se fermer
   2 secondes trop tôt.
+
+### 10 000 par champ de minerai sur toutes les cartes (8 décembre 2026, `?v=60`)
+
+Demande du propriétaire : « Chaque zone de minerai, sur chaque carte, doit faire 10000 ». Fait dans `cartes.js` :
+les 120 champs des sept cartes d'escarmouche passent à 10 000 (avant : de 2 500 à 5 000 sur les cinq petites cartes,
+de 5 000 à 12 000 sur la Couronne, de 5 000 à 10 000 sur Les Trois Rivières). Totaux : Port-Calmes 180 000 (62 000
+avant), Gorges 140 000 (48 000), Delta 120 000 (39 000), Cap Morvent 130 000 (42 000), Val des Brunelles 120 000
+(44 000), Couronne 290 000 (188 000 ; le champ de la place descend de 12 000 à 10 000), Trois Rivières 220 000
+(132 000).
+
+- **Choix faits sans le propriétaire** : les missions des campagnes ne sont pas touchées (elles ont leurs propres
+  champs) ; les descriptions qui parlent de « champs riches » (Gorges, Val des Brunelles, Couronne) sont laissées,
+  alors que plus aucun champ n'est plus riche qu'un autre.
+- **Effet sur l'équilibre** : le minerai s'épuise deux à quatre fois plus tard ; les parties longues ne manquent
+  plus de ressources aussi vite, et les champs avancés ou centraux perdent leur intérêt particulier.
+- **Vu passer** : duel de référence à 300 s inchangé (`e396da9d` : aucun champ ne se vidait avant 300 s) ;
+  `testerCollecteurs` 12 / 12 ; `testerExtracteurs` 29 / 29 sur la Couronne ; une partie de 600 s entre deux
+  ordinateurs sur la Couronne sans erreur, anti-triche à 0.
+- **Non vérifié** : les autres références (parties longues, sans doute changées), les autres suites, les essais en
+  ligne (`testerGrandeCarteEnLigne` : l'attente « 12 000 au plus » est passée à 10 000 sans être rejouée), une
+  partie jouée jusqu'à l'épuisement des champs.
 
 ### Extracteurs renommés « Pompe à pétrole » (8 décembre 2026, `?v=59`)
 

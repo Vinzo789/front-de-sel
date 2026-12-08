@@ -75,17 +75,17 @@ CARTES.portCalmes = {
   // doublées : la carte d'origine les plaçait deux fois, ce qui double leur réserve
   // (deux champs superposés au même point).
   noeuds: [
-    [230, 800, 3000],   [2970, 800, 3000],
-    [250, 1230, 3000],  [2950, 1230, 3000],
-    [620, 1270, 3000],  [2580, 1270, 3000],
-    [850, 420, 2500],   [2350, 420, 2500],
-    [850, 1600, 2500],  [2350, 1600, 2500],
-    [1600, 560, 5000],
-    [1600, 1220, 5000],
-    [1440, 1500, 4000], [1760, 1500, 4000],
-    [1760, 1500, 4000], [1440, 1500, 4000],
+    [230, 800, 10000],   [2970, 800, 10000],
+    [250, 1230, 10000],  [2950, 1230, 10000],
+    [620, 1270, 10000],  [2580, 1270, 10000],
+    [850, 420, 10000],   [2350, 420, 10000],
+    [850, 1600, 10000],  [2350, 1600, 10000],
+    [1600, 560, 10000],
+    [1600, 1220, 10000],
+    [1440, 1500, 10000], [1760, 1500, 10000],
+    [1760, 1500, 10000], [1440, 1500, 10000],
     // Ajoutés en novembre 2026 pour l'emplacement 2 (fond de la poche nord, entre les crêtes).
-    [1340, 300, 4000],  [1860, 300, 4000],
+    [1340, 300, 10000],  [1860, 300, 10000],
   ],
   structures: [
     { type: 'usine_dessal', x: 1470, y: 1655, l: 260, h: 130, nom: 'Usine de dessalement de Port-Calmes' },
@@ -135,12 +135,12 @@ CARTES.gorgesVarseche = {
     [[1900, 1120], [2500, 1360], [2860, 1740]],
   ],
   noeuds: [
-    [720, 260, 3000],  [300, 720, 3000],     // nord-ouest
-    [2480, 260, 3000], [2900, 720, 3000],    // nord-est
-    [720, 1980, 3000], [300, 1520, 3000],    // sud-ouest
-    [2480, 1980, 3000], [2900, 1520, 3000],  // sud-est
-    [1250, 700, 3500], [1950, 700, 3500], [1250, 1540, 3500], [1950, 1540, 3500],
-    [1390, 1120, 5000], [1810, 1120, 5000],  // de part et d'autre du col du centre
+    [720, 260, 10000],  [300, 720, 10000],     // nord-ouest
+    [2480, 260, 10000], [2900, 720, 10000],    // nord-est
+    [720, 1980, 10000], [300, 1520, 10000],    // sud-ouest
+    [2480, 1980, 10000], [2900, 1520, 10000],  // sud-est
+    [1250, 700, 10000], [1950, 700, 10000], [1250, 1540, 10000], [1950, 1540, 10000],
+    [1390, 1120, 10000], [1810, 1120, 10000],  // de part et d'autre du col du centre
   ],
   structures: [
     { type: 'ruines', x: 800, y: 1060, l: 180, h: 110, nom: 'Ksar d’Azir' },
@@ -194,12 +194,12 @@ CARTES.deltaOmbrine = {
     [[1240, 1740], [1604, 1800], [1960, 1740]],
   ],
   noeuds: [
-    [720, 330, 3000], [330, 800, 3000],      // rive ouest
-    [2480, 330, 3000], [2870, 800, 3000],    // rive est
-    [1330, 1450, 3000], [1330, 1860, 3000],  // île ouest
-    [1870, 1450, 3000], [1870, 1860, 3000],  // île est
-    [1250, 780, 4000], [1950, 780, 4000],    // au confluent
-    [700, 1500, 3500], [2500, 1500, 3500],   // basses terres
+    [720, 330, 10000], [330, 800, 10000],      // rive ouest
+    [2480, 330, 10000], [2870, 800, 10000],    // rive est
+    [1330, 1450, 10000], [1330, 1860, 10000],  // île ouest
+    [1870, 1450, 10000], [1870, 1860, 10000],  // île est
+    [1250, 780, 10000], [1950, 780, 10000],    // au confluent
+    [700, 1500, 10000], [2500, 1500, 10000],   // basses terres
   ],
   structures: [
     { type: 'village', x: 380, y: 1250, l: 220, h: 130, nom: 'Ombrine' },
@@ -241,13 +241,13 @@ CARTES.capMorvent = {
     [[2860, 420], [2600, 800], [1900, 1080]],
   ],
   noeuds: [
-    [500, 1550, 3000], [910, 1560, 3000],    // presqu'île ouest
-    [2700, 1550, 3000], [2290, 1560, 3000],  // presqu'île est
-    [720, 280, 3000], [320, 720, 3000],      // nord-ouest
-    [2480, 280, 3000], [2880, 720, 3000],    // nord-est
-    [1600, 960, 5000],                       // sur l'isthme
-    [1180, 980, 3500], [2020, 980, 3500],
-    [1150, 400, 3000], [2050, 400, 3000],    // rives de l'étang
+    [500, 1550, 10000], [910, 1560, 10000],    // presqu'île ouest
+    [2700, 1550, 10000], [2290, 1560, 10000],  // presqu'île est
+    [720, 280, 10000], [320, 720, 10000],      // nord-ouest
+    [2480, 280, 10000], [2880, 720, 10000],    // nord-est
+    [1600, 960, 10000],                       // sur l'isthme
+    [1180, 980, 10000], [2020, 980, 10000],
+    [1150, 400, 10000], [2050, 400, 10000],    // rives de l'étang
   ],
   structures: [
     { type: 'phare', x: 660, y: 2120, l: 80, h: 80, nom: 'Phare de Morvent' },
@@ -295,11 +295,11 @@ CARTES.valBrunelles = {
     [[340, 1780], [800, 1640], [1140, 1465], [1330, 1240]],
   ],
   noeuds: [
-    [720, 280, 3000], [320, 720, 3000],      // nord-ouest
-    [2480, 280, 3000], [2880, 720, 3000],    // nord-est
-    [720, 1960, 3000], [320, 1520, 3000],    // sud-ouest
-    [2480, 1960, 3000], [2880, 1520, 3000],  // sud-est
-    [1440, 990, 5000], [1760, 990, 5000], [1440, 1250, 5000], [1760, 1250, 5000],   // clairière
+    [720, 280, 10000], [320, 720, 10000],      // nord-ouest
+    [2480, 280, 10000], [2880, 720, 10000],    // nord-est
+    [720, 1960, 10000], [320, 1520, 10000],    // sud-ouest
+    [2480, 1960, 10000], [2880, 1520, 10000],  // sud-est
+    [1440, 990, 10000], [1760, 990, 10000], [1440, 1250, 10000], [1760, 1250, 10000],   // clairière
   ],
   structures: [
     { type: 'ruines', x: 1550, y: 1070, l: 100, h: 100, nom: 'Prieuré des Brunelles' },
@@ -371,34 +371,34 @@ CARTES.couronneVarenne = {
     [[2180, 1960], [3420, 1960]],
     [[2800, 1560], [2800, 2360]],
   ],
-  // Contenu doublé par rapport aux autres cartes (lot 2, 25 novembre 2026) : 6 000 et 5 000 par base,
-  // 12 000 sur la place, 10 000 aux portes de la ville.
+  // Contenu (8 décembre 2026) : 10 000 par champ, comme sur toutes les cartes (avant : 6 000 et 5 000 par base,
+  // 12 000 sur la place, 10 000 aux portes de la ville).
   noeuds: [
-    [657, 1632, 6000],   // base ouest
-    [663, 2325, 6000],   // base ouest
-    [1192, 2183, 5000],   // avance ouest
-    [4937, 2325, 6000],   // base est
-    [4943, 1632, 6000],   // base est
-    [4411, 1764, 5000],   // avance est
-    [3129, 655, 6000],   // base nord
-    [2436, 665, 6000],   // base nord
-    [2580, 1193, 5000],   // avance nord
-    [2436, 3255, 6000],   // base sud
-    [3129, 3265, 6000],   // base sud
-    [2999, 2732, 5000],   // avance sud
-    [1495, 716, 6000],   // base nord-ouest
-    [1122, 1300, 6000],   // base nord-ouest
-    [1643, 1470, 5000],   // avance nord-ouest
-    [4105, 3204, 6000],   // base sud-est
-    [4478, 2620, 6000],   // base sud-est
-    [3957, 2450, 5000],   // avance sud-est
-    [4478, 1300, 6000],   // base nord-est
-    [4105, 716, 6000],   // base nord-est
-    [3732, 1117, 5000],   // avance nord-est
-    [1122, 2620, 6000],   // base sud-ouest
-    [1495, 3204, 6000],   // base sud-ouest
-    [1868, 2803, 5000],   // avance sud-ouest
-    [2800, 1960, 12000],   // place de la ville
+    [657, 1632, 10000],   // base ouest
+    [663, 2325, 10000],   // base ouest
+    [1192, 2183, 10000],   // avance ouest
+    [4937, 2325, 10000],   // base est
+    [4943, 1632, 10000],   // base est
+    [4411, 1764, 10000],   // avance est
+    [3129, 655, 10000],   // base nord
+    [2436, 665, 10000],   // base nord
+    [2580, 1193, 10000],   // avance nord
+    [2436, 3255, 10000],   // base sud
+    [3129, 3265, 10000],   // base sud
+    [2999, 2732, 10000],   // avance sud
+    [1495, 716, 10000],   // base nord-ouest
+    [1122, 1300, 10000],   // base nord-ouest
+    [1643, 1470, 10000],   // avance nord-ouest
+    [4105, 3204, 10000],   // base sud-est
+    [4478, 2620, 10000],   // base sud-est
+    [3957, 2450, 10000],   // avance sud-est
+    [4478, 1300, 10000],   // base nord-est
+    [4105, 716, 10000],   // base nord-est
+    [3732, 1117, 10000],   // avance nord-est
+    [1122, 2620, 10000],   // base sud-ouest
+    [1495, 3204, 10000],   // base sud-ouest
+    [1868, 2803, 10000],   // avance sud-ouest
+    [2800, 1960, 10000],   // place de la ville
     [2040, 1530, 10000],   // porte de la ville
     [3560, 1530, 10000],   // porte de la ville
     [2040, 2390, 10000],   // porte de la ville
@@ -498,28 +498,28 @@ CARTES.troisRivieres = {
     [[4000, 2200], [4491, 2339], [4415, 2577], [4339, 2815], [3700, 2750]],
   ],
   noeuds: [
-    [749, 1559, 6000],   // base ouest
-    [731, 2252, 6000],   // base ouest
-    [1275, 2161, 5000],   // avance ouest
-    [4829, 2252, 6000],   // base est
-    [4811, 1559, 6000],   // base est
-    [4285, 2161, 5000],   // avance est
-    [1891, 454, 6000],   // base nord-ouest
-    [1380, 921, 6000],   // base nord-ouest
-    [1823, 1250, 5000],   // avance nord-ouest
-    [3711, 3432, 6000],   // base sud-est
-    [4215, 2957, 6000],   // base sud-est
-    [3416, 2965, 5000],   // avance sud-est
-    [4220, 921, 6000],   // base nord-est
-    [3709, 454, 6000],   // base nord-est
-    [3777, 1250, 5000],   // avance nord-est
-    [1385, 2957, 6000],   // base sud-ouest
-    [1889, 3432, 6000],   // base sud-ouest
-    [2184, 2965, 5000],   // avance sud-ouest
+    [749, 1559, 10000],   // base ouest
+    [731, 2252, 10000],   // base ouest
+    [1275, 2161, 10000],   // avance ouest
+    [4829, 2252, 10000],   // base est
+    [4811, 1559, 10000],   // base est
+    [4285, 2161, 10000],   // avance est
+    [1891, 454, 10000],   // base nord-ouest
+    [1380, 921, 10000],   // base nord-ouest
+    [1823, 1250, 10000],   // avance nord-ouest
+    [3711, 3432, 10000],   // base sud-est
+    [4215, 2957, 10000],   // base sud-est
+    [3416, 2965, 10000],   // avance sud-est
+    [4220, 921, 10000],   // base nord-est
+    [3709, 454, 10000],   // base nord-est
+    [3777, 1250, 10000],   // avance nord-est
+    [1385, 2957, 10000],   // base sud-ouest
+    [1889, 3432, 10000],   // base sud-ouest
+    [2184, 2965, 10000],   // avance sud-ouest
     [2080, 1400, 10000],   // rive du lac, secteur ouest
     [3520, 1400, 10000],   // rive du lac, secteur est
-    [2480, 2800, 5000],   // rive du lac, secteur sud, ouest
-    [3120, 2800, 5000],   // rive du lac, secteur sud, est
+    [2480, 2800, 10000],   // rive du lac, secteur sud, ouest
+    [3120, 2800, 10000],   // rive du lac, secteur sud, est
   ],
   structures: [
     { type: 'village', x: 2150, y: 1180, l: 180, h: 120, nom: "Village des Gués" },
