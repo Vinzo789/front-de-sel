@@ -20,14 +20,14 @@ la bibliothèque 3D three.js est chargée au démarrage.
 - Une grande carte à huit camps, « Couronne de Varenne » : huit bases en couronne
   autour d'une ville, jusqu'à sept ordinateurs. En ligne aussi : quatre joueurs au plus,
   des ordinateurs pour les autres camps.
-  Dix extracteurs neutres s'y capturent : clic droit d'un ouvrier, dix secondes à côté ;
-  chacun rapporte ensuite des réserves à son propriétaire.
+  Dix pompes à pétrole neutres s'y capturent : clic droit d'un ouvrier, dix secondes à côté ;
+  chacune rapporte ensuite des réserves à son propriétaire.
   Les dix immeubles de la ville s'occupent : clic droit de l'infanterie de combat sur un immeuble vide
   (cinq fantassins au plus) ; ils tirent de l'intérieur sans rien risquer tant que l'immeuble tient. Détruit,
   il reste en ruine et ses occupants sortent blessés. Le bouton « Faire sortir » le rend neutre.
 - Une grande carte à six camps, « Les Trois Rivières » (même taille que la Couronne) : six bases autour d'un lac,
   trois rivières qui coupent la carte en trois secteurs, onze ponts pour les franchir, des villages, un port et
-  un phare. Douze pompes neutres à capturer comme les extracteurs (hors ligne seulement). Jusqu'à cinq
+  un phare. Douze pompes à pétrole neutres à capturer, comme sur la Couronne. Jusqu'à cinq
   ordinateurs ; en ligne, quatre joueurs au plus.
 - Réglages de l'escarmouche : réserves de départ (de 0 à 2 500) et charge des
   collecteurs (50 ou 100 par voyage).

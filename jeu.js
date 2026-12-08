@@ -320,8 +320,8 @@ const BATIMENTS = {
 // « for in » ne le voient pas. Ainsi la table des bâtiments du jeu en ligne (tablesReseau, qui doit finir par la
 // Zénith), le préchauffage des modèles 3D et les vignettes restent exactement ceux d'avant : l'extracteur n'existe
 // jamais en ligne. Réglages : objet EXTRACTEUR ci-dessous.
-Object.defineProperty(BATIMENTS, 'extracteur', {enumerable:false, value:{nom:'Extracteur', taille:2, pv:1200, cout:0, temps:0, extracteur:true,
-  desc:'Pompe la saumure du sous-sol. Un ouvrier le capture en restant 10 s à côté ; il rapporte ensuite des réserves à son propriétaire. Jamais réparé.'}});
+Object.defineProperty(BATIMENTS, 'extracteur', {enumerable:false, value:{nom:'Pompe à pétrole', taille:2, pv:1200, cout:0, temps:0, extracteur:true,
+  desc:'Pompe le pétrole du sous-sol. Un ouvrier la capture en restant 10 s à côté ; elle rapporte ensuite des réserves à son propriétaire. Jamais réparée.'}});
 // Extracteurs (25 novembre 2026, lot 3) : durée de la capture (s de jeu cumulées, ouvrier à portée), revenu versé au
 // propriétaire toutes les « periode » s (sans multiplicateur de difficulté), distance (px, bord du bâtiment) où
 // l'ouvrier s'arrête (approche) et jusqu'où sa capture compte encore (portee : un peu plus, pour que les petites
@@ -1684,12 +1684,12 @@ function poserExtracteurs(carte){
 // Raison pour laquelle ce camp ne peut pas capturer ce bâtiment, ou null (fonction pure). Neutre ou ennemi :
 // capturable ; à soi ou à un allié : non.
 function refusCapture(camp, b){
-  if(!estExtracteur(b)) return 'Seul un extracteur peut être capturé.';
+  if(!estExtracteur(b)) return 'Seule une pompe à pétrole peut être capturée.';
   if(!camps[camp] || camps[camp].elimine) return 'Un camp éliminé ne capture plus.';
-  if(b.mort) return 'Cet extracteur est détruit.';
-  if(b.camp === camp) return 'Cet extracteur est déjà à vous.';
-  if(allies(camp, b.camp)) return 'Cet extracteur appartient à un allié.';
-  if(b.camp !== 'N' && !hostile(camp, b.camp)) return 'Cet extracteur ne peut pas être capturé.';
+  if(b.mort) return 'Cette pompe est détruite.';
+  if(b.camp === camp) return 'Cette pompe est déjà à vous.';
+  if(allies(camp, b.camp)) return 'Cette pompe appartient à un allié.';
+  if(b.camp !== 'N' && !hostile(camp, b.camp)) return 'Cette pompe ne peut pas être capturée.';
   return null;
 }
 // Ouvriers qui capturent cet extracteur en ce moment : ordre « capturer » sur lui, à portée, capture permise.
@@ -1740,9 +1740,9 @@ function majCaptureExtracteur(b, dt){
 function capturerExtracteur(b, camp){
   const ancien = b.camp;
   b.camp = camp; b.capture = null; b.revenuT = 0; b.cible = null; b.rally = null;
-  notifier(camp, 'Extracteur capturé : +' + EXTRACTEUR.revenu + ' réserves toutes les ' + EXTRACTEUR.periode + ' s.', 'succes');
+  notifier(camp, 'Pompe capturée : +' + EXTRACTEUR.revenu + ' réserves toutes les ' + EXTRACTEUR.periode + ' s.', 'succes');
   if(CAMPS_JOUEURS.includes(ancien))
-    notifier(ancien, 'Un extracteur nous a été pris (camp ' + nomCamp(camp).toLowerCase() + ').', 'alerte');
+    notifier(ancien, 'Une pompe nous a été prise (camp ' + nomCamp(camp).toLowerCase() + ').', 'alerte');
 }
 // Propriétaire éliminé : ses extracteurs redeviennent neutres (PV conservés, revenu arrêté).
 function rendreExtracteursNeutres(camp){
@@ -2796,7 +2796,7 @@ function infliger(c, deg, auteur){
   // Alerte du camp touché (chaque camp de joueur a la sienne ; seul le camp local l'affiche).
   if(CAMPS_JOUEURS.includes(c.camp) && (c.est === 'batiment' || c.def.ouvrier || c.def.collecteur) && temps - alerteDe(c.camp).t > 15){
     alertes[c.camp] = {t:temps, x:c.x, y:c.y};
-    if(!window.MODE_DEMO) notifier(c.camp, estExtracteur(c) ? 'Un de nos extracteurs est attaqué ! (Espace)' : estImmeuble(c) ? 'Un de nos immeubles est attaqué ! (Espace)'
+    if(!window.MODE_DEMO) notifier(c.camp, estExtracteur(c) ? 'Une de nos pompes est attaquée ! (Espace)' : estImmeuble(c) ? 'Un de nos immeubles est attaqué ! (Espace)'
       : c.est === 'batiment' ? 'Notre base est attaquée ! (Espace pour y aller)' :
       c.def.collecteur ? 'Un collecteur est attaqué ! (Espace)' : 'Nos ouvriers sont attaqués ! (Espace)', 'alerte');
   }
@@ -7508,7 +7508,7 @@ function etatUnite(u){
     if(u.ordre.type === 'reparer') return 'Réparation';
     if(u.ordre.type === 'capturer'){   // extracteur (25 novembre 2026, lot 3)
       const K = u.ordre.bat && u.ordre.bat.capture;
-      if(!u.travaille) return 'Capture : en route vers l’extracteur';
+      if(!u.travaille) return 'Capture : en route vers la pompe';
       if(K && K.conteste) return 'Capture : contestée (ouvriers ennemis sur place)';
       return 'Capture' + (K && K.equipe === equipeDe(u.camp) ? ' : ' + Math.ceil(EXTRACTEUR.duree - K.t - 1e-9) + ' s' : '');
     }
@@ -8863,7 +8863,7 @@ function validerOrdre(camp, o){
     case 'capturer': {
       const l = entitesDeLOrdre(camp, o.ids, 'unite');
       if(typeof l === 'string') return non(l, 'entites');
-      if(!l.every(u => u.def.ouvrier)) return non('Seuls les ouvriers capturent un extracteur.', 'entites', 'alerte');
+      if(!l.every(u => u.def.ouvrier)) return non('Seuls les ouvriers capturent une pompe.', 'entites', 'alerte');
       const c = cibleDe(); if(c.motif) return non(c.motif, 'cible');
       const m = refusCapture(camp, c.cible);
       return m ? non(m, 'cible', 'alerte') : {entites:l, cible:c.cible};
@@ -11653,7 +11653,7 @@ const TEXTE_COMMANDES = `
  clic droit : retirer de la file · survol : fiche détaillée · <b>F1 à F4</b> : changer d’onglet<br>
  <b>Réparateurs</b> (mécano, infirmier, atelier, dépanneuse) : clic droit sur un allié blessé pour le soigner ;
  sans ordre, ils soignent seuls les blessés proches<br>
- <b>Ouvriers</b> : clic droit sur un extracteur neutre ou ennemi (grande carte) : le capturer, en restant 10 s à côté ;
+ <b>Ouvriers</b> : clic droit sur une pompe à pétrole neutre ou ennemie (grandes cartes) : la capturer, en restant 10 s à côté ;
  il rapporte ensuite 10 réserves toutes les 5 s<br>
  <b>Fantassins de combat</b> : clic droit sur un immeuble vide ou à vous (grande carte) : y entrer, 5 au plus ; ils tirent
  des fenêtres et l’immeuble encaisse à leur place · fiche de l’immeuble : « Faire sortir »<br>

@@ -46,7 +46,7 @@ d'effets, et les modules 3D les mettent en scène à chaque image, à travers
 l'objet global `R3D`. On peut donc modifier les règles sans toucher au rendu,
 et inversement.
 
-Chaque balise `<script>` porte un numéro de version (`?v=58` au 3 décembre 2026 : fusée du lanceur de satellites, construction et décollage ; `?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
+Chaque balise `<script>` porte un numéro de version (`?v=59` au 8 décembre 2026 : extracteurs renommés « Pompe à pétrole » ; `?v=58` au 3 décembre 2026 : fusée du lanceur de satellites, construction et décollage ; `?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
 l'augmenter à chaque modification d'un fichier**, sinon le navigateur garde
 l'ancienne version en mémoire.
 
@@ -1864,6 +1864,17 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   plus aucune `?v=54`, et le `jeu.js` servi est identique au fichier du dépôt. Aucun essai n'a été rejoué sur le
   site lui-même. Chaque joueur doit recharger la page : un invité resté en version 54 voit la trappe se fermer
   2 secondes trop tôt.
+
+### Extracteurs renommés « Pompe à pétrole » (8 décembre 2026, `?v=59`)
+
+Accord du propriétaire (« Oui, renomme »). Textes seulement (`jeu.js`) : nom du bâtiment, description (pétrole au
+lieu de saumure), messages de capture, de refus et d'alerte, aide. Dans le code, le type reste `extracteur`.
+Choix fait sans le propriétaire : le nom change sur toutes les cartes, Couronne de Varenne comprise (c'est le même
+bâtiment). Correction au passage : les pompes fonctionnent aussi en ligne (voir « Extracteurs en ligne ») ; la
+mention « hors ligne » de la carte Les Trois Rivières, écrite à tort le 7 décembre, est retirée de la description,
+du README et des limites notées ci-dessous. Essais : `testerExtracteurs()` 29 / 29 sur la Couronne (deux attentes de
+texte adaptées, plus deux dans les essais en ligne, non rejoués). Non vérifié : les pompes en ligne sur Les Trois
+Rivières, `testerGrandeCarteEnLigne` après le renommage.
 
 ### Carte « Les Trois Rivières » et publication de la version 58 (8 décembre 2026)
 

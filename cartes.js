@@ -440,7 +440,7 @@ CARTES.couronneVarenne = {
 CARTES.troisRivieres = {
   id: 'troisRivieres',
   nom: 'Les Trois Rivières',
-  description: 'Grande carte à six bases autour du Lac de Sel ; trois rivières la coupent en trois secteurs de deux bases, reliés par des ponts. Pompes à pétrole à capturer (hors ligne). En ligne : quatre joueurs au plus, six camps.',
+  description: 'Grande carte à six bases autour du Lac de Sel ; trois rivières la coupent en trois secteurs de deux bases, reliés par des ponts. Pompes à pétrole à capturer. En ligne : quatre joueurs au plus, six camps.',
   taille: { cols: 140, lignes: 98 },   // comme la Couronne de Varenne
   graine: 61207,
   ambiance: 'midi',
@@ -537,7 +537,7 @@ CARTES.troisRivieres = {
   // 0 ouest contre 1 est, 2 nord-ouest contre 3 sud-est, 4 nord-est contre 5 sud-ouest ;
   // secteurs : ouest (0, 2), est (1, 4), sud (3, 5).
   bases: [ { c: 12, r: 46 }, { c: 124, r: 46 }, { c: 36, r: 12 }, { c: 101, r: 82 }, { c: 101, r: 12 }, { c: 36, r: 82 } ],
-  // Pompes à pétrole : extracteurs à capturer (escarmouche hors ligne seulement), coin haut-gauche en cases ;
+  // Pompes à pétrole : extracteurs à capturer coin haut-gauche en cases ;
   // une près de chaque base (dans l'ordre des bases), puis six disputées près des ponts du milieu.
   extracteurs: [ { c: 13, r: 35 }, { c: 124, r: 35 }, { c: 45, r: 4 }, { c: 110, r: 91 }, { c: 93, r: 4 }, { c: 28, r: 91 }, { c: 60, r: 10 }, { c: 78, r: 10 }, { c: 115, r: 57 }, { c: 114, r: 78 }, { c: 23, r: 57 }, { c: 24, r: 78 } ],
 };

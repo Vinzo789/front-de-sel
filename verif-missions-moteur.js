@@ -2592,7 +2592,7 @@ function testerGrandeCarteEnLigne(cle){
           info.capture = {camp:b.camp, couleur:couleurCamp(b.camp), proprio:ligneProprioExtracteur(b, 'I'), capture:b.capture, messages:M.messages.filter(m => /xtracteur/.test(m))};
           verdict('capture : propriétaire I chez l’hôte et l’invité, couleur du camp (minicarte, modèle), fiche « Propriétaire : vous », message « Extracteur capturé » reçu par l’invité',
             info.capture.couleur === COULEURS_CAMPS.I && info.capture.proprio === 'Propriétaire : vous' && b.capture === null
-              && info.capture.messages.some(m => /^Extracteur capturé/.test(m)), info.capture);
+              && info.capture.messages.some(m => /^Pompe capturée/.test(m)), info.capture);
           info.resAvant = camps.I.reserves; info.tCapture = temps; M.revPrec = null;
           suite();
         } else if(delaiDepasse(16)) terminer('extracteur jamais passé à I');
@@ -2620,11 +2620,11 @@ function testerGrandeCarteEnLigne(cle){
           suite();
         } else if(delaiDepasse(6)) terminer('extracteur de K jamais vu chez l’invité');
       } else if(phase === 8){
-        const dit = M.messages.slice(info.messagesAvant).includes('Cet extracteur appartient à un allié.');
+        const dit = M.messages.slice(info.messagesAvant).includes('Cette pompe appartient à un allié.');
         if((dit && hoteReseau.ordres.refuses > info.refusHoteAvant) || delaiDepasse(5)){
           const o = dansMonde(H, () => { const u = entiteParId(ids.ouv2); return u && u.ordre ? u.ordre.type : null; });
           verdict('capture d’un extracteur allié refusée : par l’invité sur place (motif dit), puis par l’hôte quand l’ordre arrive sans contrôle local (refus dit à l’invité, ouvrier sans ordre de capture)',
-            !info.refusLocal.ok && info.refusLocal.motif === 'Cet extracteur appartient à un allié.' && dit && hoteReseau.ordres.refuses > info.refusHoteAvant && o !== 'capturer',
+            !info.refusLocal.ok && info.refusLocal.motif === 'Cette pompe appartient à un allié.' && dit && hoteReseau.ordres.refuses > info.refusHoteAvant && o !== 'capturer',
             {local:info.refusLocal, ditParHote:dit, ordreHote:o, motifs:hoteReseau.ordres.motifs});
           dansMonde(H, () => { camps.K.equipe = 'C'; }); camps.K.equipe = 'C';
           // K éliminé (bâtiments détruits chez l'hôte) : ses extracteurs redeviennent neutres.
@@ -5857,7 +5857,7 @@ function testerExtracteurs(quoi, duree){
     m = dureeCapture(b, 'J', 0.05, 40);
     V('capture en 10 s au pas fixe de 0,05 s (durée mesurée ' + (m.duree === null ? '—' : r2(m.duree)) + ' s)', m.duree !== null && Math.abs(m.duree - EXTRACTEUR.duree) < 1e-6, m);
     V('capture : l’extracteur passe au camp de l’ouvrier, PV conservés ; message au camp qui capture ; ordre de l’ouvrier terminé',
-      b.camp === 'J' && b.pv === b.pvMax && messages.some(x => x.camp === 'J' && /Extracteur capturé/.test(x.texte)) && (miseAJour(0.05), !u.ordre), {camp:b.camp, messages:messages.slice(-3)});
+      b.camp === 'J' && b.pv === b.pvMax && messages.some(x => x.camp === 'J' && /Pompe capturée/.test(x.texte)) && (miseAJour(0.05), !u.ordre), {camp:b.camp, messages:messages.slice(-3)});
     // 1 bis. Pas irrégulier (entre 1/60 et 1/20 s, générateur propre à graine fixe).
     for(const g of [3, 11]){
       scene(); b = plusProche('J'); u = pres(ouvrierDe('J'), 'J', b); capturer(u, b);
