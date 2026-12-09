@@ -1922,6 +1922,184 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
+### Lot IA 3 : attaques et défenses des modèles (9 décembre 2026, `?v=65`, non publiée)
+
+Troisième lot des « bâtiments d’IA » (synthèse § 4). Toujours **hors ligne**, derrière le réglage « Bâtiments
+d’IA », décoché par défaut. Tous les chiffres sont les valeurs de départ de la synthèse, **jamais mesurées ni
+équilibrées en jouant**. Le joueur humain attaque et se défend ; **l’ordinateur ne lance aucune attaque dans ce
+lot** (lot IA 6), mais il les subit.
+
+- **Cinq attaques**, lancées depuis la fiche du laboratoire d’IA (bouton, puis clic sur le bâtiment visé ; clic
+  droit ou Échap pour annuler). C’est la génération **en service** qui compte (`generationEnService`), pas la
+  génération acquise. Table `ATTAQUES`, règles `empechementAttaque`, `lancerAttaque` :
+
+  | Attaque | Génération | Réserves | Recharge | Effet à générations égales | Cible à cliquer |
+  |---|---|---|---|---|---|
+  | Black-out | 1 | 250 | 90 s | un bâtiment à l’arrêt 30 s | un bâtiment ennemi |
+  | Vol de ressources | 2 | 200 | 150 s | 40 % du minerai déchargé par le camp pendant 60 s, 500 au plus | n’importe quel bâtiment du camp à voler |
+  | Brouillage | 2 | 300 | 120 s | radars de veille et satellites du camp aveugles 30 s | un radar de veille ou un lanceur de satellites |
+  | Prise de contrôle | 3 | 500 | 180 s | tourelle, bunker ou batterie mixte retournée 25 s | la défense |
+  | Black-out de zone | 3 | 700 | 240 s | bâtiments ennemis à 200 px au plus du bâtiment visé à l’arrêt 20 s | un bâtiment ennemi |
+
+  Le champ `derive` de la table (+5 à +12) est prévu pour le lot IA 4 : il n’a **aucun effet** ici.
+- **Règles communes** (`empechementCibleAttaque`) : jamais le QG ; une galerie fermée est intouchable ; un chantier
+  aussi ; seulement un bâtiment d’un camp ennemi (ni neutre, ni allié, ni ruine) ; avec le brouillard, seulement un
+  bâtiment **vu à l’instant** (un souvenir en gris ne suffit pas ; ce contrôle passe avant les autres, pour que le
+  refus ne dise rien d’un bâtiment non vu) ; un bâtiment déjà touché est refusé ; un bâtiment touché est **protégé**
+  pendant l’effet et 90 s ensuite. Le camp visé reçoit une alerte qui **nomme l’attaquant** (« Black-out lancé par
+  le camp Bleu : … »). Prix et recharge pris au lancement, sans remboursement.
+- **Pare-feu gratuit** (`multiplicateurPareFeu`) : la durée est multipliée selon l’écart entre la génération en
+  service de l’attaquant et celle de la cible (camp sans laboratoire en service : 0).
+- **Deux défenses**, depuis la même fiche (`DEFENSES_MODELE`, `empechementDefenseModele`, `lancerDefenseModele`) :
+  Redémarrer un bâtiment ou reprendre une défense (100, recharge 45 s : on clique son bâtiment ; il repart, protégé
+  90 s) ; Couper un vol (150, recharge 60 s : le vol s’arrête, la moitié du minerai déjà pris est rendue si la
+  génération en service du défenseur est au moins celle de l’attaquant, dans la limite des réserves du voleur).
+  Parade physique : voir le choix 4.
+- **Ordres** : `attaqueModele` {id du laboratoire, cle, cibleId} et `defenseModele` {id, cle, cibleId}, par
+  `executerOrdre`. Aucun code réseau (`CODES_ORDRES` et `reseau.js` non touchés), refusés sans le réglage, donc en
+  ligne.
+- **État** (créé seulement quand une attaque est lancée, retiré à la fin : une partie sans attaque se sauvegarde
+  comme au lot 2) : sur un bâtiment `arret` {reste, par}, `retournee` {reste, par}, `protege` (secondes) ; sur un
+  camp `rechargesModele` {clé : secondes}, `vol` {par, reste, pris}, `brouille` {par, reste}. Tout avance dans
+  `majAttaques`, appelé par `majCalcul`.
+- **Sauvegarde** (`sauvegarde.js`) : tout cet état est sauvegardé et repris ; à la lecture, chaque valeur est bornée
+  et toute valeur illisible fait refuser la sauvegarde, avec un message propre à chaque contrôle (« effet d’attaque
+  illisible », « protection illisible », « recharge de modèle illisible », « vol illisible », « brouillage
+  illisible ») ; sans le réglage dans le résumé : « bâtiments d’IA sans le réglage ». La mémoire du brouillard ne
+  garde rien des attaques subies par un bâtiment adverse.
+- **Affichage** : fiche du laboratoire à huit boutons sur trois rangées (la recherche, cinq attaques, deux défenses
+  à liseré vert), grisés avec leur raison au survol ; pendant la recharge le bouton affiche « recharge 42 s » ;
+  visée en croix, viseur rouge sur une cible acceptée, cercle de 200 px pour le black-out de zone ; cercle en
+  pointillés autour d’un bâtiment à l’arrêt (jaune) ou retourné (rouge) ; fiche du bâtiment touché : « À l’arrêt
+  (camp Bleu) : 42 s » ; seconde ligne du cartouche sous la barre : « 2 bâtiments à l’arrêt · vol en cours (34 s) ».
+- **Menu** : le texte de la case « Bâtiments d’IA » annonce les attaques et les défenses.
+
+**Vérifié** (9 décembre 2026, navigateur intégré, serveur local sans cache, port 8768, pages neuves, `?v=65`) :
+- `testerBatimentsIA()` : **228 / 228** à Port-Calmes (106 avant ce lot), **227 / 227** sur la Couronne et sur les
+  Gorges (105 avant). **122 attentes ajoutées** (section 12), aucune attente existante touchée : chiffres de la
+  table ; pare-feu en fonction pure puis en partie (cible sans laboratoire : 45, 60, 60 s ; neuf couples de
+  générations) ; génération **en service** et non acquise, paiement, recharge ; chaque effet et sa fin (black-out
+  par type de bâtiment, vol au déchargement et plafond, brouillage des radars et des satellites, défense retournée
+  qui tire sur son camp, zone de 200 px) ; règles communes (QG, galerie fermée, chantier, déjà touché, protection,
+  brouillard, alerte qui nomme l’attaquant) ; les deux défenses ; sauvegarde puis reprise identique, et **51
+  sauvegardes abîmées refusées chacune pour sa raison** ; jamais en ligne, jamais sans le réglage, rien d’écrit
+  sans attaque ; textes de la fiche, du cartouche, des boutons et du curseur ; **18 mutations** qui font chacune
+  échouer leur contrôle (pare-feu inversé, QG touchable, galerie fermée touchable, bâtiment déjà touché,
+  protection ignorée, vue ignorée, génération acquise au lieu d’en service, prix non prélevé, recharge non posée,
+  zone sans limite, plafond du vol ignoré, moitié rendue sans condition, black-out sans effet sur la production,
+  parade physique retirée, centrale à l’arrêt qui produit, radars malgré le brouillage, pompe capturée qui garde
+  son black-out, aura d’un bâtiment à l’arrêt). Une attente écrite pour l’ancien texte de la fiche a été réécrite
+  mot pour mot sur le nouveau (« À l’arrêt (camp X) : 43 s »), pas assouplie.
+- **Relecture contradictoire par des agents indépendants** (lecture seule, chaque constat vérifié par un second
+  agent) : **un seul angle sur quatre est allé au bout** (les crochets dans le moteur existant et la
+  non-régression) ; les trois autres (règles, sauvegarde, ordres et affichage) se sont arrêtés faute de crédits
+  d’utilisation et **n’ont pas été relus par un tiers**. Quatre défauts confirmés, tous corrigés et rejoués :
+  1. un bâtiment qui change de camp pendant un black-out (pompe capturée ou rendue neutre, immeuble occupé, vidé ou
+     effondré) le gardait : le nouveau propriétaire était bloqué et la sauvegarde faite à ce moment était refusée à
+     la reprise. Maintenant l’effet s’arrête au changement de camp, le bâtiment est protégé 90 s
+     (`oublierEffetsModele`) ;
+  2. une antenne relais (ou l’aura d’un dépôt de Karsk) à l’arrêt gardait son bonus : attaque payée sans effet.
+     `dansAura` écarte maintenant un bâtiment à l’arrêt ;
+  3. les missiles antiaériens d’une batterie mixte retournée arrivaient après la remise du camp : leurs
+     destructions n’étaient pas créditées à l’attaquant, au contraire du canon. Le projectile est maintenant
+     crédité au camp qui tirait. **Corrigé à la lecture, sans essai propre** (le duel de référence est inchangé) ;
+  4. la fiche d’un radar de veille disait « En service · radars du camp : 0 sur 3 » pendant un brouillage : elle
+     dit « Brouillé ».
+- Réglage décoché : duel de référence **`e396da9d`** identique (germe 4242, 300 s) ; `testerSauvegarde()`
+  **33 réussis** à Port-Calmes. Suites rejouées **sur le code final**, parce que leurs fonctions ont reçu une
+  ligne : à Port-Calmes, satellites 29 / 29, brouillard 61 / 61, relecture du brouillard 21 / 21, fusée 11 / 11,
+  collecteurs 12 / 12, galeries 75 / 75, défense antimissile 84 / 84, confort 69 / 69, pompes 2 / 2 ; sur la
+  Couronne de Varenne, pompes 29 / 29, immeubles 47 / 47, règles 28 / 28.
+- À l’écran, partie réelle à Port-Calmes (`?calcul=1&brouillard=1`, 1280 × 800, brouillard coché, scène montée par
+  script : laboratoire, centrale, modèle G3, une usine adverse en vue) : **Black-out lancé à la souris** (bouton de
+  la fiche du laboratoire, puis clic sur l’usine de l’ordinateur) : message « Black-out : Usine de blindés à
+  l’arrêt 60 s (pare-feu ×2) », réserves 6 000 → 5 750, bouton grisé « recharge 90 s » avec sa raison au survol ;
+  un Black-out de l’ordinateur lancé par script sur mon usine (15 s, pare-feu ×0,5) : alerte « Black-out lancé par
+  le camp Rouge : … », cartouche « 1 bâtiment à l’arrêt » ; **Redémarrer à la souris** (bouton, puis clic sur mon
+  usine) : « Usine de blindés : de nouveau en service », 100 réserves payées, usine protégée 90 s, recharge 45 s.
+  Un premier clic à côté de la cible a répondu « Visez un bâtiment ennemi. » en gardant la visée, comme prévu.
+  Fiche du laboratoire : huit boutons sur trois rangées, contenu 183 pour un cadre de 183. Fiche d’un bâtiment à
+  l’arrêt ou retourné, avec le nom de camp le plus long (« Turquoise ») : 183 pour 183. Cartouche avec les quatre
+  effets à la fois (« 2 bâtiments à l’arrêt · 1 défense retournée · vol en cours (118 s) · brouillage (58 s) ») :
+  sur deux lignes, de 948 à 1 270 px en largeur et de 50 à 114 px en hauteur, dans l’écran. Aucune erreur dans la
+  console.
+- Guide refait en version 65 et relu dans le navigateur (§ 13 : les quatre nouveaux tableaux, aucun repère
+  `{{…}}` oublié ; § 14 : la ligne « Bâtiments d’IA » cite les attaques). Trois phrases ajoutées ensuite au
+  tableau « à l’arrêt » (pompe qui change de camp, antenne relais, radar « Brouillé ») : guide régénéré et relu de
+  nouveau dans le navigateur.
+
+**Non vérifié** : une partie jouée à la souris du début à la fin ; à la souris, seuls le Black-out et Redémarrer
+ont été lancés (vol, brouillage, prise de contrôle, black-out de zone et « Couper un vol » : par la suite d’essais
+et par script, pas par clic) ; l’allure exacte du viseur, du cercle de 200 px et des cercles en pointillés (le
+volet du navigateur était trop petit pour une capture lisible : mesuré par script, pas regardé de près) ; la
+fenêtre « Sauvegarder » de l’écran avec une attaque en cours (la sauvegarde est vérifiée par la suite d’essais) ;
+d’autres tailles de fenêtre que 1280 × 800 ; le cartouche en même temps que le panneau de la défense antimissile ;
+les mesures à l’écran datent d’avant les quatre corrections de relecture (non refaites : ces corrections ne
+touchent ni la fiche du laboratoire ni le cartouche) ; toutes les suites en ligne et les cinq
+autres empreintes de référence de la v60 (seul le duel est rejoué) ; un vrai salon en ligne (les ordres y sont
+refusés : vérifié par la suite, pas avec un invité) ; les captures du guide datent de la v63 ; **l’équilibrage**
+(aucun chiffre n’a été joué).
+
+**Limites** : un aéroport à l’arrêt ne produit plus, mais les avions posés continuent d’y être réparés, réarmés
+et d’en décoller (relevé par la relecture, laissé tel quel) ; un bâtiment à l’arrêt reste réparable. Fiche d’un
+centre de données arrêté parce que le laboratoire du camp subit un black-out : elle dit « électricité
+insuffisante » ; cela ne peut arriver qu’au joueur attaqué, donc pas avant le lot IA 6, **à corriger à ce
+moment-là**. L’ordinateur ne lance aucune attaque et n’utilise aucune défense (lot IA 6) ; comme il n’a pas de
+laboratoire, son pare-feu vaut 0 : toutes les attaques du joueur durent le double (G2 et plus) ou une fois et demie
+(G1). La dérive n’existe pas encore (lot IA 4). Les sauvegardes des versions précédentes, v64 comprise, s’affichent
+« ancienne version » (règle habituelle). La visée se fait dans la vue 3D seulement (pas sur la carte réduite) et
+sans raccourci clavier.
+
+**Choix faits sans le propriétaire, à valider** :
+1. **Barème du pare-feu** (la synthèse donnait les quatre valeurs sans dire à quel écart chacune s’applique) :
+   attaquant en dessous de la cible × 0,5 ; à égalité × 1 ; une génération au-dessus × 1,5 ; deux ou plus × 2.
+   Un camp sans modèle en service compte pour 0.
+2. **Ce que veut dire « à l’arrêt »**, type par type. Le bâtiment garde ses points de vie, sa vue et sa place ;
+   on peut toujours le détruire. Bâtiment de production : la file est en pause et reprend
+   où elle en était (on peut y ajouter des commandes). Défenses (tourelle, bunker, batterie mixte) : ne tirent
+   plus. Centrale : 0 électricité. Laboratoire : plus aucun modèle en service (donc plus d’attaques), recherche en
+   pause ; les deux défenses restent utilisables. Centre de données : ne produit plus. Dépôt de ravitaillement :
+   ne reçoit plus de minerai, les collecteurs vont au dépôt suivant ou au QG. Pompe à pétrole : ne rapporte plus.
+   Batteries Parasol et Zénith : n’interceptent plus et ne fabriquent plus. Radar de veille : ne compte plus. Antenne relais et dépôt de Karsk : plus de bonus aux unités proches.
+   Lanceur de satellites : ne prépare plus rien, ses satellites ne voient plus. Galerie de tir : une galerie déjà
+   ouverte finit son tir, mais ne fabrique plus et ne tire plus (et une galerie fermée est intouchable).
+   **Écart assumé** : la fonction `sourcesDonnees` est verrouillée par les essais du lot 2 et n’a pas été touchée ;
+   une pompe à l’arrêt ou un satellite brouillé continue donc de donner des **données**.
+3. **Protection** : un bâtiment touché est protégé pendant l’effet **et** 90 s après sa fin (le compte de 90 s ne
+   démarre qu’à la fin de l’effet, redémarrage compris). Un bâtiment qui change de camp pendant l’effet (pompe
+   capturée, immeuble) est libéré tout de suite et protégé 90 s.
+4. **Parade physique** : dès que l’attaquant n’a plus aucun modèle en service (laboratoire détruit, à l’arrêt, ou
+   centrales détruites), **toutes** ses attaques en cours s’arrêtent d’un coup, vol et brouillage compris. Un
+   Black-out sur le laboratoire de l’attaquant suffit donc à tout arrêter.
+5. **Cible du vol et du brouillage** : le vol vise un camp, on clique n’importe lequel de ses bâtiments sauf le QG
+   (ce bâtiment est ensuite protégé) ; le brouillage se lance en cliquant un radar de veille ou un lanceur de
+   satellites, et il aveugle tous les radars et satellites du camp. Un seul vol et un seul brouillage à la fois
+   par camp visé. Le vol prend sa part au moment où le collecteur décharge (40 % arrondis, 500 au plus en tout).
+6. **Black-out de zone** : centré sur le bâtiment cliqué (qui doit être vu et attaquable) ; les autres bâtiments
+   ennemis dans les 200 px sont touchés **même non vus**, sauf QG, galeries fermées, chantiers et bâtiments
+   protégés ; le pare-feu est calculé camp par camp.
+7. **Défense retournée** : elle reste un bâtiment de son camp (son camp ne lui tire pas dessus, il doit la
+   redémarrer ou attendre) et tire sur les ennemis de l’attaquant comme si elle lui appartenait.
+8. **Les deux défenses ne demandent qu’un laboratoire fini**, même à l’arrêt ou sans courant, et aucun modèle
+   (sinon un Black-out sur le laboratoire interdirait de se défendre). « Couper un vol » rend la moitié du minerai
+   déjà pris, dans la limite des réserves du voleur.
+9. **Chantier intouchable**, et un bâtiment déjà à l’arrêt ou retourné ne peut pas recevoir une seconde attaque.
+10. **Brouillard** : on ne vise qu’un bâtiment vu à l’instant ; un bâtiment gardé en mémoire ne suffit pas.
+11. **Prix et recharge pris au lancement**, jamais rendus ; la recharge est par camp et par attaque (pas par
+    laboratoire) : deux laboratoires ne doublent pas la cadence.
+12. **Affichage** : boutons d’attaque de 48 px de haut pour tenir à huit dans la fiche ; libellés courts (« Prise
+    de contrôle », « Redémarrer », « Couper un vol ») ; textes des alertes ; seconde ligne rouge dans le cartouche
+    plutôt qu’un indicateur dans la barre du haut ; alerte « à l’arrêt » du lot 1 adaptée pour ne pas compter les
+    black-out comme un manque de courant.
+
+**À savoir pour les lots suivants** : dix-huit textes du moteur sont désormais repris mot pour mot par les
+mutations de la section 12 (dans `multiplicateurPareFeu`, `empechementCibleAttaque`, `empechementAttaque`,
+`lancerAttaque`, `prelevementVol`, `lancerDefenseModele`, `majBatiment`, `majAttaques`, `bilanElectricite`,
+`radarsActifs`, `capturerExtracteur`, `dansAura`) : ne pas les reformuler sans adapter l’essai ; le champ `derive` de `ATTAQUES` attend le lot IA 4 ; l’ordinateur attaquera
+en appelant `executerOrdre(camp, {type:'attaqueModele', id, cle, cibleId})` (lot IA 6), les règles ne supposent
+nulle part que l’attaquant est le joueur ; pour le jeu en ligne (lot IA 7), il faudra deux codes dans
+`CODES_ORDRES` et vérifier que `majAttaques` reste déterministe (elle n’utilise aucun hasard).
+
 ### Lot IA 2 : générations de modèles et sources de données (9 décembre 2026, `?v=64`, non publiée)
 
 Deuxième lot des « bâtiments d’IA » (synthèse § 2), sur la demande du propriétaire de développer la suite lot par

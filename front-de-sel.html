@@ -25,6 +25,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fond);color:var(
 /* Bâtiments d'IA (lot IA 2) : la barre est pleine à 1280 px de large ; électricité, données et modèle sont dans un
    cartouche sous la barre, à droite, hors du flux (sinon Pause, Commandes et Quitter sortaient de l'écran). */
 #hCalcul{position:fixed;top:50px;right:10px;padding:5px 10px;background:var(--panneau);border:1px solid var(--bord);border-radius:6px;z-index:4;font-size:13px}
+/* Lot IA 3 : seconde ligne du cartouche, ce que le camp subit (bâtiments à l'arrêt, vol, brouillage). */
+#hSubi{margin-top:3px;color:var(--alerte);font-size:12px;max-width:300px;text-align:right;white-space:normal}
 #pouvoirs{display:flex;gap:8px}
 button{font:inherit;color:var(--texte);background:var(--bouton);border:1px solid var(--bord);border-radius:6px;cursor:pointer}
 button:hover:not(:disabled){background:var(--boutonSurvol);border-color:#56646f}
@@ -68,6 +70,10 @@ input[type=range]{width:80px;accent-color:var(--accent);vertical-align:middle}
 #actions button.act .c{display:block;color:var(--accent);font-size:12px}
 #actions button.act .n{position:absolute;top:3px;right:6px;font-weight:700;color:var(--ok)}
 #actions .file{width:100%;font-size:12px;color:var(--doux)}
+/* Lot IA 3 : fiche du laboratoire, huit boutons (recherche, cinq attaques, deux défenses) sur trois rangées à
+   1280 × 800 : les boutons d'attaque et de défense sont un peu moins hauts ; les défenses ont un liseré vert. */
+#actions button.act.modele{height:48px}
+#actions button.act.parade{border-color:#4d8a63}
 /* Écrans moyens (1280 × 720 : #actions ne fait que 266 px, entre #infos et la barre de construction) :
    boutons compacts, trois par rangée, pour que la ligne de file d'une caserne ou d'une usine tienne
    sous ses trois boutons ; défilement vertical en dernier recours plutôt que du contenu coupé. */
@@ -343,7 +349,8 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
   <div><span class="lib">Effectifs</span><b id="hPop">0</b></div>
   <div id="hCalcul" hidden><span class="lib">Électricité</span><b id="hElec" title="Électricité des bâtiments d’IA et du modèle : utilisée / produite">0 / 0</b>
    <span class="lib" style="margin-left:10px">Données</span><b id="hDon">0</b>
-   <span class="lib" style="margin-left:10px">Modèle</span><b id="hGen" title="Modèle en service">—</b></div>
+   <span class="lib" style="margin-left:10px">Modèle</span><b id="hGen" title="Modèle en service">—</b>
+   <div id="hSubi" hidden title="Attaques de modèle que vous subissez"></div></div>
   <div id="pouvoirs"></div>
   <div class="esp"></div>
   <button id="bAlliance" class="petit cache">Proposer une alliance</button>
@@ -443,7 +450,7 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
    <label class="surprises"><input type="checkbox" id="modeBrouillard">
     <span><b>Brouillard de guerre</b><span class="expl" id="explBrouillard">La carte est voilée : vous ne voyez que les alentours de vos bâtiments et de vos unités (et ceux de vos coéquipiers). Les bâtiments adverses déjà vus restent marqués en gris. <span id="explBrouillardIA">L’ordinateur, lui, voit toute la carte.</span> Parties en ligne : au choix de l’hôte, dans le salon.</span></span></label>
    <label class="surprises"><input type="checkbox" id="modeCalcul">
-    <span><b>Bâtiments d’IA</b><span class="expl" id="explCalcul">Onglet « IA » dans la barre de construction : centrale, laboratoire d’IA et centres de données. La centrale fournit l’électricité (un peu plus près de l’eau) ; le laboratoire et les centres produisent des données, qui paient les modèles recherchés au laboratoire (trois générations). Deux premiers lots : un modèle ne donne encore aucun avantage en jeu. L’ordinateur ne les construit pas. Hors ligne seulement.</span></span></label>
+    <span><b>Bâtiments d’IA</b><span class="expl" id="explCalcul">Onglet « IA » dans la barre de construction : centrale, laboratoire d’IA et centres de données. La centrale fournit l’électricité (un peu plus près de l’eau) ; le laboratoire et les centres produisent des données, qui paient les modèles recherchés au laboratoire (trois générations). Un modèle en service ouvre, sur la fiche du laboratoire, cinq attaques (black-out, vol de ressources, brouillage, prise de contrôle d’une défense, black-out de zone) et deux défenses. Trois premiers lots : l’ordinateur ne construit pas ces bâtiments et n’attaque pas encore, mais il subit vos attaques. Hors ligne seulement.</span></span></label>
    <label class="surprises reserves"><span><b>Réserves de départ</b><span class="expl">Ce que chaque camp possède en début de partie, ordinateurs compris. De 0 à 2 500. Parties en ligne : au choix de l’hôte, dans le salon.</span></span>
     <select id="reservesDepart" aria-label="Réserves de départ"></select></label>
    <label class="surprises reserves"><span><b>Charge des collecteurs</b><span class="expl">Ce qu’un collecteur rapporte par voyage. À 100, le revenu de tous les camps double : parties plus courtes. Parties en ligne : au choix de l’hôte, dans le salon.</span></span>
@@ -557,35 +564,35 @@ if(/[?&]mission=/.test(location.search)){
      L'ORDRE COMPTE : chaque fichier s'appuie sur ceux qui le précèdent (jeu.js en dernier).
      onerror : un fichier absent est ignoré sans bruit ; le jeu démarre sans lui quand il est facultatif
      (musique, post-traitement, envahisseurs, vignettes), sinon jeu.js affiche le message « Rendu 3D indisponible ». -->
-<script src="musique.js?v=64" onerror="void 0"></script>
-<script src="cartes.js?v=64" onerror="void 0"></script>
-<script src="campagnes/campagnes.js?v=64" onerror="void 0"></script>
-<script src="campagnes/halden-1.js?v=64" onerror="void 0"></script>
-<script src="campagnes/halden-2.js?v=64" onerror="void 0"></script>
-<script src="campagnes/halden-3.js?v=64" onerror="void 0"></script>
-<script src="campagnes/halden-4.js?v=64" onerror="void 0"></script>
-<script src="campagnes/karsk-1.js?v=64" onerror="void 0"></script>
-<script src="campagnes/karsk-2.js?v=64" onerror="void 0"></script>
-<script src="campagnes/karsk-3.js?v=64" onerror="void 0"></script>
-<script src="campagnes/karsk-4.js?v=64" onerror="void 0"></script>
-<script src="r3d-scene.js?v=64" onerror="void 0"></script>
-<script src="r3d-post.js?v=64" onerror="void 0"></script>
-<script src="r3d-brouillard.js?v=64" onerror="void 0"></script>
-<script src="r3d-unites.js?v=64" onerror="void 0"></script>
-<script src="r3d-batiments.js?v=64" onerror="void 0"></script>
-<script src="r3d-effets.js?v=64" onerror="void 0"></script>
-<script src="r3d-aliens.js?v=64" onerror="void 0"></script>
+<script src="musique.js?v=65" onerror="void 0"></script>
+<script src="cartes.js?v=65" onerror="void 0"></script>
+<script src="campagnes/campagnes.js?v=65" onerror="void 0"></script>
+<script src="campagnes/halden-1.js?v=65" onerror="void 0"></script>
+<script src="campagnes/halden-2.js?v=65" onerror="void 0"></script>
+<script src="campagnes/halden-3.js?v=65" onerror="void 0"></script>
+<script src="campagnes/halden-4.js?v=65" onerror="void 0"></script>
+<script src="campagnes/karsk-1.js?v=65" onerror="void 0"></script>
+<script src="campagnes/karsk-2.js?v=65" onerror="void 0"></script>
+<script src="campagnes/karsk-3.js?v=65" onerror="void 0"></script>
+<script src="campagnes/karsk-4.js?v=65" onerror="void 0"></script>
+<script src="r3d-scene.js?v=65" onerror="void 0"></script>
+<script src="r3d-post.js?v=65" onerror="void 0"></script>
+<script src="r3d-brouillard.js?v=65" onerror="void 0"></script>
+<script src="r3d-unites.js?v=65" onerror="void 0"></script>
+<script src="r3d-batiments.js?v=65" onerror="void 0"></script>
+<script src="r3d-effets.js?v=65" onerror="void 0"></script>
+<script src="r3d-aliens.js?v=65" onerror="void 0"></script>
 <!-- Vignettes des boutons (images des modèles 3D) : facultatif, des pictogrammes neutres le remplacent. -->
-<script src="r3d-vignettes.js?v=64" onerror="void 0"></script>
+<script src="r3d-vignettes.js?v=65" onerror="void 0"></script>
 <!-- Multijoueur (reseau.js) : aucun effet au chargement (ni connexion, ni minuteur) ; la bibliothèque MQTT
      n'est téléchargée qu'au moment d'héberger ou de rejoindre une partie. -->
-<script src="reseau.js?v=64" onerror="void 0"></script>
-<script src="sauvegarde.js?v=64" onerror="void 0"></script>
-<script src="jeu.js?v=64" onerror="void 0"></script>
+<script src="reseau.js?v=65" onerror="void 0"></script>
+<script src="sauvegarde.js?v=65" onerror="void 0"></script>
+<script src="jeu.js?v=65" onerror="void 0"></script>
 <!-- Outils de test (verif-missions-moteur.js) : chargés seulement avec ?verif ou &verif dans l'adresse. -->
 <script>
 if(/[?&]verif(=|&|$)/.test(location.search)){
-  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=64'; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=65'; document.body.appendChild(s);
 }
 </script>
 </body>

@@ -258,7 +258,25 @@ const Sauvegarde = (() => {
       if(!Number.isInteger(q.gen) || q.gen < 1 || q.gen >= MODELES.length || q.gen !== C.generation + 1) throw new Error('recherche illisible');
       if(typeof q.reste !== 'number' || !(q.reste > 0) || q.reste > MODELES[q.gen].temps) throw new Error('recherche illisible');
     };
-    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(voirEnt); } }
+    // Attaques des modèles (lot IA 3) : effets en cours sur un bâtiment, bornés. arret (black-out) ou retournee (prise de
+    // contrôle), jamais les deux, jamais sur un QG : {reste, par}, reste de 0 (exclu) à la plus longue durée possible
+    // (durée de la table × le plus fort pare-feu), par = un camp de joueur de la sauvegarde, autre que celui du
+    // bâtiment ; retournee seulement sur une défense retournable. protege : s restantes, de 0 (exclu) à la plus longue
+    // durée d'un effet plus la protection.
+    const campConnu = id => typeof id === 'string' && CAMPS_JOUEURS.includes(id) && Object.prototype.hasOwnProperty.call(r.camps, id);
+    const voirEffets = e => {
+      const A = e.arret, T = e.retournee;
+      if(A !== undefined || T !== undefined){
+        const E = A !== undefined ? A : T;
+        const max = (A !== undefined ? Math.max(ATTAQUES.blackout.duree, ATTAQUES.zone.duree) : ATTAQUES.controle.duree)*PARE_FEU.deux;
+        if(e.est !== 'batiment' || e.type === 'qg' || (A !== undefined && T !== undefined) || !obj(E)) throw new Error('effet d’attaque illisible');
+        if(typeof E.reste !== 'number' || !(E.reste > 0) || E.reste > max || !campConnu(E.par) || E.par === e.camp) throw new Error('effet d’attaque illisible');
+        if(T !== undefined && !ATTAQUES.controle.types.includes(e.type)) throw new Error('effet d’attaque illisible');
+      }
+      if(e.protege !== undefined && (e.est !== 'batiment' || typeof e.protege !== 'number' || !(e.protege > 0)
+        || e.protege > Math.max(ATTAQUES.vol.duree, ATTAQUES.brouillage.duree)*PARE_FEU.deux + PROTECTION_ATTAQUE)) throw new Error('protection illisible');
+    };
+    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(voirEnt); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');
@@ -274,6 +292,25 @@ const Sauvegarde = (() => {
       if(C.donnees !== undefined && (typeof C.donnees !== 'number' || !isFinite(C.donnees) || C.donnees < 0 || C.donnees > CALCUL.donneesMax)) throw new Error('données illisibles');
       // Lot IA 2 : génération acquise, entier de 0 à 3 ; jamais sans stock de données (les deux naissent ensemble).
       if(C.generation !== undefined && (!Number.isInteger(C.generation) || C.generation < 0 || C.generation >= MODELES.length || C.donnees === undefined)) throw new Error('génération illisible');
+      // Lot IA 3 : recharges des attaques et des défenses (clés des deux tables, de 0 exclu à la recharge de la table),
+      // vol subi (voleur connu et autre que soi, durée et total pris bornés), brouillage subi. Jamais sans stock de données.
+      if(C.rechargesModele !== undefined){
+        const R = C.rechargesModele;
+        if(!obj(R) || C.donnees === undefined) throw new Error('recharge de modèle illisible');
+        for(const k of Object.keys(R)){
+          const T = Object.prototype.hasOwnProperty.call(ATTAQUES, k) ? ATTAQUES[k] : Object.prototype.hasOwnProperty.call(DEFENSES_MODELE, k) ? DEFENSES_MODELE[k] : null;
+          if(!T || typeof R[k] !== 'number' || !(R[k] > 0) || R[k] > T.recharge) throw new Error('recharge de modèle illisible');
+        }
+      }
+      if(C.vol !== undefined){
+        const V = C.vol;
+        if(!obj(V) || C.donnees === undefined || !campConnu(V.par) || V.par === id || typeof V.reste !== 'number' || !(V.reste > 0) || V.reste > ATTAQUES.vol.duree*PARE_FEU.deux
+          || !Number.isInteger(V.pris) || V.pris < 0 || V.pris >= ATTAQUES.vol.plafond) throw new Error('vol illisible');
+      }
+      if(C.brouille !== undefined){
+        const Q = C.brouille;
+        if(!obj(Q) || C.donnees === undefined || !campConnu(Q.par) || Q.par === id || typeof Q.reste !== 'number' || !(Q.reste > 0) || Q.reste > ATTAQUES.brouillage.duree*PARE_FEU.deux) throw new Error('brouillage illisible');
+      }
     }
     if(!CAMPS_JOUEURS.some(id => r.camps[id])) throw new Error('aucun camp');
     for(const ev of r.evenements){
@@ -312,7 +349,9 @@ const Sauvegarde = (() => {
     try {
       r = decoder(sv.etat, resoudreStatique, noeuds); controler(r);
       // Sans le réglage, aucun bâtiment d'IA ni stock de données (une sauvegarde modifiée ne doit pas en glisser).
-      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && e.def && e.def.calcul) || Object.keys(r.camps).some(id => r.camps[id].donnees !== undefined || r.camps[id].generation !== undefined)))
+      // (Lot IA 3 : ni effet d'attaque, ni protection, ni recharge, ni vol, ni brouillage.)
+      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && ((e.def && e.def.calcul) || e.arret !== undefined || e.retournee !== undefined || e.protege !== undefined))
+        || Object.keys(r.camps).some(id => { const C = r.camps[id]; return C.donnees !== undefined || C.generation !== undefined || C.rechargesModele !== undefined || C.vol !== undefined || C.brouille !== undefined; })))
         throw new Error('bâtiments d’IA sans le réglage');
     }
     catch(err){ throw new Error('Sauvegarde illisible (' + (err && err.message || err) + ').'); }

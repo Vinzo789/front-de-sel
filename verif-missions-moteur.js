@@ -9451,6 +9451,15 @@ window.testerCollecteurs = testerCollecteurs;
 //  Lot IA 2 (9 décembre 2026, version 64), section 11 : générations de modèles (commande, paiement, recherche, pause,
 //  laboratoire détruit), électricité du modèle (redescente et remontée), sources de données (unités détruites, pompes,
 //  satellites), sauvegarde et refus, jamais en ligne, huit mutations de plus.
+//  Lot IA 3 (10 décembre 2026, version 65), section 12 : attaques et défenses des modèles. Chiffres de la table,
+//  pare-feu (fonction pure et en partie), génération EN SERVICE, paiement et recharge, chaque effet et sa fin (black-out
+//  sur pompe, caserne, défense, centrale, batterie, radar, lanceur, laboratoire ; vol, brouillage, prise de contrôle,
+//  black-out de zone), règles communes (QG, galerie fermée, chantier, déjà touché, protection de 90 s, brouillard,
+//  parade physique), Redémarrer et Couper un vol, sauvegarde, reprise et refus un par un, jamais en ligne ni sans le
+//  réglage, affichage en fonctions pures, seize mutations de plus (chacune fait échouer SON contrôle). Aucune simulation
+//  longue : les durées sont posées à la main. La section a son propre try / finally : une erreur y devient un verdict en
+//  échec, sans empêcher la section 10 ; elle remet option, brouillard, galeries, mode réseau, mode de visée, notifier,
+//  productionCentrale et règle des quais comme elle les a trouvés.
 function testerBatimentsIA(){
   const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
   window.enregistrerVictoire = () => {};
@@ -9458,7 +9467,11 @@ function testerBatimentsIA(){
   const originaux = {notifier:window.notifier, productionCentrale:window.productionCentrale, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite,
     // (lot IA 2) fonctions mutées ou observées par la section 11 et la section 9
     generationServie:window.generationServie, avancerRecherche:window.avancerRecherche, commanderRecherche:window.commanderRecherche, empechementRecherche:window.empechementRecherche,
-    crediterDestruction:window.crediterDestruction, sourcesDonnees:window.sourcesDonnees, tuer:window.tuer, majCalcul:window.majCalcul};
+    crediterDestruction:window.crediterDestruction, sourcesDonnees:window.sourcesDonnees, tuer:window.tuer, majCalcul:window.majCalcul,
+    // (lot IA 3) fonctions mutées par la section 12
+    capturerExtracteur:window.capturerExtracteur, dansAura:window.dansAura,
+    multiplicateurPareFeu:window.multiplicateurPareFeu, empechementCibleAttaque:window.empechementCibleAttaque, empechementAttaque:window.empechementAttaque, lancerAttaque:window.lancerAttaque,
+    prelevementVol:window.prelevementVol, lancerDefenseModele:window.lancerDefenseModele, majBatiment:window.majBatiment, majAttaques:window.majAttaques, radarsActifs:window.radarsActifs};
   const typeUnite = Object.keys(UNITES).find(t => UNITES[t].arme && !UNITES[t].avion && UNITES[t].forme !== 'helico' && !UNITES[t].ouvrier && !UNITES[t].collecteur);
   const grilleTouchee = [];   // [indice, valeur d'origine] des cases d'eau posées pour l'essai
   const lancer = liste => {
@@ -9918,6 +9931,582 @@ function testerBatimentsIA(){
             && B.debit === 2.5 && Math.abs(gain - 31) < 1e-6 && Math.abs(gainI - 1) < 1e-6; }
         finally { window.productionCentrale = P; }
       } }
+    // ---------- 12. Lot IA 3 (9 décembre 2026, version 65) : attaques et défenses des modèles ----------
+    // Chaque bloc pose sa scène à la main (ordinateurs immobiles). L'électricité de la centrale de chaque camp est fixée
+    // par l'essai (prod.J, prod.I), les générations acquises et les longues durées (reste) sont posées à la main : aucune
+    // simulation longue. Tout le reste (ordres, paiement, effets, fins, sauvegarde) est le code du jeu.
+    // Rappel : un effet dont l'attaquant n'a plus aucun modèle en service est levé au pas suivant (parade physique) ; les
+    // scènes qui avancent le temps gardent donc un laboratoire servi à l'attaquant.
+    { const a12 = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, mode:mode, notifier:window.notifier, prodC:window.productionCentrale, places:REGLES_COLLECTE.places};
+      optionCalcul = true; optionBrouillard = false;
+      const prod = {J:20, I:20};
+      const vus = []; let ecoute = false, M12 = null;
+      const typeOuv = Object.keys(UNITES).find(t => UNITES[t].ouvrier && !UNITES[t].arme), typeCol = Object.keys(UNITES).find(t => UNITES[t].collecteur);
+      const typeLent = FACTIONS.karsk.production.caserne.slice().sort((a, b) => UNITES[b].temps - UNITES[a].temps)[0];
+      const proche = (a, b, eps) => typeof a === 'number' && Math.abs(a - b) < (eps || 1e-6);
+      const val = (o, k) => o ? o[k] : undefined;
+      // Scène : duel, une centrale et un laboratoire au joueur (génération acquise gJ) ; de même à l'ordinateur si gI
+      // n'est pas null (null : pas de laboratoire, génération en service 0).
+      const scene = (gJ, gI) => {
+        prod.J = 20; prod.I = 20;
+        lancer(duel); camps.J.reserves = 9000; camps.I.reserves = 9000;
+        poserFini('centrale', 'J'); const lJ = poserFini('laboratoire', 'J'); camps.J.generation = gJ;
+        let lI = null;
+        if(gI !== null){ poserFini('centrale', 'I'); lI = poserFini('laboratoire', 'I'); camps.I.generation = gI; }
+        camps.J.reserves = 9000; camps.I.reserves = 9000;
+        return {lJ, lI};
+      };
+      const pose = (type, camp) => { camps[camp].reserves = 9000; const b = poserFini(type, camp); camps[camp].reserves = 9000; return b; };
+      const unite = (type, camp, x, y, costaud) => { const u = creerUnite(type, camp, x, y); if(!ents.includes(u)) ents.push(u); if(costaud){ u.pvMax = 1e6; u.pv = 1e6; } return u; };
+      // pret : recharges effacées et réserves pleines (sinon un refus dirait « Recharge » avant de dire la règle essayée).
+      const pret = camp => { delete camps[camp].rechargesModele; camps[camp].reserves = 9000; };
+      const att = (camp, lab, cle, cible) => executerOrdre(camp, {type:'attaqueModele', id:lab.id, cle, cibleId:cible ? cible.id : undefined});
+      const par = (camp, lab, cle, cible) => executerOrdre(camp, {type:'defenseModele', id:lab.id, cle, cibleId:cible ? cible.id : undefined});
+      const attP = (camp, lab, cle, cible) => { pret(camp); return att(camp, lab, cle, cible); };
+      const libre = b => { delete b.arret; delete b.retournee; delete b.protege; return b; };
+      const finir = b => { const E = b.arret || b.retournee; if(E) E.reste = 0.04; };   // l'effet finit au pas suivant
+      const ecouter = f => { vus.length = 0; ecoute = true; try { return f(); } finally { ecoute = false; } };
+      const alerteDe = (camp, motif, genre) => vus.filter(v => v[0] === camp && motif.test(v[1]) && (genre === undefined || v[2] === genre));
+      const nomme = (liste, camp) => liste.filter(v => v[1].includes(nomCamp(camp)));
+      const dureeBlackout = (S, cas, gJ, gI) => { camps.J.generation = gJ; if(gI !== null) camps.I.generation = gI; libre(cas);
+        const r = attP('J', S.lJ, 'blackout', cas); return r.ok === true && cas.arret ? cas.arret.reste : String(r.motif); };
+      window.productionCentrale = b => prod[b.camp] !== undefined ? prod[b.camp] : 20;
+      window.notifier = (camp, texte, genre) => { if(ecoute) vus.push([camp, texte, genre]); return a12.notifier(camp, texte, genre); };
+      try {
+        // --- 12.1 Chiffres de la table ---
+        { const A = ATTAQUES, D = DEFENSES_MODELE;
+          const ligne = (k, gen, cout, recharge, duree) => !!A[k] && A[k].gen === gen && A[k].cout === cout && A[k].recharge === recharge && A[k].duree === duree && 'derive' in A[k];
+          verdict('chiffres du cahier (synthèse § 4) : black-out G1 250 réserves, recharge 90 s, 30 s ; vol G2 200, 150 s, 60 s, 40 % plafonné à 500 ; brouillage G2 300, 120 s, 30 s ; prise de contrôle G3 500, 180 s, 25 s (tourelle, bunker, batterie) ; black-out de zone G3 700, 240 s, 20 s, rayon 200 ; champ « derive » présent partout ; Redémarrer 100, recharge 45 s ; Couper un vol 150, 60 s, moitié rendue ; protection 90 s',
+            CLES_ATTAQUES.slice().sort().join(',') === 'blackout,brouillage,controle,vol,zone' && ligne('blackout', 1, 250, 90, 30) && ligne('vol', 2, 200, 150, 60) && A.vol.part === 0.4 && A.vol.plafond === 500
+            && ligne('brouillage', 2, 300, 120, 30) && ligne('controle', 3, 500, 180, 25) && A.controle.types.slice().sort().join(',') === 'batterie,bunker,tourelle' && ligne('zone', 3, 700, 240, 20) && A.zone.rayon === 200
+            && CLES_DEFENSES.slice().sort().join(',') === 'couper,redemarrer' && D.redemarrer.cout === 100 && D.redemarrer.recharge === 45 && D.couper.cout === 150 && D.couper.recharge === 60 && D.couper.rendu === 0.5
+            && PROTECTION_ATTAQUE === 90, [A, D, PROTECTION_ATTAQUE]); }
+        // --- 12.2 Pare-feu ---
+        verdict('pare-feu (fonction pure) : attaquant en dessous de la cible ×0,5 ; à égalité ×1 ; une génération au-dessus ×1,5 ; deux ou trois au-dessus ×2 (écarts de −3 à +3)', ctrlPareFeu() === true);
+        { const S = scene(1, null), cas = pose('caserne', 'I');
+          const g0 = generationEnService('I'), sans = [1, 2, 3].map(g => dureeBlackout(S, cas, g, null)).join(' ');
+          verdict('pare-feu en partie, cible sans laboratoire (génération en service 0) : le black-out de 30 s dure 45 s lancé par un G1, 60 s par un G2 ou un G3', g0 === 0 && sans === '45 60 60', [g0, sans]); }
+        { const S = scene(1, 1), cas = pose('caserne', 'I');
+          const couples = [[1, 1], [2, 2], [3, 3], [1, 2], [1, 3], [2, 3], [2, 1], [3, 2], [3, 1]];
+          const avec = couples.map(k => k[0] + '/' + k[1] + '=' + dureeBlackout(S, cas, k[0], k[1])).join(' ');
+          ecouter(() => dureeBlackout(S, cas, 2, 1));
+          verdict('pare-feu en partie, cible avec laboratoire (attaquant/cible) : à égalité 30 s ; attaquant en dessous 15 s ; une génération au-dessus 45 s ; deux au-dessus 60 s ; l’attaquant lit le multiplicateur (« ×1,5 »)',
+            avec === '1/1=30 2/2=30 3/3=30 1/2=15 1/3=15 2/3=15 2/1=45 3/2=45 3/1=60' && alerteDe('J', /×1,5/, 'succes').length === 1, [avec, vus.slice()]); }
+        // --- 12.3 Génération EN SERVICE, paiement, recharge ---
+        { const S = scene(3, null), lJ = S.lJ, C = camps.J, cas = pose('caserne', 'I'), bk = pose('bunker', 'I'), us = pose('usine', 'I'), ceJ = dernier('J', 'centrale');
+          prod.J = 3; pret('J');
+          const g = generationEnService('J'), acq = generationAcquise('J');
+          const rV = att('J', lJ, 'vol', cas), rC = att('J', lJ, 'controle', bk), rZ = att('J', lJ, 'zone', cas), bouton = empechementAttaque(lJ, 'vol'), res1 = C.reserves;
+          const rien1 = !camps.I.vol && !bk.retournee && !cas.arret && !C.rechargesModele;
+          const rB = att('J', lJ, 'blackout', cas);
+          verdict('génération EN SERVICE : G3 acquise mais du courant pour la G1 seulement (laboratoire 2 + modèle 1) : vol, prise de contrôle et black-out de zone refusés sans rien prélever (« il faut un modèle de génération 2 / 3 en service », le bouton dit la même raison), black-out accepté',
+            g === 1 && acq === 3 && [rV, rC, rZ].every(r => r.ok === false) && /génération 2 en service/.test(rV.motif) && /G1/.test(rV.motif) && /génération 3 en service/.test(rC.motif) && /génération 3 en service/.test(rZ.motif)
+            && bouton === rV.motif && res1 === 9000 && rien1 && rB.ok === true && !!cas.arret && C.reserves === 8750, {g, acq, rV, rC, rZ, rB, res1});
+          libre(cas); pret('J'); prod.J = 20;
+          lJ.arret = {reste:10, par:'I'}; const gA = generationEnService('J'), rA = att('J', lJ, 'blackout', cas); delete lJ.arret;
+          prod.J = 1; const gS = generationEnService('J'), rS = att('J', lJ, 'blackout', cas); prod.J = 20;
+          lJ.enCours = true; const rT = att('J', lJ, 'blackout', cas); lJ.enCours = false;
+          const rX = att('J', lJ, 'constructor', cas), rN = att('J', ceJ, 'blackout', cas), rO = att('I', lJ, 'blackout', cas);
+          verdict('rien ne part, rien n’est prélevé : laboratoire à l’arrêt (génération en service 0), laboratoire sans courant (« en service : aucun »), laboratoire en chantier, attaque inconnue, ordre donné à une centrale, laboratoire d’un autre camp',
+            gA === 0 && rA.ok === false && rA.motif === MOTIF_LABO_ARRET && gS === 0 && rS.ok === false && /génération 1 en service/.test(rS.motif) && /aucun/.test(rS.motif) && rT.ok === false && rX.ok === false && /inconnue/.test(rX.motif)
+            && rN.ok === false && rO.ok === false && C.reserves === 9000 && camps.I.reserves === 9000 && !cas.arret && !C.rechargesModele, {gA, rA, gS, rS, rT, rX, rN, rO});
+          C.reserves = 249; const r1 = att('J', lJ, 'blackout', cas), a1 = C.reserves, e1 = !cas.arret && !C.rechargesModele;
+          C.reserves = 250; const r2 = att('J', lJ, 'blackout', cas), a2 = C.reserves, d2 = val(cas.arret, 'reste'), c2 = val(C.rechargesModele, 'blackout');
+          verdict('paiement : avec 249 de réserves le black-out est refusé (réserves insuffisantes), rien de prélevé ni de posé ; avec 250 il part : 250 prélevés tout de suite, recharge de 90 s, bâtiment à l’arrêt 60 s (G3 contre un camp sans modèle)',
+            r1.ok === false && r1.motif === MOTIF_RESERVES && r1.code === 'reserves' && a1 === 249 && e1 && r2.ok === true && a2 === 0 && d2 === 60 && c2 === 90, {r1, a1, r2, a2, d2, c2});
+          C.reserves = 9000; const r3 = att('J', lJ, 'blackout', bk), a3 = C.reserves; avancer(1);
+          const c3 = val(C.rechargesModele, 'blackout'), r4 = att('J', lJ, 'blackout', bk), r5 = att('J', lJ, 'vol', us), c5 = val(C.rechargesModele, 'vol');
+          if(C.rechargesModele) C.rechargesModele.blackout = 0.04; avancer(0.1);
+          const R6 = C.rechargesModele, sansBlackout = !!R6 && !('blackout' in R6) && proche(R6.vol, 149.9), r6 = att('J', lJ, 'blackout', bk);
+          if(C.rechargesModele){ C.rechargesModele.blackout = 0.04; C.rechargesModele.vol = 0.04; } avancer(0.1);
+          verdict('recharge : pendant les 90 s un second black-out est refusé sans rien prélever (« Recharge : encore 90 s », puis 89 s une seconde plus tard) ; une autre attaque reste disponible (vol, sa propre recharge de 150 s) ; la recharge finie, sa clé disparaît et l’attaque repart ; toutes finies, le champ du camp disparaît',
+            r3.ok === false && /Recharge : encore 90 s/.test(r3.motif) && a3 === 9000 && proche(c3, 89) && r4.ok === false && /encore 89 s/.test(r4.motif) && r5.ok === true && c5 === 150 && sansBlackout && r6.ok === true && !!bk.arret
+            && C.rechargesModele === undefined, {r3, a3, c3, r4, r5, c5, R6, r6, fin:C.rechargesModele}); }
+        // --- 12.4 Chaque effet et sa fin ---
+        { const S = scene(3, null), lJ = S.lJ, I = camps.I;
+          // Pompe à pétrole d'abord : aucun autre revenu n'a encore pu arriver.
+          const pp = caseLibre('extracteur', 'I'), pompe = creerBatiment('extracteur', 'I', pp[0], pp[1], true); if(!ents.includes(pompe)) ents.push(pompe);
+          pompe.revenuT = EXTRACTEUR.periode - 0.1;
+          const rP = attP('J', lJ, 'blackout', pompe), i0 = I.reserves; avancer(0.5); const i1 = I.reserves, t1 = pompe.revenuT;
+          finir(pompe); avancer(0.3); const i2 = I.reserves;
+          verdict('black-out sur une pompe à pétrole : plus de revenu, son horloge est figée ; à la fin le revenu reprend (+10 au terme de la période)',
+            rP.ok === true && i1 === i0 && t1 === EXTRACTEUR.periode - 0.1 && i2 === i0 + EXTRACTEUR.revenu && !pompe.arret, {rP, i0, i1, t1, i2});
+          // Caserne : production figée puis reprise ; alerte au camp visé, qui nomme l'attaquant.
+          const cas = pose('caserne', 'I'); commander(cas, typeLent); avancer(1);
+          const p0 = cas.prodT; ecouter(() => attP('J', lJ, 'blackout', cas));
+          const d0 = val(cas.arret, 'reste'), alI = nomme(alerteDe('I', /Black-out/, 'alerte'), 'J').filter(v => v[1].includes(cas.def.nom)).length, alJ = alerteDe('J', /Black-out/, 'succes').length;
+          avancer(2); const p1 = cas.prodT, d1 = val(cas.arret, 'reste'), fiche = ligneEtatAttaque(cas);
+          finir(cas); avancer(0.1); const fin = {arret:cas.arret, protege:cas.protege}; avancer(1); const p2 = cas.prodT;
+          verdict('black-out sur une caserne : 60 s (G3 contre un camp sans modèle), la production est figée (rien ne s’ajoute en 2 s), le camp visé est prévenu une fois et l’alerte nomme l’attaquant et le bâtiment, l’attaquant a son accusé ; à la fin la production reprend là où elle était et le bâtiment est protégé 90 s',
+            p0 > 0.9 && d0 === 60 && alI === 1 && alJ === 1 && p1 === p0 && proche(d1, 58) && /^À l’arrêt/.test(fiche || '') && fin.arret === undefined && fin.protege > 89.9 && fin.protege <= 90 && p2 > p0 + 0.9 && cas.file.length === 1,
+            {p0, d0, alI, alJ, p1, d1, fiche, fin, p2, vus:vus.slice()});
+          // Défense : elle lâche sa cible et ne tire plus.
+          const bk = pose('bunker', 'I'), uJ = unite(typeOuv, 'J', bk.x + 70, bk.y, true); avancer(2);
+          const c0 = bk.cible, t0 = bk.tirT, rB = attP('J', lJ, 'blackout', bk), c1 = bk.cible; avancer(2); const c2 = bk.cible, t1b = bk.tirT;
+          finir(bk); avancer(2); const c3 = bk.cible, t2 = bk.tirT;
+          verdict('black-out sur une défense (bunker) : elle lâche sa cible tout de suite et ne tire plus pendant l’effet ; à la fin elle reprend sa cible et tire de nouveau',
+            c0 === uJ && t0 > 0 && rB.ok === true && c1 === null && c2 === null && t1b === t0 && c3 === uJ && t2 > t1b, {c0:val(c0, 'id'), t0, rB, c1:val(c1, 'id'), c2:val(c2, 'id'), t1b, c3:val(c3, 'id'), t2});
+          // Centrale : plus d'électricité.
+          const ceI = pose('centrale', 'I'), e0 = bilanElectricite('I').produit, rE = attP('J', lJ, 'blackout', ceI), e1 = bilanElectricite('I').produit; finir(ceI); avancer(0.1); const e2 = bilanElectricite('I').produit;
+          verdict('black-out sur une centrale : elle ne produit plus rien (électricité du camp 0) ; à la fin elle produit de nouveau', e0 === 20 && rE.ok === true && e1 === 0 && e2 === 20, {e0, rE, e1, e2});
+          // Batterie antimissile, radars, lanceur de satellites.
+          const para = pose('parasol', 'I'), r1 = pose('radar', 'I'), r2 = pose('radar', 'I'), lan = pose('lanceur', 'I'), us = pose('usine', 'I');
+          para.para.fab = 1; para.para.fabT = 10; lan.sat.fab = 1; lan.sat.fabT = 10; avancer(1);
+          const f0 = [para.para.fabT, lan.sat.fabT], bat0 = batterieDe('I'), n0 = radarsActifs('I');
+          const ra = attP('J', lJ, 'blackout', para), rb = attP('J', lJ, 'blackout', r1), rc = attP('J', lJ, 'blackout', lan); avancer(1);
+          const f1 = [para.para.fabT, lan.sat.fabT], bat1 = batterieDe('I'), n1 = radarsActifs('I');
+          [para, r1, lan].forEach(finir); avancer(0.1); avancer(1);
+          const f2 = [para.para.fabT, lan.sat.fabT], bat2 = batterieDe('I'), n2 = radarsActifs('I');
+          verdict('black-out sur une batterie Parasol, un radar de veille et un lanceur de satellites : la batterie est hors service et sa fabrication figée, le radar ne compte plus (1 sur 2), la préparation du satellite est figée ; à la fin tout reprend',
+            proche(f0[0], 9) && proche(f0[1], 9) && bat0 === para && n0 === 2 && [ra, rb, rc].every(r => r.ok === true) && f1[0] === f0[0] && f1[1] === f0[1] && bat1 === null && n1 === 1
+            && f2[0] < f0[0] - 0.9 && f2[1] < f0[1] - 0.9 && bat2 === para && n2 === 2, {f0, n0, ra, rb, rc, f1, bat1:val(bat1, 'id'), n1, f2, n2});
+          // Brouillage : radars du camp aveugles, radars et lanceur protégés ; cible d'un autre genre refusée.
+          const rU = attP('J', lJ, 'brouillage', us), sansBrouille = !I.brouille && camps.J.reserves === 9000;
+          ecouter(() => attP('J', lJ, 'brouillage', r2));
+          const Q = I.brouille, q0 = Q && {par:Q.par, reste:Q.reste}, n3 = radarsActifs('I'), ch3 = chancesInterception('I'), pr = [r1.protege, r2.protege, lan.protege, para.protege];
+          const alQ = nomme(alerteDe('I', /Brouillage/, 'alerte'), 'J').length;
+          delete r1.protege; const rDeja = attP('J', lJ, 'brouillage', r1), payeDeja = camps.J.reserves;
+          avancer(1); const q1 = val(I.brouille, 'reste');
+          if(I.brouille) I.brouille.reste = 0.04; ecouter(() => avancer(0.1));
+          verdict('brouillage : refusé sur un bâtiment qui n’est ni radar ni lanceur (rien de prélevé) ; sur un radar, tous les radars du camp sont aveugles 60 s (0 radar en service, chances de la batterie au plancher), le camp visé est prévenu et l’attaquant nommé, radars et lanceur protégés 60 + 90 s ; un second brouillage est refusé (« déjà brouillé ») ; à la fin les radars comptent de nouveau',
+            rU.ok === false && rU.motif === MOTIF_CIBLE_VEILLE && sansBrouille && !!q0 && q0.par === 'J' && q0.reste === 60 && n3 === 0 && ch3 === chancesDepuisRadars(0) && pr[0] === 150 && pr[1] === 150 && pr[2] === 150 && pr[3] !== 150 && alQ === 1
+            && rDeja.ok === false && rDeja.motif === MOTIF_DEJA_BROUILLE && payeDeja === 9000 && proche(q1, 59) && !I.brouille && radarsActifs('I') === 2 && alerteDe('I', /Brouillage/, 'succes').length === 1,
+            {rU, q0, n3, ch3, pr, alQ, rDeja, q1, fin:I.brouille, n:radarsActifs('I'), vus:vus.slice()}); }
+        // Laboratoire : plus aucun modèle en service, recherche en pause, centres arrêtés, la bonne cause dite.
+        { const S = scene(3, 2), lJ = S.lJ, lI = S.lI, I = camps.I, ceI = pose('centreDonnees', 'I'); lI.recherche = {gen:3, reste:50}; avancer(0.5);
+          const B0 = bilanElectricite('I'), q0 = lI.recherche.reste;
+          ecouter(() => { attP('J', lJ, 'blackout', lI); avancer(2); });
+          const B1 = bilanElectricite('I'), q1 = lI.recherche.reste, d1 = val(lI.arret, 'reste'), don1 = I.donnees, bouton = empechementAttaque(lI, 'blackout'); avancer(1); const don2 = I.donnees;
+          const alertes = alerteDe('I', /./, 'alerte'), nBO = nomme(alertes.filter(v => /Black-out/.test(v[1])), 'J').length, nCause = alertes.filter(v => /subit un black-out/.test(v[1])).length,
+            nFaux = alertes.filter(v => /électricité insuffisante|Modèle/.test(v[1])).length;
+          finir(lI); avancer(0.1); avancer(1); const B2 = bilanElectricite('I'), q2 = lI.recherche.reste;
+          verdict('black-out sur le laboratoire (G3 contre G2 : 45 s) : plus aucun modèle en service (génération 0, la G2 reste acquise), recherche en pause, centre de données arrêté, plus aucune donnée produite, ses propres attaques impossibles ; une alerte nomme l’attaquant, une autre dit la cause des arrêts (« le laboratoire d’IA subit un black-out »), aucune ne parle d’électricité ni de modèle redescendu ; à la fin tout repart',
+            B0.generation === 2 && B0.servis.has(ceI.id) && B0.debit > 0 && proche(d1, 43) && B1.generation === 0 && B1.acquise === 2 && B1.laboCoupe === true && B1.coupes === 1 && B1.arrets === 2 && B1.labo === true && B1.debit === 0 && !B1.servis.has(ceI.id)
+            && q1 === q0 && don2 === don1 && bouton === MOTIF_LABO_ARRET && nBO === 1 && nCause === 1 && nFaux === 0 && !lI.arret && B2.generation === 2 && B2.servis.has(ceI.id) && q2 < q0 - 0.9,
+            {B0, q0, B1, q1, d1, don1, don2, bouton, nBO, nCause, nFaux, B2, q2, vus:vus.slice()}); }
+        // Vol de ressources.
+        { const S = scene(2, null), lJ = S.lJ, J = camps.J, I = camps.I, cas = pose('caserne', 'I'), us = pose('usine', 'I'), qg = qgDe('I');
+          ecouter(() => attP('J', lJ, 'vol', cas));
+          const V0 = I.vol && {par:I.vol.par, reste:I.vol.reste, pris:I.vol.pris}, paye = J.reserves, rch = val(J.rechargesModele, 'vol'), alV = nomme(alerteDe('I', /Vol de ressources/, 'alerte'), 'J').length;
+          const rQG = attP('J', lJ, 'vol', qg), r2 = attP('J', lJ, 'vol', us), res2 = J.reserves;
+          verdict('vol de ressources (G2 contre un camp sans modèle : 120 s) : 200 prélevés, recharge 150 s, le camp visé est prévenu et l’attaquant nommé, le bâtiment visé est protégé 120 + 90 s ; pas sur le QG ; un second vol contre le même camp est refusé sans rien prélever',
+            !!V0 && V0.par === 'J' && V0.reste === 120 && V0.pris === 0 && paye === 8800 && rch === 150 && alV === 1 && cas.protege === 210 && !cas.arret && rQG.ok === false && rQG.motif === MOTIF_CIBLE_QG
+            && r2.ok === false && r2.motif === MOTIF_VOL_EN_COURS && res2 === 9000, {V0, paye, rch, alV, protege:cas.protege, rQG, r2});
+          const j0 = J.reserves, q1 = prelevementVol('I', 100), q2 = prelevementVol('I', 33), q3 = prelevementVol('I', 1), q4 = prelevementVol('I', 0), q5 = prelevementVol('I', -5), q6 = prelevementVol('J', 100);
+          verdict('part volée (fonction du moteur) : 40 % d’un déchargement, arrondie à l’entier (100 → 40, 33 → 13, 1 → 0), rien pour un gain nul ou négatif, rien contre un camp qui n’est pas volé ; versée tout de suite au voleur et comptée dans le total',
+            q1 === 40 && q2 === 13 && q3 === 0 && q4 === 0 && q5 === 0 && q6 === 0 && J.reserves === j0 + 53 && val(I.vol, 'pris') === 53, {q1, q2, q3, q4, q5, q6, gain:J.reserves - j0, pris:val(I.vol, 'pris')});
+          // Par un vrai collecteur (sans quai réservé : il décharge dès qu'il est au dépôt).
+          REGLES_COLLECTE.places = false;
+          { const col = unite(typeCol, 'I', qg.x, qg.y + qg.rayon + 12, false); col.charge = col.def.capacite; col.ordre = ordreRecolte(noeuds.find(n => n.reste > 0) || null); col.ordre.retour = true;
+            const gain = Math.round(col.def.capacite*etatIA('I').revenu), part = Math.round(gain*0.4), iA = I.reserves, jA = J.reserves, pA = val(I.vol, 'pris');
+            for(let k = 0; k < 160 && col.charge > 0; k++) miseAJour(0.05);
+            verdict('vol par un vrai collecteur : à son déchargement, 40 % du minerai vont au voleur, le reste à son camp',
+              col.charge === 0 && part > 0 && val(I.vol, 'pris') === pA + part && J.reserves === jA + part && I.reserves === iA + gain - part, {charge:col.charge, gain, part, pris:val(I.vol, 'pris'), dJ:J.reserves - jA, dI:I.reserves - iA});
+            tuer(col, null); }   // (retiré : il ne doit pas décharger de nouveau pendant les essais de fin du vol)
+          REGLES_COLLECTE.places = a12.places;
+          { const col2 = unite(typeCol, 'I', qg.x, qg.y + qg.rayon + 12, false), d0 = depotProche(col2); let d1 = d0;
+            if(d0){ d0.arret = {reste:5, par:'J'}; d1 = depotProche(col2); delete d0.arret; }
+            verdict('dépôt à l’arrêt (état posé à la main) : un collecteur ne le prend plus pour dépôt', !!d0 && d1 !== d0, [val(d0, 'id'), val(d1, 'id')]); tuer(col2, null); }
+          // Plafond, puis fin à la durée.
+          if(I.vol) I.vol.pris = 480;
+          const j1 = J.reserves, q7 = ecouter(() => prelevementVol('I', 100)), finPlafond = !I.vol, alP = [alerteDe('I', /480|500/).length, alerteDe('J', /500/).length], q8 = prelevementVol('I', 100);
+          verdict('plafond du vol : à 480 déjà pris, un déchargement de 100 ne donne que 20 (500 au plus), le vol s’arrête aussitôt et les deux camps sont prévenus du total ; ensuite plus rien n’est pris',
+            q7 === 20 && J.reserves === j1 + 20 && finPlafond && alP[0] >= 1 && alP[1] >= 1 && q8 === 0, {q7, gain:J.reserves - j1, finPlafond, alP, q8, vus:vus.slice()});
+          const r3 = attP('J', lJ, 'vol', us); avancer(1); const reste1 = val(I.vol, 'reste');
+          if(I.vol){ I.vol.reste = 0.04; I.vol.pris = 77; }
+          ecouter(() => avancer(0.1));
+          verdict('fin du vol à la durée : le temps se décompte (120 s, 119 s une seconde plus tard) ; à zéro le vol s’arrête, les deux camps lisent le total pris (77)',
+            r3.ok === true && proche(reste1, 119) && !I.vol && alerteDe('I', /77/).length === 1 && alerteDe('J', /77/).length === 1 && prelevementVol('I', 100) === 0, {r3, reste1, fin:I.vol, vus:vus.slice()}); }
+        // Prise de contrôle.
+        { const S = scene(3, null), lJ = S.lJ, J = camps.J, bk = pose('bunker', 'I'), cas = pose('caserne', 'I');
+          const uI = unite(typeOuv, 'I', bk.x - 34, bk.y, true), uJ = unite(typeOuv, 'J', bk.x + 60, bk.y, true); avancer(2);
+          const c0 = bk.cible, pI0 = uI.pv;
+          const rCas = attP('J', lJ, 'controle', cas), sansCas = !cas.retournee && J.reserves === 9000;
+          ecouter(() => attP('J', lJ, 'controle', bk));
+          const R0 = bk.retournee && {par:bk.retournee.par, reste:bk.retournee.reste}, c1 = bk.cible, paye = J.reserves, alC = nomme(alerteDe('I', /contrôle/i, 'alerte'), 'J').length, rDeja = attP('J', lJ, 'blackout', bk);
+          avancer(2); const c2 = bk.cible, pI1 = uI.pv, campPendant = bk.camp, fiche = ligneEtatAttaque(bk);
+          finir(bk); ecouter(() => avancer(0.5)); const pI2 = uI.pv, finC = {ret:bk.retournee, protege:bk.protege}; avancer(1.5); const c3 = bk.cible, pI3 = uI.pv;
+          const tou = pose('tourelle', 'I'), bat = pose('batterie', 'I'); pret('J'); const autres = [empechementAttaque(lJ, 'controle', tou), empechementAttaque(lJ, 'controle', bat)];
+          verdict('prise de contrôle (G3 contre un camp sans modèle : 50 s) : refusée sur une caserne (« tourelle, bunker ou batterie mixte », rien de prélevé) ; sur un bunker, 500 prélevés, le camp visé est prévenu et l’attaquant nommé ; le bunker lâche l’unité de l’attaquant, vise et blesse une unité de son propre camp, sans changer de camp ; il ne peut pas subir une autre attaque pendant ce temps',
+            c0 === uJ && rCas.ok === false && rCas.motif === MOTIF_CIBLE_DEFENSE && sansCas && !!R0 && R0.par === 'J' && R0.reste === 50 && c1 === null && paye === 8500 && alC === 1 && rDeja.ok === false && rDeja.motif === MOTIF_CIBLE_TOUCHEE
+            && !!c2 && c2.camp === 'I' && c2.est === 'unite' && pI1 < pI0 && campPendant === 'I' && !!fiche && fiche.includes(nomCamp('J')) && !/^À l’arrêt/.test(fiche),
+            {c0:val(c0, 'id'), rCas, R0, c1:val(c1, 'id'), paye, alC, rDeja, c2:val(c2, 'id'), uI:uI.id, uJ:uJ.id, pI0, pI1, campPendant, fiche});
+          verdict('fin de la prise de contrôle : la défense revient à son camp (prévenu), elle est protégée 90 s, ne blesse plus les siens et retire sur l’ennemi ; tourelle et batterie mixte sont aussi des cibles acceptées',
+            finC.ret === undefined && finC.protege > 89 && finC.protege <= 90 && alerteDe('I', /contrôle/i, 'succes').length === 1 && pI3 >= pI2 && c3 === uJ && autres[0] === null && autres[1] === null,
+            {finC, pI2, pI3, c3:val(c3, 'id'), autres, vus:vus.slice()}); }
+        // Black-out de zone.
+        { const S = scene(3, null), lJ = S.lJ, J = camps.J, qg = qgDe('I');
+          const T = pose('caserne', 'I'), A = pose('usine', 'I'), B = pose('caserne', 'I'), Ch = pose('caserne', 'I'), P = pose('radar', 'I'), D = pose('radar', 'I'), G = pose('terrier', 'I'), Jb = pose('caserne', 'J');
+          const uI = unite(typeOuv, 'I', 0, 0, true), place = (e, dx, dy) => { e.x = T.x + dx; e.y = T.y + dy; };
+          T.x = qg.x + 150; T.y = qg.y;
+          place(A, 200, 0); place(B, 0, 201); place(Ch, 0, -100); Ch.enCours = true; place(P, 100, 100); P.protege = 30; place(D, -100, 100); D.arret = {reste:5, par:'J'};
+          place(G, 60, -60); place(Jb, -60, -60); place(uI, 30, 30);
+          const dans = e => Math.hypot(e.x - T.x, e.y - T.y) <= 200;
+          const attendus = ents.filter(e => e.est === 'batiment' && !e.mort && e.camp === 'I' && e !== qg && !e.enCours && !galerieFermee(e) && !(e.protege > 0) && !e.arret && !e.retournee && dans(e));
+          pret('J'); const mQG = empechementAttaque(lJ, 'zone', qg), mP = empechementAttaque(lJ, 'zone', P);
+          ecouter(() => attP('J', lJ, 'zone', T));
+          const touches = ents.filter(e => e.arret && e.arret.par === 'J' && e.arret.reste === 40);
+          const alZ = nomme(alerteDe('I', /zone/i, 'alerte'), 'J').filter(v => v[1].includes(attendus.length + ' bâtiment')).length;
+          verdict('black-out de zone (G3 contre un camp sans modèle : 40 s) : 700 prélevés, recharge 240 s ; touchés : le bâtiment visé et ceux à 200 px au plus (200 px oui, 201 px non) ; épargnés : le QG, une galerie fermée, un chantier, un bâtiment protégé (sa protection reste), un bâtiment déjà touché (sa durée reste), un bâtiment de l’attaquant, une unité ; l’alerte nomme l’attaquant et compte les bâtiments',
+            mQG === MOTIF_CIBLE_QG && /protégé/.test(mP || '') && dans(qg) && dans(G) && galerieFermee(G) && val(T.arret, 'reste') === 40 && val(A.arret, 'reste') === 40 && !B.arret && !Ch.arret && !P.arret && P.protege === 30 && val(D.arret, 'reste') === 5
+            && !G.arret && !qg.arret && !Jb.arret && !uI.arret && attendus.includes(T) && attendus.includes(A) && touches.length === attendus.length && touches.every(e => attendus.includes(e)) && J.reserves === 8300
+            && val(J.rechargesModele, 'zone') === 240 && alZ === 1, {mQG, mP, touches:touches.map(e => e.id), attendus:attendus.map(e => e.id), T:T.id, A:A.id, reserves:J.reserves, alZ, vus:vus.slice()});
+          finir(T); avancer(0.1);
+          verdict('fin du black-out de zone : chaque bâtiment a sa propre durée (celui qui finit est protégé 90 s, son voisin reste à l’arrêt)', !T.arret && T.protege > 89.9 && proche(val(A.arret, 'reste'), 39.9), [T.protege, A.arret]); }
+        // --- 12.5 Règles communes ---
+        { const S = scene(1, null), lJ = S.lJ, J = camps.J, qg = qgDe('I'), cas = pose('caserne', 'I'), us = pose('usine', 'I'), ch = pose('caserne', 'I'), G = pose('terrier', 'I'), amiJ = pose('caserne', 'J'); ch.enCours = true;
+          const uI = unite(typeOuv, 'I', cas.x + 80, cas.y, true), neutre = ents.find(e => e.est === 'batiment' && !e.mort && e.camp === 'N');
+          // essai : le motif du refus, à condition que rien n'ait été prélevé ni posé.
+          const essai = cible => { pret('J'); const r = att('J', lJ, 'blackout', cible); return r.ok === false && J.reserves === 9000 && !J.rechargesModele ? r.motif : 'accepté ou payé'; };
+          const m = {qg:essai(qg), gal:essai(G), ch:essai(ch), ami:essai(amiJ), labo:essai(lJ), unite:essai(uI), inconnu:essai({id:999999}), sans:essai(null), neutre:neutre ? essai(neutre) : MOTIF_CIBLE_ENNEMIE};
+          verdict('cibles refusées sans rien prélever : le QG (« hors d’atteinte »), une galerie fermée, un chantier ; un de ses propres bâtiments, un bâtiment neutre, une unité, un numéro inconnu, aucune cible (« visez un bâtiment ennemi »)',
+            m.qg === MOTIF_CIBLE_QG && m.gal === MOTIF_CIBLE_GALERIE && m.ch === MOTIF_CIBLE_CHANTIER && [m.ami, m.labo, m.unite, m.inconnu, m.sans, m.neutre].every(x => x === MOTIF_CIBLE_ENNEMIE)
+            && ![qg, G, ch, amiJ, lJ].some(b => b.arret) && !uI.arret, m);
+          { const og = optionGaleries; let ouverte = 'x', tir = null;
+            optionGaleries = true;
+            try { G.gal.t0 = temps; pret('J'); ouverte = empechementAttaque(lJ, 'blackout', G); G.arret = {reste:5, par:'J'}; tir = empechementTirGalerie(G, G.x, G.y); }
+            finally { delete G.arret; G.gal.t0 = null; optionGaleries = og; }
+            verdict('galerie ouverte (en plein cycle de tir) : elle peut être touchée, et une galerie à l’arrêt refuse l’ordre de tir (« à l’arrêt ») ; refermée, elle est de nouveau intouchable',
+              ouverte === null && /à l’arrêt/.test(tir || '') && essai(G) === MOTIF_CIBLE_GALERIE, [ouverte, tir]); }
+          const r1 = attP('J', lJ, 'blackout', cas), d1 = val(cas.arret, 'reste'), m2 = essai(cas);
+          us.retournee = {reste:5, par:'J'}; const m3 = essai(us); delete us.retournee;
+          finir(cas); avancer(0.1); const p0 = cas.protege; avancer(1); const p1 = cas.protege, m4 = essai(cas);
+          cas.protege = 1; const m5 = essai(cas);
+          cas.protege = 0.04; avancer(0.1); const sansChamp = !('protege' in cas), r6 = attP('J', lJ, 'blackout', cas);
+          verdict('bâtiment déjà touché (à l’arrêt ou retourné) : refusé ; protection : 90 s à partir de la fin de l’effet, qui se décomptent (attaque refusée « protégé encore 89 s », et encore à 1 s de la fin) ; les 90 s passées, le champ disparaît et l’attaque est de nouveau acceptée',
+            r1.ok === true && d1 === 45 && m2 === MOTIF_CIBLE_TOUCHEE && m3 === MOTIF_CIBLE_TOUCHEE && p0 > 89.9 && p0 <= 90 && proche(p1, p0 - 1) && /protégé encore 89 s/.test(m4 || '') && /protégé encore 1 s/.test(m5 || '')
+            && sansChamp && r6.ok === true && !!cas.arret, {r1, d1, m2, m3, p0, p1, m4, m5, sansChamp, r6});
+          us.protege = 30; us.arret = {reste:10, par:'J'}; avancer(1);
+          verdict('la protection ne se décompte pas pendant l’effet (elle court après lui)', us.protege === 30 && proche(val(us.arret, 'reste'), 9), [us.protege, us.arret]); }
+        // Brouillard de guerre coché : un bâtiment vu à l'instant, pas un souvenir.
+        { optionBrouillard = true;
+          try {
+            const S = scene(3, null), lJ = S.lJ, J = camps.J, qg = qgDe('I'), cas = pose('caserne', 'I'), lan = pose('lanceur', 'I'), rad = pose('radar', 'I'), q = equipeDe('J'); lan.sat.stock = 2;
+            const vu0 = [cas, lan, rad, qg].map(b => cibleVueParCamp('J', b));
+            pret('J'); const r1 = att('J', lJ, 'blackout', cas), r2 = att('J', lJ, 'blackout', qg), res1 = J.reserves, rech1 = J.rechargesModele;
+            (memoireVue[q] || (memoireVue[q] = {}))[cas.id] = souvenirDe(cas);
+            const connue = cibleConnue('J', cas), r3 = att('J', lJ, 'blackout', cas), res3 = J.reserves;
+            const ecl = unite(typeOuv, 'J', cas.x + 60, cas.y, true), voir = b => { ecl.x = b.x + 60; ecl.y = b.y; };
+            const vu1 = cibleVueParCamp('J', cas), r4 = att('J', lJ, 'blackout', cas);
+            verdict('brouillard de guerre coché : un bâtiment hors de vue est refusé sans rien prélever (« hors de vue », même pour le QG : rien ne fuit de ce qu’on ne voit pas) ; un simple souvenir ne suffit pas ; vu par une unité, il est accepté ; l’ordinateur, qui voit toute la carte, n’est pas concerné',
+              vu0.every(v => v === false) && r1.ok === false && r1.motif === MOTIF_CIBLE_HORS_VUE && r2.ok === false && r2.motif === MOTIF_CIBLE_HORS_VUE && res1 === 9000 && !rech1 && connue === true && r3.ok === false && r3.motif === MOTIF_CIBLE_HORS_VUE
+              && res3 === 9000 && vu1 === true && r4.ok === true && !!cas.arret && cibleVueParCamp('I', lJ) === true, {vu0, r1, r2, connue, r3, vu1, r4});
+            rad.protege = 5; const s1 = souvenirDe(cas), s2 = souvenirDe(rad); rad.retournee = {reste:5, par:'J'}; const s3 = souvenirDe(rad); libre(rad);
+            verdict('mémoire du brouillard : le souvenir d’un bâtiment ne dit rien des attaques qu’il subit (ni arrêt, ni défense retournée, ni protection)',
+              !!cas.arret && [s1, s2, s3].every(s => s.souvenir === true && !('arret' in s) && !('retournee' in s) && !('protege' in s)), [Object.keys(s1), Object.keys(s3)]);
+            const zI = () => zonesSatellites(equipeDe('I')).length, I = camps.I;
+            const z0 = zI(); voir(lan); const ra = attP('J', lJ, 'blackout', lan), z1 = zI(); finir(lan); avancer(0.1); const z2 = zI();
+            voir(rad); const rb = attP('J', lJ, 'brouillage', rad), z3 = zI(), n3 = radarsActifs('I'); if(I.brouille) I.brouille.reste = 0.04; avancer(0.1); const z4 = zI(), n4 = radarsActifs('I');
+            verdict('satellites (brouillard coché) : lanceur à l’arrêt, ses deux satellites ne montrent plus rien, puis de nouveau à la fin ; camp brouillé : satellites et radars aveugles, puis de nouveau en service',
+              z0 === 2 && ra.ok === true && z1 === 0 && z2 === 2 && rb.ok === true && z3 === 0 && n3 === 0 && z4 === 2 && n4 === 1 && !I.brouille, {z0, ra, z1, z2, rb, z3, n3, z4, n4});
+          } finally { optionBrouillard = false; } }
+        // Parade physique : plus de laboratoire à l'attaquant, tous ses effets cessent.
+        { const S = scene(3, null), lJ = S.lJ, I = camps.I, cas = pose('caserne', 'I'), bk = pose('bunker', 'I'), us = pose('usine', 'I'), rad = pose('radar', 'I');
+          const rs = [attP('J', lJ, 'blackout', cas), attP('J', lJ, 'controle', bk), attP('J', lJ, 'vol', us), attP('J', lJ, 'brouillage', rad)]; avancer(0.5);
+          const pendant = !!cas.arret && !!bk.retournee && !!I.vol && !!I.brouille;
+          ecouter(() => { tuer(lJ, null); avancer(0.1); });
+          verdict('parade physique : le laboratoire de l’attaquant détruit, ses quatre effets en cours (black-out, prise de contrôle, vol, brouillage) cessent au pas suivant ; les bâtiments libérés sont protégés ; l’attaquant est prévenu une fois, le camp visé apprend la fin du vol et du brouillage',
+            rs.every(r => r.ok === true) && pendant && generationEnService('J') === 0 && !cas.arret && !bk.retournee && !I.vol && !I.brouille && cas.protege > 89.9 && bk.protege > 89.9
+            && alerteDe('J', /modèle en service/, 'alerte').length === 1 && alerteDe('I', /Vol de ressources/).length === 1 && alerteDe('I', /Brouillage/).length === 1, {rs, pendant, cas:[cas.arret, cas.protege], bk:[bk.retournee, bk.protege], vol:I.vol, brouille:I.brouille, vus:vus.slice()}); }
+        // --- 12.6 Défenses ---
+        { const S = scene(2, 2), lJ = S.lJ, lI = S.lI, J = camps.J, I = camps.I, casJ = pose('caserne', 'J'), tJ = pose('tourelle', 'J'), casI = pose('caserne', 'I');
+          const b0 = empechementDefenseModele(lJ, 'redemarrer');
+          const a1 = attP('I', lI, 'blackout', casJ), d1 = val(casJ.arret, 'reste'), b1 = empechementDefenseModele(lJ, 'redemarrer');
+          pret('J'); J.reserves = 99; const p0 = par('J', lJ, 'redemarrer', casJ), res0 = J.reserves, encore = !!casJ.arret;
+          J.reserves = 1000; ecouter(() => par('J', lJ, 'redemarrer', casJ));
+          const apres = {res:J.reserves, rech:val(J.rechargesModele, 'redemarrer'), arret:casJ.arret, protege:casJ.protege}, alR = alerteDe('J', /./, 'succes').filter(v => v[1].includes(casJ.def.nom)).length;
+          const p2 = par('J', lJ, 'redemarrer', casJ), res2 = J.reserves;
+          pret('I'); const mProt = empechementAttaque(lI, 'blackout', casJ);
+          verdict('Redémarrer : le bouton est refusé tant que rien n’est à l’arrêt ; avec 99 de réserves, refusé sans rien prélever ; avec 100, le bâtiment repart tout de suite, 100 prélevés, recharge 45 s, le camp est prévenu, le bâtiment est protégé 90 s (une nouvelle attaque est refusée) ; pendant la recharge, refusé (« Recharge : encore 45 s »)',
+            b0 === MOTIF_RIEN_A_REDEMARRER && a1.ok === true && d1 === 30 && b1 === null && p0.ok === false && p0.motif === MOTIF_RESERVES && res0 === 99 && encore && apres.res === 900 && apres.rech === 45 && apres.arret === undefined && apres.protege === 90
+            && alR === 1 && p2.ok === false && /Recharge : encore 45 s/.test(p2.motif) && res2 === 900 && /protégé encore 90 s/.test(mProt || ''), {b0, a1, d1, b1, p0, apres, alR, p2, mProt});
+          libre(casJ); pret('J'); const p3 = par('J', lJ, 'redemarrer', casJ), sans3 = J.reserves === 9000 && !J.rechargesModele;
+          const a2 = attP('J', lJ, 'blackout', casI); pret('J');
+          const p4 = par('J', lJ, 'redemarrer', casI), p5 = par('J', lJ, 'redemarrer', null), p6 = par('J', lJ, 'constructor', casJ), sans6 = J.reserves === 9000 && !J.rechargesModele && !!casI.arret;
+          verdict('Redémarrer refusé sans rien prélever : sur un bâtiment intact, sur le bâtiment à l’arrêt d’un autre camp, sans cible (« visez un de vos bâtiments à l’arrêt ou retournés ») ; défense inconnue refusée',
+            p3.ok === false && p3.motif === MOTIF_PAS_A_REDEMARRER && sans3 && a2.ok === true && p4.ok === false && p4.motif === MOTIF_PAS_A_REDEMARRER && p5.ok === false && p5.motif === MOTIF_PAS_A_REDEMARRER && p6.ok === false && /inconnue/.test(p6.motif) && sans6,
+            {p3, a2, p4, p5, p6});
+          libre(casI);
+          I.generation = 3; const a3 = attP('I', lI, 'controle', tJ), d3 = val(tJ.retournee, 'reste'); pret('J'); ecouter(() => par('J', lJ, 'redemarrer', tJ));
+          const fin3 = {ret:tJ.retournee, protege:tJ.protege, res:J.reserves}, al3 = alerteDe('J', /reprise/, 'succes').length; I.generation = 2;
+          const a4 = attP('I', lI, 'blackout', lJ), g4 = generationEnService('J'); pret('J'); const p8 = par('J', lJ, 'redemarrer', lJ), g8 = generationEnService('J'), fin8 = {arret:lJ.arret, protege:lJ.protege};
+          prod.J = 0; libre(casJ); const a5 = attP('I', lI, 'blackout', casJ), d5 = val(casJ.arret, 'reste'), g5 = generationEnService('J'); pret('J'); const p9 = par('J', lJ, 'redemarrer', casJ), fin9 = casJ.arret; prod.J = 20;
+          verdict('Redémarrer une défense retournée (G3 contre G2 : 37,5 s) : elle est reprise tout de suite et protégée ; un laboratoire fini suffit : la parade marche laboratoire à l’arrêt (il se redémarre lui-même, le modèle revient) et laboratoire sans courant',
+            a3.ok === true && d3 === 37.5 && fin3.ret === undefined && fin3.protege === 90 && fin3.res === 8900 && al3 === 1 && a4.ok === true && g4 === 0 && p8.ok === true && g8 === 2 && fin8.arret === undefined && fin8.protege === 90
+            && a5.ok === true && d5 === 60 && g5 === 0 && p9.ok === true && fin9 === undefined, {a3, d3, fin3, al3, a4, g4, p8, g8, fin8, a5, d5, g5, p9});
+          // Couper un vol.
+          [casJ, lJ, tJ, casI].forEach(libre); pret('J'); pret('I');
+          const k0 = par('J', lJ, 'couper'), sans0 = J.reserves === 9000 && !J.rechargesModele;
+          const vole = pris => { delete J.vol; libre(casJ); pret('I'); const r = att('I', lI, 'vol', casJ); if(J.vol) J.vol.pris = pris; pret('J'); I.reserves = 9000; return r; };
+          const coupe = () => { const r = par('J', lJ, 'couper'); return [r.ok, J.reserves, I.reserves, !J.vol].join(' '); };
+          const v1 = vole(301), reste1 = val(J.vol, 'reste'); ecouter(() => { v1.coupe = coupe(); });
+          const rech1 = val(J.rechargesModele, 'couper'), alK = [alerteDe('J', /150/, 'succes').length, alerteDe('I', /150/, 'alerte').length];
+          vole(10); J.rechargesModele = {couper:60}; const kR = par('J', lJ, 'couper'), sansR = J.reserves === 9000 && !!J.vol;
+          const k2 = (vole(300), coupe());
+          J.generation = 1; const v3 = vole(300), reste3 = val(J.vol, 'reste'), k3 = coupe();
+          J.generation = 3; const v4 = vole(300), reste4 = val(J.vol, 'reste'), k4 = coupe();
+          J.generation = 2; vole(300); I.reserves = 40.7; const r5 = par('J', lJ, 'couper'), k5 = [r5.ok, J.reserves, proche(I.reserves, 0.7), !J.vol].join(' ');
+          vole(300); lJ.arret = {reste:20, par:'I'}; const k6 = coupe(); delete lJ.arret;
+          const k7 = (vole(0), coupe());
+          verdict('Couper un vol : refusé sans vol en cours (rien de prélevé) ; 150 prélevés, recharge 60 s, le vol s’arrête ; à génération égale ou supérieure la moitié du minerai pris est rendue, arrondie vers le bas (301 → 150, 300 → 150), les deux camps le lisent ; génération inférieure à celle du voleur, ou laboratoire à l’arrêt : rien de rendu ; jamais plus que les réserves du voleur (40,7 → 40) ; rien de pris, rien de rendu ; pendant la recharge, refusé sans rien prélever',
+            k0.ok === false && k0.motif === MOTIF_AUCUN_VOL && sans0 && v1.ok === true && reste1 === 60 && v1.coupe === 'true 9000 8850 true' && rech1 === 60 && alK[0] === 1 && alK[1] === 1 && kR.ok === false && /Recharge : encore 60 s/.test(kR.motif) && sansR
+            && k2 === 'true 9000 8850 true' && v3.ok === true && reste3 === 90 && k3 === 'true 8850 9000 true' && v4.ok === true && reste4 === 30 && k4 === 'true 9000 8850 true' && k5 === 'true 8890 true true' && k6 === 'true 8850 9000 true'
+            && k7 === 'true 8850 9000 true', {k0, v1, reste1, rech1, alK, kR, k2, reste3, k3, reste4, k4, k5, k6, k7, vus:vus.slice()}); }
+        // --- 12.7 Sauvegarde et reprise, refus ---
+        { const S = scene(2, null), cas = pose('caserne', 'I'), bk = pose('bunker', 'I'), rad = pose('radar', 'I'), uI = unite(typeOuv, 'I', cas.x + 90, cas.y, false), qg = qgDe('I'); avancer(1);
+          cas.arret = {reste:17.25, par:'J'}; bk.retournee = {reste:21.75, par:'J'}; bk.cible = null; rad.protege = 66.5;
+          camps.J.rechargesModele = {blackout:33.5, couper:12.25}; camps.I.vol = {par:'J', reste:41.5, pris:123}; camps.I.brouille = {par:'J', reste:9.75};
+          const sv = Sauvegarde.capturer('ia3'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat), tAv = temps, ids = {cas:cas.id, bk:bk.id, rad:rad.id, uI:uI.id, qg:qg.id, lJ:S.lJ.id};
+          const R = {arret:'"arret":{"reste":17.25,"par":"J"}', ret:'"retournee":{"reste":21.75,"par":"J"}', pro:'"protege":66.5', rech:'"rechargesModele":{"blackout":33.5,"couper":12.25}',
+            vol:'"vol":{"par":"J","reste":41.5,"pris":123}', bro:'"brouille":{"par":"J","reste":9.75}'};
+          const rep = (id, est) => '"id":' + id + ',"est":"' + est + '",';
+          const P = {qg:rep(ids.qg, 'batiment'), bk:rep(ids.bk, 'batiment'), uI:rep(ids.uI, 'unite'), N:'"id":"N",'};
+          const une = s => texte.split(s).length === 2, E = id => ents.find(e => e.id === id);
+          verdict('sauvegarde : chaque état en cours (arrêt, défense retournée, protection, recharges, vol, brouillage) est écrit une fois dans le texte ; témoin des refus : les repères du QG, du bunker, d’une unité et du camp neutre n’y apparaissent qu’une fois',
+            Object.keys(R).every(k => une(R[k])) && Object.keys(P).every(k => une(P[k])), {etats:Object.keys(R).filter(k => !une(R[k])), reperes:Object.keys(P).filter(k => !une(P[k]))});
+          optionCalcul = false; lancer(duel); avancer(1); reinitialiserPartie();
+          let err = null; try { Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } catch(e){ err = e.message; }
+          const js = x => JSON.stringify(x);
+          verdict('reprise : réglage rétabli, même heure, mêmes effets en cours sur les bâtiments et les camps ; sauvegarde refaite identique',
+            !err && optionCalcul === true && temps === tAv && js(val(E(ids.cas), 'arret')) === '{"reste":17.25,"par":"J"}' && js(val(E(ids.bk), 'retournee')) === '{"reste":21.75,"par":"J"}' && val(E(ids.rad), 'protege') === 66.5
+            && js(camps.J.rechargesModele) === '{"blackout":33.5,"couper":12.25}' && js(camps.I.vol) === '{"par":"J","reste":41.5,"pris":123}' && js(camps.I.brouille) === '{"par":"J","reste":9.75}'
+            && JSON.stringify(Sauvegarde.capturer('ia3').etat) === etat, err);
+          // Témoin : les plus grandes valeurs permises passent (les refus qui suivent ne tiennent donc qu'à la valeur abîmée).
+          { const bornes = texte.replace(R.arret, '"arret":{"reste":60,"par":"J"}').replace(R.ret, '"retournee":{"reste":50,"par":"J"}').replace(R.pro, '"protege":210')
+              .replace(R.rech, '"rechargesModele":{"blackout":90,"vol":150,"brouillage":120,"controle":180,"zone":240,"redemarrer":45,"couper":60}').replace(R.vol, '"vol":{"par":"J","reste":120,"pris":499}').replace(R.bro, '"brouille":{"par":"J","reste":60}');
+            let e = null; try { Sauvegarde.restaurer(JSON.parse(bornes)); enJeu = true; } catch(x){ e = x.message; }
+            verdict('témoin des refus : la même sauvegarde avec les plus grandes valeurs permises est acceptée (arrêt 60 s, défense retournée 50 s, protection 210 s, chaque recharge à sa valeur de table, vol 120 s et 499 pris, brouillage 60 s)',
+              e === null && val(val(E(ids.cas), 'arret'), 'reste') === 60 && val(camps.I.vol, 'pris') === 499 && val(camps.J.rechargesModele, 'zone') === 240, e);
+            reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; }
+          // (motif : la raison attendue, pour que chaque refus prouve SON contrôle et pas celui d'à côté.)
+          const refus = (nom, t, motif) => { const avant = photoEtat(), q = js(camps.I.vol); let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; }
+            verdict('sauvegarde refusée pour la bonne raison, rien de changé : ' + nom, !!e && motif.test(e) && t !== texte && photoEtat() === avant && js(camps.I.vol) === q, e); };
+          const mA = /effet d’attaque illisible/, mP = /protection illisible/, mR = /recharge de modèle illisible/, mV = /vol illisible/, mB = /brouillage illisible/;
+          const dansEnt = (repere, champ) => texte.replace(repere, repere + champ + ',');
+          refus('arrêt qui n’est pas un objet', texte.replace(R.arret, '"arret":7'), mA);
+          refus('arrêt nul', texte.replace(R.arret, '"arret":null'), mA);
+          refus('durée d’arrêt illisible', texte.replace(R.arret, '"arret":{"reste":"longtemps","par":"J"}'), mA);
+          refus('durée d’arrêt nulle', texte.replace(R.arret, '"arret":{"reste":0,"par":"J"}'), mA);
+          refus('durée d’arrêt négative', texte.replace(R.arret, '"arret":{"reste":-3,"par":"J"}'), mA);
+          refus('durée d’arrêt démesurée (60,5 s)', texte.replace(R.arret, '"arret":{"reste":60.5,"par":"J"}'), mA);
+          refus('arrêt lancé par le camp neutre', texte.replace(R.arret, '"arret":{"reste":17.25,"par":"N"}'), mA);
+          refus('arrêt lancé par un camp absent de la partie', texte.replace(R.arret, '"arret":{"reste":17.25,"par":"K"}'), mA);
+          refus('arrêt lancé par le camp du bâtiment', texte.replace(R.arret, '"arret":{"reste":17.25,"par":"I"}'), mA);
+          refus('arrêt sans attaquant', texte.replace(R.arret, '"arret":{"reste":17.25}'), mA);
+          refus('arrêt sur un quartier général', dansEnt(P.qg, '"arret":{"reste":5,"par":"J"}'), mA);
+          refus('arrêt sur une unité', dansEnt(P.uI, '"arret":{"reste":5,"par":"J"}'), mA);
+          refus('arrêt et défense retournée à la fois', dansEnt(P.bk, '"arret":{"reste":5,"par":"J"}'), mA);
+          refus('défense retournée sur une caserne', texte.replace(R.arret, '"retournee":{"reste":17.25,"par":"J"}'), mA);
+          refus('défense retournée qui n’est pas un objet', texte.replace(R.ret, '"retournee":7'), mA);
+          refus('durée de défense retournée nulle', texte.replace(R.ret, '"retournee":{"reste":0,"par":"J"}'), mA);
+          refus('durée de défense retournée démesurée (50,5 s)', texte.replace(R.ret, '"retournee":{"reste":50.5,"par":"J"}'), mA);
+          refus('défense retournée par son propre camp', texte.replace(R.ret, '"retournee":{"reste":21.75,"par":"I"}'), mA);
+          refus('protection illisible', texte.replace(R.pro, '"protege":"oui"'), mP);
+          refus('protection nulle', texte.replace(R.pro, '"protege":0'), mP);
+          refus('protection négative', texte.replace(R.pro, '"protege":-1'), mP);
+          refus('protection démesurée (210,5 s)', texte.replace(R.pro, '"protege":210.5'), mP);
+          refus('protection sur une unité', dansEnt(P.uI, '"protege":5'), mP);
+          refus('recharges qui ne sont pas un objet', texte.replace(R.rech, '"rechargesModele":7'), mR);
+          refus('recharge d’une attaque inconnue', texte.replace(R.rech, '"rechargesModele":{"tempete":33.5,"couper":12.25}'), mR);
+          refus('recharge d’une clé héritée (« constructor »)', texte.replace(R.rech, '"rechargesModele":{"constructor":5,"couper":12.25}'), mR);
+          refus('recharge illisible', texte.replace(R.rech, '"rechargesModele":{"blackout":"x","couper":12.25}'), mR);
+          refus('recharge nulle', texte.replace(R.rech, '"rechargesModele":{"blackout":0,"couper":12.25}'), mR);
+          refus('recharge négative', texte.replace(R.rech, '"rechargesModele":{"blackout":33.5,"couper":-1}'), mR);
+          refus('recharge d’attaque démesurée (90,5 s pour le black-out)', texte.replace(R.rech, '"rechargesModele":{"blackout":90.5,"couper":12.25}'), mR);
+          refus('recharge de défense démesurée (60,5 s pour Couper un vol)', texte.replace(R.rech, '"rechargesModele":{"blackout":33.5,"couper":60.5}'), mR);
+          refus('recharges sur un camp sans stock de données (camp neutre)', dansEnt(P.N, '"rechargesModele":{"blackout":5}'), mR);
+          refus('vol qui n’est pas un objet', texte.replace(R.vol, '"vol":7'), mV);
+          refus('vol par le camp neutre', texte.replace(R.vol, '"vol":{"par":"N","reste":41.5,"pris":123}'), mV);
+          refus('vol par un camp absent de la partie', texte.replace(R.vol, '"vol":{"par":"K","reste":41.5,"pris":123}'), mV);
+          refus('vol par le camp volé lui-même', texte.replace(R.vol, '"vol":{"par":"I","reste":41.5,"pris":123}'), mV);
+          refus('durée de vol illisible', texte.replace(R.vol, '"vol":{"par":"J","reste":"x","pris":123}'), mV);
+          refus('durée de vol nulle', texte.replace(R.vol, '"vol":{"par":"J","reste":0,"pris":123}'), mV);
+          refus('durée de vol démesurée (120,5 s)', texte.replace(R.vol, '"vol":{"par":"J","reste":120.5,"pris":123}'), mV);
+          refus('total volé non entier', texte.replace(R.vol, '"vol":{"par":"J","reste":41.5,"pris":1.5}'), mV);
+          refus('total volé négatif', texte.replace(R.vol, '"vol":{"par":"J","reste":41.5,"pris":-1}'), mV);
+          refus('total volé au plafond (500 : le vol serait déjà fini)', texte.replace(R.vol, '"vol":{"par":"J","reste":41.5,"pris":500}'), mV);
+          refus('total volé illisible', texte.replace(R.vol, '"vol":{"par":"J","reste":41.5,"pris":"x"}'), mV);
+          refus('vol sur un camp sans stock de données (camp neutre)', dansEnt(P.N, '"vol":{"par":"J","reste":5,"pris":0}'), mV);
+          refus('brouillage qui n’est pas un objet', texte.replace(R.bro, '"brouille":7'), mB);
+          refus('brouillage par le camp neutre', texte.replace(R.bro, '"brouille":{"par":"N","reste":9.75}'), mB);
+          refus('brouillage par le camp brouillé lui-même', texte.replace(R.bro, '"brouille":{"par":"I","reste":9.75}'), mB);
+          refus('durée de brouillage illisible', texte.replace(R.bro, '"brouille":{"par":"J","reste":"x"}'), mB);
+          refus('durée de brouillage nulle', texte.replace(R.bro, '"brouille":{"par":"J","reste":0}'), mB);
+          refus('durée de brouillage démesurée (60,5 s)', texte.replace(R.bro, '"brouille":{"par":"J","reste":60.5}'), mB);
+          refus('brouillage sur un camp sans stock de données (camp neutre)', dansEnt(P.N, '"brouille":{"par":"J","reste":5}'), mB);
+          // Sans le réglage : partie décochée (aucun bâtiment d'IA, aucun stock), un effet valide glissé sur un bâtiment.
+          { optionCalcul = false; lancer(duel); camps.I.reserves = 9000; const c2 = poserFini('caserne', 'I'), b2 = poserFini('bunker', 'I');
+            const tS = JSON.stringify(Sauvegarde.capturer('sans')), pc = rep(c2.id, 'batiment'), pb = rep(b2.id, 'batiment');
+            const lire = t => { let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; } return e; };
+            const e0 = lire(tS), e1 = lire(tS.replace(pc, pc + '"arret":{"reste":5,"par":"J"},')), e2 = lire(tS.replace(pb, pb + '"retournee":{"reste":5,"par":"J"},')), e3 = lire(tS.replace(pc, pc + '"protege":5,'));
+            verdict('partie sans le réglage : la sauvegarde intacte est acceptée ; un arrêt, une défense retournée ou une protection glissés sur un bâtiment, pourtant bien formés, sont refusés (« bâtiments d’IA sans le réglage »)',
+              tS.split(pc).length === 2 && tS.split(pb).length === 2 && e0 === null && [e1, e2, e3].every(e => /sans le réglage/.test(e || '')), [e0, e1, e2, e3]);
+            optionCalcul = false; reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; }
+          avancer(1);
+          { const c = E(ids.cas), b = E(ids.bk), r = E(ids.rad), RJ = camps.J.rechargesModele;
+            verdict('la partie reprise continue : toutes les durées se décomptent (une seconde de moins partout), le modèle de l’attaquant est en service',
+              proche(val(val(c, 'arret'), 'reste'), 16.25) && proche(val(val(b, 'retournee'), 'reste'), 20.75) && proche(val(r, 'protege'), 65.5) && proche(val(RJ, 'blackout'), 32.5) && proche(val(RJ, 'couper'), 11.25)
+              && proche(val(camps.I.vol, 'reste'), 40.5) && proche(val(camps.I.brouille, 'reste'), 8.75) && generationEnService('J') === 2, [val(c, 'arret'), val(b, 'retournee'), val(r, 'protege'), RJ, camps.I.vol, camps.I.brouille]); } }
+        // --- 12.8 Jamais en ligne, jamais sans le réglage, rien d'écrit sans attaque ---
+        { const S = scene(1, null), lJ = S.lJ, J = camps.J, cas = pose('caserne', 'I'); avancer(2);
+          const cles = /"(arret|retournee|protege|rechargesModele|brouille)":|"vol":\{/;   // des noms de champs, pas des valeurs (un ordre « arret » n'en est pas un)
+          const calme = JSON.stringify(Sauvegarde.capturer('calme').etat);
+          const champs = () => campsEnJeu().some(id => 'rechargesModele' in camps[id] || 'vol' in camps[id] || 'brouille' in camps[id]) || ents.some(e => 'arret' in e || 'retournee' in e || 'protege' in e);
+          const sans0 = !champs();
+          const r = attP('J', lJ, 'blackout', cas), pendant = JSON.stringify(Sauvegarde.capturer('attaque').etat);
+          finir(cas); avancer(0.1); cas.protege = 0.04; if(J.rechargesModele) J.rechargesModele.blackout = 0.04; avancer(0.1);
+          const apres = JSON.stringify(Sauvegarde.capturer('apres').etat);
+          verdict('partie sans attaque : aucun champ du lot n’existe et la sauvegarde n’en porte aucun (ni « arret », ni « retournee », ni « protege », ni « rechargesModele », ni « vol », ni « brouille ») ; ils n’apparaissent qu’avec une attaque et disparaissent tous quand l’effet, la protection et la recharge sont finis',
+            sans0 && !cles.test(calme) && r.ok === true && /"arret":\{/.test(pendant) && /"rechargesModele":\{/.test(pendant) && !champs() && !cles.test(apres), {sans0, calme:calme.match(cles), apres:apres.match(cles)});
+          const mr = modeReseau; let rA = null, rD = null; pret('J'); J.vol = {par:'I', reste:30, pris:10};
+          modeReseau = 'hote';
+          try { rA = att('J', lJ, 'blackout', cas); rD = par('J', lJ, 'couper'); } finally { modeReseau = mr; }
+          const intact = J.reserves === 9000 && !J.rechargesModele && !cas.arret && !!J.vol; delete J.vol;
+          verdict('en ligne : les deux ordres n’ont pas de code réseau (ils ne partent pas) et l’hôte les refuserait, rien de prélevé, rien de posé',
+            ordreVersReseau({type:'attaqueModele', id:lJ.id, cle:'blackout', cibleId:cas.id}) === null && ordreVersReseau({type:'defenseModele', id:lJ.id, cle:'couper'}) === null
+            && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'attaqueModele') && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'defenseModele')
+            && !!rA && rA.ok === false && rA.motif === MOTIF_SANS_ATTAQUES && !!rD && rD.ok === false && rD.motif === MOTIF_SANS_ATTAQUES && intact, {rA, rD, intact});
+          optionCalcul = false; lancer(duel); camps.J.reserves = 9000; camps.I.reserves = 9000; poserFini('centrale', 'J'); const lab = poserFini('laboratoire', 'J'), c3 = poserFini('caserne', 'I'); camps.J.reserves = 9000;
+          const r1 = att('J', lab, 'blackout', c3), r2 = par('J', lab, 'couper'), r3 = par('J', lab, 'redemarrer', c3), q = prelevementVol('I', 100), g = generationEnService('J'); avancer(1);
+          verdict('réglage décoché (laboratoire posé de force) : attaque et défenses refusées (« ne se lancent qu’avec le réglage »), rien de prélevé, aucun vol, aucun champ du lot créé, rien dans la sauvegarde',
+            [r1, r2, r3].every(x => x.ok === false && x.motif === MOTIF_SANS_ATTAQUES) && q === 0 && g === 0 && camps.J.reserves === 9000 && !champs() && !cles.test(JSON.stringify(Sauvegarde.capturer('sans').etat)), {r1, r2, r3, q, g});
+          optionCalcul = true; }
+        // --- 12.9 Affichage (fonctions pures) ---
+        { const S = scene(1, null), lJ = S.lJ, qg = qgDe('I'), c1 = pose('caserne', 'I'), c2 = pose('usine', 'I'), b1 = pose('bunker', 'I'), b2 = pose('bunker', 'I'), uI = unite(typeOuv, 'I', c1.x + 80, c1.y, false), nJ = nomCamp('J');
+          const l0 = ligneEtatAttaque(c1), e0 = texteEffetsSubis('I'), eJ = texteEffetsSubis('J');
+          c1.arret = {reste:42.3, par:'J'}; b1.retournee = {reste:7.2, par:'J'};
+          const l1 = ligneEtatAttaque(c1) || '', l2 = ligneEtatAttaque(b1) || '';
+          // (Texte court, mot pour mot : la fiche a une hauteur fixe, une ligne d'état plus longue sortait du cadre à 1280 × 800.)
+          verdict('fiche d’un bâtiment touché (fonction pure) : rien sans attaque ; « À l’arrêt (camp X) : 43 s » ou « Sous contrôle du camp X : 8 s », avec le nom du camp attaquant et les secondes restantes arrondies vers le haut (42,3 → 43 ; 7,2 → 8)',
+            l0 === null && l1 === 'À l’arrêt (camp ' + nJ + ') : 43 s' && l2 === 'Sous contrôle du camp ' + nJ + ' : 8 s', [l0, l1, l2]);
+          camps.I.vol = {par:'J', reste:33.2, pris:10}; camps.I.brouille = {par:'J', reste:11.5}; c2.arret = {reste:5, par:'J'};
+          const e1 = texteEffetsSubis('I');
+          delete c2.arret; b2.retournee = {reste:5, par:'J'}; delete camps.I.vol; delete camps.I.brouille;
+          const e2 = texteEffetsSubis('I');
+          [c1, c2, b1, b2].forEach(libre);
+          verdict('cartouche de ce que le camp subit (fonction pure) : vide sans rien ; « 2 bâtiments à l’arrêt · 1 défense retournée · vol en cours (34 s) · brouillage (12 s) » ; accords : « 1 bâtiment à l’arrêt · 2 défenses retournées »',
+            e0 === '' && eJ === '' && texteEffetsSubis('Z') === '' && e1 === '2 bâtiments à l’arrêt · 1 défense retournée · vol en cours (34 s) · brouillage (12 s)' && e2 === '1 bâtiment à l’arrêt · 2 défenses retournées' && texteEffetsSubis('I') === '', [e0, eJ, e1, e2]);
+          pret('J'); const q0 = ['blackout', 'vol', 'brouillage', 'controle', 'zone', 'redemarrer', 'couper'].map(k => etiquetteModele('J', k)).join(' | ');
+          camps.J.rechargesModele = {blackout:41.2, couper:60}; const q1 = ['blackout', 'vol', 'couper'].map(k => etiquetteModele('J', k)).join(' | '); pret('J');
+          verdict('étiquette des boutons (fonction pure) : le prix (« 250 réserves »…), ou la recharge restante arrondie vers le haut (« recharge 42 s »)',
+            q0 === '250 réserves | 200 réserves | 300 réserves | 500 réserves | 700 réserves | 100 réserves | 150 réserves' && q1 === 'recharge 42 s | 200 réserves | recharge 60 s', [q0, q1]);
+          const t1 = texteArretCalcul({arrets:2, coupes:1, sansLabo:0, laboCoupe:true}), t2 = texteArretCalcul({arrets:3, coupes:1, sansLabo:0, laboCoupe:true}),
+            t3 = texteArretCalcul({arrets:2, coupes:1, sansLabo:0, laboCoupe:false}), t4 = texteArretCalcul({arrets:1, sansLabo:0});
+          verdict('alerte d’arrêt (fonction pure du bilan) : le bâtiment mis à l’arrêt par l’attaque n’est pas recompté ; laboratoire coupé : « … : le laboratoire d’IA subit un black-out » (un ou deux centres arrêtés) ; un autre bâtiment coupé ne change pas la cause dite (électricité)',
+            /^Un bâtiment d’IA est à l’arrêt : /.test(t1) && /black-out/.test(t1) && /^2 bâtiments d’IA à l’arrêt : /.test(t2) && /black-out/.test(t2) && t3 === t4 && /^Un bâtiment d’IA est à l’arrêt : électricité insuffisante/.test(t4), [t1, t2, t3, t4]);
+          pret('J'); const m0 = mode, k = [];
+          try { mode = {type:'modele', id:lJ.id, cle:'blackout', defense:false}; k.push(cleCurseur(c1), cleCurseur(qg), cleCurseur(uI), cleCurseur(null), cleCurseur(lJ));
+            c1.protege = 10; k.push(cleCurseur(c1)); delete c1.protege; mode = {type:'modele', id:999999, cle:'blackout', defense:false}; k.push(cleCurseur(c1)); }
+          finally { mode = m0; }
+          verdict('curseur pendant la visée d’une attaque : viseur rouge (« attaque ») sur une cible acceptée ; sinon le curseur de visée (« mode ») : QG, unité, vide, bâtiment à soi, bâtiment protégé, laboratoire disparu',
+            k.join(',') === 'attaque,mode,mode,mode,mode,mode,mode', k); }
+        // --- 12.9 bis Défauts trouvés par la relecture contradictoire (9 décembre 2026), corrigés ---
+        { const S = scene(1, null), lJ = S.lJ, qI = qgDe('I'), qJ = qgDe('J'), R = faction('I').rayonAura, d = Math.hypot(qJ.x - qI.x, qJ.y - qI.y) || 1;
+          // a) Bâtiment qui change de camp pendant un black-out : une pompe de l'ordinateur, arrêtée par J, puis capturée par J.
+          const pP = trouverEmplacement('caserne', {x:qI.x + 260, y:qI.y + 60}), pompe = creerBatiment('extracteur', 'I', pP.c, pP.r, true);
+          const temoin = creerBatiment('extracteur', 'I', pP.c, pP.r, true); capturerExtracteur(temoin, 'J');
+          const sansRien = !('arret' in temoin) && !('protege' in temoin) && temoin.camp === 'J'; tuer(temoin);
+          const r = attP('J', lJ, 'blackout', pompe), arrete = r.ok === true && !!pompe.arret && pompe.arret.par === 'J';
+          capturerExtracteur(pompe, 'J');
+          let err = null; const texte = JSON.stringify(Sauvegarde.capturer('pompe'));
+          try { Sauvegarde.restaurer(JSON.parse(texte)); } catch(e){ err = e.message; }
+          verdict('pompe de l’ordinateur mise à l’arrêt puis capturée par l’attaquant : le black-out s’arrête à la capture (protégée 90 s), la sauvegarde faite alors se reprend ; une capture sans attaque n’écrit ni « arret » ni « protege »',
+            sansRien && arrete && pompe.camp === 'J' && !pompe.arret && pompe.protege === PROTECTION_ATTAQUE && err === null, {sansRien, arrete, camp:pompe.camp, arret:pompe.arret, protege:pompe.protege, err}); }
+        { const S = scene(1, null), lJ = S.lJ, qI = qgDe('I'), qJ = qgDe('J'), R = faction('I').rayonAura, d = Math.hypot(qJ.x - qI.x, qJ.y - qI.y) || 1;
+          // b) Aura : une antenne relais à l'arrêt ne donne plus rien (unité hors de l'aura du QG).
+          const pR = trouverEmplacement('caserne', {x:qI.x + (qJ.x - qI.x)/d*(2*R + 300), y:qI.y + (qJ.y - qI.y)/d*(2*R + 300)}), rel = creerBatiment('relais', 'I', pR.c, pR.r, true);
+          const u = unite(typeOuv, 'I', rel.x + rel.rayon + 24, rel.y, false), loinQG = Math.hypot(u.x - qI.x, u.y - qI.y) > R;
+          const a0 = dansAura(u); rel.arret = {reste:10, par:'J'}; const a1 = dansAura(u); libre(rel); const a2 = dansAura(u);
+          verdict('antenne relais à l’arrêt : son aura ne compte plus (unité hors de l’aura du QG : dans l’aura avant, plus pendant le black-out, de nouveau après)',
+            R > 0 && loinQG && a0 === true && a1 === false && a2 === true, {R, loinQG, a0, a1, a2});
+          // c) Fiche d'un radar de veille pendant un brouillage : plus « En service ».
+          const rad = pose('radar', 'I'), f0 = ligneEtatDefense(rad, false).etat; camps.I.brouille = {par:'J', reste:10};
+          const f1 = ligneEtatDefense(rad, false).etat; delete camps.I.brouille;
+          verdict('fiche d’un radar de veille : « En service · radars du camp : 1 sur N » ; pendant un brouillage : « Brouillé · radars du camp : 0 sur N »',
+            /^En service · radars du camp : 1 sur \d+$/.test(f0) && /^Brouillé · radars du camp : 0 sur \d+$/.test(f1), [f0, f1]); }
+        // --- 12.10 Mutations du lot IA 3 ---
+        // Une seule scène ; chaque contrôle remet lui-même l'état qu'il touche (il est joué trois fois par mutation).
+        { const S = scene(3, 3), cas = pose('caserne', 'I'), loin = pose('usine', 'I'), pres = pose('radar', 'I'), G = pose('terrier', 'I');
+          commander(cas, typeLent); loin.x = cas.x; loin.y = cas.y + 201; pres.x = cas.x + 200; pres.y = cas.y;
+          M12 = {lJ:S.lJ, lI:S.lI, qg:qgDe('I'), cas, loin, pres, G, ceI:dernier('I', 'centrale')};
+          { const qI = M12.qg, qJ = qgDe('J'), R = faction('I').rayonAura, d = Math.hypot(qJ.x - qI.x, qJ.y - qI.y) || 1;
+            const pP = trouverEmplacement('caserne', {x:qI.x + 260, y:qI.y + 60}); M12.pompe = creerBatiment('extracteur', 'I', pP.c, pP.r, true);
+            const pR = trouverEmplacement('caserne', {x:qI.x + (qJ.x - qI.x)/d*(2*R + 300), y:qI.y + (qJ.y - qI.y)/d*(2*R + 300)}); M12.rel = creerBatiment('relais', 'I', pR.c, pR.r, true);
+            M12.uAura = unite(typeOuv, 'I', M12.rel.x + M12.rel.rayon + 24, M12.rel.y, false); }
+          const mut = (nom, nomFn, remplacements, ctrl) => {
+            const temoinAvant = ctrl(); let pendant = null;
+            try { window[nomFn] = fonctionModifiee(nomFn, remplacements); pendant = ctrl(); }
+            finally { window[nomFn] = originaux[nomFn]; }
+            const temoinApres = ctrl();
+            verdict('mutation « ' + nom + ' » : le contrôle échoue, témoin intact avant et après', temoinAvant === true && pendant === false && temoinApres === true, {temoinAvant, pendant, temoinApres}); };
+          mut('pare-feu inversé', 'multiplicateurPareFeu', [['gAttaquant - gCible', 'gCible - gAttaquant']], ctrlPareFeu);
+          mut('quartier général touchable', 'empechementCibleAttaque', [['if(b.type === \'qg\') return MOTIF_CIBLE_QG;', '']], ctrlQG);
+          mut('galerie fermée touchable', 'empechementCibleAttaque', [['if(galerieFermee(b)) return MOTIF_CIBLE_GALERIE;', '']], ctrlGalerie);
+          mut('bâtiment déjà touché attaqué de nouveau', 'empechementCibleAttaque', [['if(b.arret || b.retournee) return MOTIF_CIBLE_TOUCHEE;', '']], ctrlTouche);
+          mut('protection ignorée', 'empechementCibleAttaque', [['if(b.protege > 0)', 'if(false)']], ctrlProtege);
+          mut('vue ignorée dans le brouillard', 'empechementCibleAttaque', [['if(!sansVue && !cibleVueParCamp(camp, b)) return MOTIF_CIBLE_HORS_VUE;', '']], ctrlVue);
+          mut('génération acquise au lieu de la génération en service', 'empechementAttaque', [['g = generationEnService(b.camp)', 'g = generationAcquise(b.camp)']], ctrlGeneration);
+          mut('prix de l’attaque non prélevé', 'lancerAttaque', [['camps[att].reserves -= A.cout;', '']], ctrlPrix);
+          mut('recharge de l’attaque non posée', 'lancerAttaque', [['poserRechargeModele(att, cle, A.recharge);', '']], ctrlRecharge);
+          mut('black-out de zone sans limite de distance', 'lancerAttaque', [['Math.hypot(e.x - cible.x, e.y - cible.y) > A.rayon || ', '']], ctrlZone);
+          mut('plafond du vol ignoré', 'prelevementVol', [['Math.min(Math.round(gain*A.part), A.plafond - V.pris)', 'Math.round(gain*A.part)']], ctrlPlafond);
+          mut('moitié du vol rendue sans condition de génération', 'lancerDefenseModele', [['voleur && generationEnService(camp) >= generationEnService(V.par) ?', 'voleur ?']], ctrlRendu);
+          mut('black-out sans effet sur la production', 'majBatiment', [['if(b.arret){ if(b.gal && b.gal.t0 !== null) majGalerie(b, dt); return; }', '']], ctrlArretProd);
+          mut('parade physique retirée', 'majAttaques', [['const coupe = hors(E.par);', 'const coupe = false;']], ctrlParade);
+          mut('centrale à l’arrêt qui produit encore', 'bilanElectricite', [['if(b.arret){ if(X.genre !== \'centrale\'){ coupes++; if(X.genre === \'laboratoire\') laboCoupe = true; } continue; }', '']], ctrlElec);
+          mut('radars qui comptent malgré le brouillage', 'radarsActifs', [['if(campBrouille(camp)) return 0;', '']], ctrlBrouille);
+          mut('pompe capturée qui garde son black-out', 'capturerExtracteur', [['oublierEffetsModele(b);', '']], ctrlPompe);
+          mut('aura d’un bâtiment à l’arrêt', 'dansAura', [[' || b.arret', '']], ctrlAura); }
+      } catch(e){ verdict('section 12 (lot IA 3) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+      finally {
+        window.productionCentrale = a12.prodC; window.notifier = a12.notifier; REGLES_COLLECTE.places = a12.places;
+        optionCalcul = a12.opt; optionBrouillard = a12.brou; optionGaleries = a12.gal; modeReseau = a12.mr; mode = a12.mode;
+      }
+      // Contrôles rejoués par les mutations (déclarés ici : ils se servent de la scène M12 et des aides du bloc).
+      function ctrlPareFeu(){
+        const m = multiplicateurPareFeu;
+        return m(0, 3) === 0.5 && m(1, 3) === 0.5 && m(0, 1) === 0.5 && m(2, 3) === 0.5 && m(0, 0) === 1 && m(1, 1) === 1 && m(3, 3) === 1 && m(1, 0) === 1.5 && m(2, 1) === 1.5 && m(3, 2) === 1.5
+          && m(2, 0) === 2 && m(3, 1) === 2 && m(3, 0) === 2;
+      }
+      function ctrlQG(){ const M = M12; pret('J'); libre(M.cas);
+        return empechementAttaque(M.lJ, 'blackout', M.qg) === MOTIF_CIBLE_QG && empechementCibleAttaque('J', M.qg) === MOTIF_CIBLE_QG && empechementAttaque(M.lJ, 'blackout', M.cas) === null; }
+      function ctrlGalerie(){ const M = M12; pret('J'); return galerieFermee(M.G) && empechementAttaque(M.lJ, 'blackout', M.G) === MOTIF_CIBLE_GALERIE; }
+      function ctrlTouche(){ const M = M12; pret('J'); libre(M.cas); const a = empechementAttaque(M.lJ, 'blackout', M.cas);
+        M.cas.arret = {reste:5, par:'J'}; const m1 = empechementAttaque(M.lJ, 'blackout', M.cas); libre(M.cas);
+        M.cas.retournee = {reste:5, par:'J'}; const m2 = empechementAttaque(M.lJ, 'blackout', M.cas); libre(M.cas);
+        return a === null && m1 === MOTIF_CIBLE_TOUCHEE && m2 === MOTIF_CIBLE_TOUCHEE; }
+      function ctrlProtege(){ const M = M12; pret('J'); libre(M.cas); const a = empechementAttaque(M.lJ, 'blackout', M.cas);
+        M.cas.protege = 50; const m = empechementAttaque(M.lJ, 'blackout', M.cas); libre(M.cas);
+        return a === null && /protégé encore 50 s/.test(m || ''); }
+      function ctrlVue(){ const M = M12, b = optionBrouillard; pret('J'); libre(M.cas); const clair = empechementAttaque(M.lJ, 'blackout', M.cas);
+        optionBrouillard = true;
+        try { return clair === null && cibleVueParCamp('J', M.cas) === false && empechementAttaque(M.lJ, 'blackout', M.cas) === MOTIF_CIBLE_HORS_VUE; }
+        finally { optionBrouillard = b; } }
+      function ctrlGeneration(){ const M = M12; pret('J'); libre(M.cas); prod.J = 3;
+        try { const g = generationEnService('J'), m = empechementAttaque(M.lJ, 'vol', M.cas), b = empechementAttaque(M.lJ, 'blackout', M.cas);
+          return g === 1 && generationAcquise('J') === 3 && /génération 2 en service/.test(m || '') && b === null; }
+        finally { prod.J = 20; } }
+      function ctrlPrix(){ const M = M12; pret('J'); libre(M.cas); const r = att('J', M.lJ, 'blackout', M.cas), ok = r.ok === true && camps.J.reserves === 9000 - ATTAQUES.blackout.cout; libre(M.cas); pret('J'); return ok; }
+      function ctrlRecharge(){ const M = M12; pret('J'); libre(M.cas); const r = att('J', M.lJ, 'blackout', M.cas), ok = r.ok === true && rechargeModele('J', 'blackout') === ATTAQUES.blackout.recharge && /Recharge/.test(empechementAttaque(M.lJ, 'blackout') || '');
+        libre(M.cas); pret('J'); return ok; }
+      function ctrlZone(){ const M = M12, tout = () => { for(const e of ents) if(e.est === 'batiment') libre(e); };
+        tout(); pret('J'); const r = att('J', M.lJ, 'zone', M.cas), ok = r.ok === true && !!M.cas.arret && !!M.pres.arret && !M.loin.arret; tout(); pret('J'); return ok; }
+      function ctrlPlafond(){ camps.I.vol = {par:'J', reste:60, pris:480}; const j = camps.J.reserves, q = prelevementVol('I', 100), ok = q === 20 && camps.J.reserves === j + 20 && !camps.I.vol; delete camps.I.vol; pret('J'); return ok; }
+      function ctrlRendu(){ const M = M12;
+        const un = () => { camps.J.vol = {par:'I', reste:30, pris:300}; pret('J'); pret('I'); const r = par('J', M.lJ, 'couper'), d = [r.ok, camps.J.reserves, camps.I.reserves, !camps.J.vol].join(' '); delete camps.J.vol; return d; };
+        let bas = null; prod.J = 3; try { bas = un(); } finally { prod.J = 20; }
+        const haut = un(); pret('J'); pret('I');
+        return bas === 'true 8850 9000 true' && haut === 'true 9000 8850 true'; }
+      function ctrlArretProd(){ const c = M12.cas; libre(c); c.prodT = 0; c.arret = {reste:20, par:'J'}; avancer(0.5); const fige = c.prodT; libre(c); avancer(0.5); const repart = c.prodT; c.prodT = 0;
+        return c.file.length === 1 && fige === 0 && repart > 0.4; }
+      function ctrlParade(){ const c = M12.cas; libre(c); c.arret = {reste:20, par:'J'}; avancer(0.1); const tient = !!c.arret;
+        prod.J = 0; try { avancer(0.1); } finally { prod.J = 20; }
+        const leve = !c.arret; libre(c); return tient && leve; }
+      function ctrlElec(){ const c = M12.ceI; libre(c); const p0 = bilanElectricite('I').produit; c.arret = {reste:5, par:'J'}; const p1 = bilanElectricite('I').produit; libre(c); return p0 === 20 && p1 === 0; }
+      function ctrlPompe(){ const p = M12.pompe; libre(p); p.camp = 'I'; p.arret = {reste:20, par:'J'}; capturerExtracteur(p, 'J');
+        const ok = p.camp === 'J' && !p.arret && p.protege === PROTECTION_ATTAQUE; libre(p); p.camp = 'I'; return ok; }
+      function ctrlAura(){ const M = M12; libre(M.rel); const a = dansAura(M.uAura); M.rel.arret = {reste:5, par:'J'}; const b = dansAura(M.uAura); libre(M.rel); return a === true && b === false; }
+      function ctrlBrouille(){ const n0 = radarsActifs('I'); camps.I.brouille = {par:'J', reste:5}; const n1 = radarsActifs('I'); delete camps.I.brouille; return n0 === 1 && n1 === 0; } }
     // ---------- 10. Modèles 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.infoModele === 'function'){
       const infos = {}; let err = null;

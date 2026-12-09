@@ -519,7 +519,7 @@ function reglagesMission(){ return DIFFICULTES[difficulte === 'ultra' ? 'diffici
 let ents = [], projectiles = [], effets = [], evenements = [], messages = [];
 let prochainId = 1, temps = 0, enJeu = false, enPause = false, partieFinie = false;
 let camps = {}, selection = [], groupes = {};
-let mode = null;               // {type:'placer', bat} | {type:'pouvoir', cle} | {type:'attaque'}
+let mode = null;               // {type:'placer', bat} | {type:'pouvoir', cle} | {type:'attaque'} | {type:'galerie', id} | {type:'modele', id, cle, defense} (lot IA 3)
 // Dernière alerte « notre base est attaquée » de chaque camp (touche Espace du joueur local : alerteDe(campLocal())).
 const alertes = {};
 function alerteDe(camp){ return alertes[camp] || (alertes[camp] = {t:-99, x:0, y:0}); }
@@ -1087,19 +1087,22 @@ function generationAcquise(camp){ const C = camps[camp]; return C && generationV
 // demandent pas de courant et ne comptent pas dans demande ; un laboratoire présent mais sans courant arrête aussi les
 // centres, la cause dite est alors l'électricité). Un bâtiment en chantier ne produit ni ne consomme.
 function bilanElectricite(camp){
-  let produit = 0, demande = 0;
+  let produit = 0, demande = 0, coupes = 0, laboCoupe = false;
   const conso = [];
   for(let i = 0; i < ents.length; i++){
     const b = ents[i];
     if(b.est !== 'batiment' || b.mort || b.enCours || b.camp !== camp || !b.def.calcul) continue;
     const X = b.def.calcul;
+    // Lot IA 3 : bâtiment à l'arrêt (black-out). Une centrale ne produit rien ; un laboratoire ou un centre ne prend
+    // pas de courant et ne produit rien (coupes ; laboCoupe : le laboratoire lui-même, donc aucun modèle en service).
+    if(b.arret){ if(X.genre !== 'centrale'){ coupes++; if(X.genre === 'laboratoire') laboCoupe = true; } continue; }
     if(X.genre === 'centrale') produit += productionCentrale(b);
     else { demande += X.besoin; conso.push({id:b.id, genre:X.genre, besoin:X.besoin, donnees:X.donnees}); }
   }
   const acquise = generationAcquise(camp);
   const servis = repartirCourant(produit, conso, acquise);
-  const labo = conso.some(k => k.genre === 'laboratoire');
-  let debit = 0, arrets = 0, sansLabo = 0;
+  const labo = laboCoupe || conso.some(k => k.genre === 'laboratoire');
+  let debit = 0, arrets = coupes, sansLabo = 0;
   for(const k of conso){
     if(servis.has(k.id)){ debit += k.donnees; continue; }
     arrets++;
@@ -1107,8 +1110,8 @@ function bilanElectricite(camp){
   }
   // Lot IA 2 : le modèle demande le courant de la génération acquise tant que le camp a un laboratoire fini (sans
   // laboratoire, aucun modèle ne tourne : rien de demandé). generation = génération en service ; acquise = acquise.
-  if(labo) demande += MODELES[acquise].elec;
-  return {produit, demande, servis, debit, arrets, labo, sansLabo, generation:servis.generation, acquise};
+  if(labo && !laboCoupe) demande += MODELES[acquise].elec;
+  return {produit, demande, servis, debit, arrets, labo, sansLabo, generation:servis.generation, acquise, coupes, laboCoupe};
 }
 // Autres sources de données d'un camp (lecture seule, lot IA 2) : pompes à pétrole tenues, satellites en orbite (ceux
 // des lanceurs finis et debout), et le débit qu'ils donnent par seconde. Sans condition de laboratoire.
@@ -1186,6 +1189,7 @@ let generationsVues = {};
 // décochée : ne fait rien. Aucun tirage au hasard.
 function majCalcul(dt){
   if(!calculActif()) return;
+  majAttaques(dt);   // lot IA 3 : recharges, durées des effets, protections (n'écrit rien sans attaque lancée)
   for(const id of campsEnJeu()){
     const C = camps[id];
     if(typeof C.donnees !== 'number' || !isFinite(C.donnees) || C.donnees < 0) C.donnees = 0;
@@ -1193,12 +1197,14 @@ function majCalcul(dt){
     const B = bilanElectricite(id);
     C.donnees += (B.debit + sourcesDonnees(id).debit)*dt;
     avancerRecherche(id, B, dt);
-    const avant = arretsCalculVus[id] || 0;
-    if(B.arrets > avant) notifier(id, texteArretCalcul(B), 'alerte');
-    arretsCalculVus[id] = B.arrets;
+    // (Lot IA 3 : un bâtiment mis à l'arrêt par une attaque a déjà son alerte, qui nomme l'attaquant ; il n'est pas
+    // recompté ici. Les centres arrêtés parce que le laboratoire subit un black-out le sont, avec leur cause.)
+    const avant = arretsCalculVus[id] || 0, arretsCourant = B.arrets - B.coupes;
+    if(arretsCourant > avant) notifier(id, texteArretCalcul(B), 'alerte');
+    arretsCalculVus[id] = arretsCourant;
     // Modèle redescendu faute de courant (laboratoire fini, génération en service plus basse qu'au pas précédent).
     const gv = generationsVues[id];
-    if(B.labo && gv !== undefined && B.generation < gv && B.generation < B.acquise) notifier(id, texteModeleReduit(B), 'alerte');
+    if(B.labo && !B.laboCoupe && gv !== undefined && B.generation < gv && B.generation < B.acquise) notifier(id, texteModeleReduit(B), 'alerte');
     generationsVues[id] = B.labo ? B.generation : undefined;
   }
 }
@@ -1210,8 +1216,9 @@ function texteModeleReduit(B){
 function nomGeneration(g){ return g > 0 ? 'G' + g : 'aucun'; }
 // Texte de l'alerte d'arrêt (fonction pure du bilan) : la cause dite en clair, faute de courant ou faute de laboratoire.
 function texteArretCalcul(B){
-  const n = B.arrets, elec = n - B.sansLabo;
+  const n = B.arrets - (B.coupes || 0), elec = n - B.sansLabo;
   const debut = n > 1 ? n + ' bâtiments d’IA à l’arrêt : ' : 'Un bâtiment d’IA est à l’arrêt : ';
+  if(B.laboCoupe) return debut + 'le laboratoire d’IA subit un black-out.';   // lot IA 3
   if(!B.sansLabo) return debut + 'électricité insuffisante. Construisez une centrale.';
   if(!elec) return debut + 'plus de laboratoire d’IA en service. Reconstruisez-le.';
   return debut + 'électricité insuffisante et plus de laboratoire d’IA en service.';
@@ -1244,6 +1251,339 @@ function ligneEtatLaboratoire(b, B){
   const rech = q ? ' · recherche G' + q.gen + ' : ' + Math.max(1, Math.ceil(q.reste - 1e-6)) + ' s' + (service ? '' : ' (en pause)') : '';
   if(!service) return 'À l’arrêt : électricité insuffisante' + rech;
   return 'En service · modèle : ' + (B.generation < B.acquise ? 'G' + B.generation + ' sur G' + B.acquise + ' (courant)' : nomGeneration(B.generation)) + rech;
+}
+// =====================================================================
+//  Lot IA 3 (10 décembre 2026, `?v=65`, synthèse § 4) : attaques et défenses des modèles. HORS LIGNE, derrière le
+//  réglage « Bâtiments d'IA ». Lancées depuis le laboratoire d'IA ; c'est la génération EN SERVICE qui compte.
+//  L'ordinateur n'en lance aucune dans ce lot (lot IA 6), mais il les subit.
+//  État, créé seulement quand une attaque est lancée et retiré à la fin (une partie sans attaque se sauvegarde comme
+//  au lot 2) :
+//    bâtiment : arret = {reste, par} (à l'arrêt, s restantes, camp attaquant) ; retournee = {reste, par} (défense
+//               retournée) ; protege = s (protégé : pendant l'effet et PROTECTION_ATTAQUE s ensuite) ;
+//    camp     : rechargesModele = {clé: s} (attaques et défenses) ; vol = {par, reste, pris} (vol subi) ;
+//               brouille = {par, reste} (radars et satellites aveugles).
+//  Chiffres : valeurs de départ de la synthèse, non mesurées. derive : champ prévu pour le lot IA 4, SANS EFFET ici.
+// =====================================================================
+const ATTAQUES = {
+  blackout:  {nom:'Black-out', gen:1, cout:250, recharge:90, duree:30, derive:5},
+  vol:       {nom:'Vol de ressources', gen:2, cout:200, recharge:150, duree:60, part:0.4, plafond:500, derive:8},
+  brouillage:{nom:'Brouillage', gen:2, cout:300, recharge:120, duree:30, derive:5},
+  controle:  {nom:'Prise de contrôle', gen:3, cout:500, recharge:180, duree:25, types:['tourelle', 'bunker', 'batterie'], derive:12},
+  zone:      {nom:'Black-out de zone', gen:3, cout:700, recharge:240, duree:20, rayon:200, derive:12},
+};
+const CLES_ATTAQUES = Object.keys(ATTAQUES);
+// Défenses : rendu = part du minerai volé rendue par « Couper un vol » (si la génération en service du défenseur est
+// au moins celle de l'attaquant).
+const DEFENSES_MODELE = {
+  redemarrer:{nom:'Redémarrer', cout:100, recharge:45},
+  couper:    {nom:'Couper un vol', cout:150, recharge:60, rendu:0.5},
+};
+const CLES_DEFENSES = Object.keys(DEFENSES_MODELE);
+const PROTECTION_ATTAQUE = 90;   // s de protection d'un bâtiment après la fin de l'effet qui l'a touché
+// Pare-feu gratuit : la durée de l'effet est multipliée selon l'écart (génération en service de l'attaquant moins celle
+// de la cible ; camp sans laboratoire en service : 0). Barème choisi sans le propriétaire, à valider : attaquant en
+// dessous ×0,5 ; à égalité ×1 ; une génération au-dessus ×1,5 ; deux ou plus ×2. Fonction pure.
+const PARE_FEU = {dessous:0.5, egal:1, un:1.5, deux:2};
+function multiplicateurPareFeu(gAttaquant, gCible){
+  const ecart = gAttaquant - gCible;
+  if(ecart < 0) return PARE_FEU.dessous;
+  if(ecart === 0) return PARE_FEU.egal;
+  return ecart === 1 ? PARE_FEU.un : PARE_FEU.deux;
+}
+// Génération en service d'un camp (lecture seule) : 0 sans le réglage, sans laboratoire servi ou laboratoire à l'arrêt.
+function generationEnService(camp){ return calculActif() && camps[camp] ? bilanElectricite(camp).generation : 0; }
+// Un bâtiment est-il à l'arrêt (black-out) ? Retourné (prise de contrôle) ? Un camp est-il brouillé ? Fonctions pures,
+// toujours fausses sans attaque.
+function aLArret(b){ return !!(b && b.arret); }
+function estRetournee(b){ return !!(b && b.retournee); }
+function campBrouille(camp){ const C = camps[camp]; return !!(C && C.brouille); }
+// Recharge restante (s) d'une attaque ou d'une défense pour un camp ; 0 : disponible.
+function rechargeModele(camp, cle){ const C = camps[camp], R = C && C.rechargesModele; return R && R[cle] > 0 ? R[cle] : 0; }
+function poserRechargeModele(camp, cle, s){ const C = camps[camp]; (C.rechargesModele || (C.rechargesModele = {}))[cle] = s; }
+function secondesModele(s){ return Math.max(1, Math.ceil(s - 1e-6)); }
+// Le camp voit-il ce bâtiment à l'instant ? (brouillard : vu maintenant, un souvenir ne suffit pas ; sans brouillard, ou
+// pour un ordinateur qui voit toute la carte : toujours)
+function cibleVueParCamp(camp, b){
+  if(!brouillardActif() || !camps[camp] || (camps[camp].ia && !ordinateurAveugle(camp))) return true;
+  return entiteVue(vueEquipe(equipeDe(camp)), b);
+}
+// Règles communes à toutes les attaques (fonction pure) : raison pour laquelle ce bâtiment ne peut pas être touché par
+// une attaque de ce camp, ou null. sansVue : sans la règle du brouillard (bâtiments pris dans un black-out de zone).
+const MOTIF_SANS_ATTAQUES = 'Les attaques de modèle ne se lancent qu’avec le réglage « Bâtiments d’IA », hors ligne.';
+const MOTIF_CIBLE_ENNEMIE = 'Visez un bâtiment ennemi.';
+const MOTIF_CIBLE_QG = 'Le quartier général est hors d’atteinte des modèles.';
+const MOTIF_CIBLE_GALERIE = 'Une galerie fermée est intouchable.';
+const MOTIF_CIBLE_CHANTIER = 'Un chantier n’a rien à arrêter.';
+const MOTIF_CIBLE_HORS_VUE = 'Bâtiment hors de vue : un modèle n’attaque que ce que vous voyez.';
+const MOTIF_CIBLE_TOUCHEE = 'Ce bâtiment subit déjà une attaque.';
+const MOTIF_CIBLE_DEFENSE = 'Visez une tourelle, un bunker ou une batterie mixte.';
+const MOTIF_CIBLE_VEILLE = 'Visez un radar de veille ou un lanceur de satellites.';
+const MOTIF_VOL_EN_COURS = 'Un vol est déjà en cours contre ce camp.';
+const MOTIF_DEJA_BROUILLE = 'Ce camp est déjà brouillé.';
+const MOTIF_LABO_ARRET = 'Le laboratoire est à l’arrêt.';
+function empechementCibleAttaque(camp, b, sansVue){
+  if(!b || b.mort || b.est !== 'batiment' || b.ruine || !CAMPS_JOUEURS.includes(b.camp) || !hostile(camp, b.camp)) return MOTIF_CIBLE_ENNEMIE;
+  if(!sansVue && !cibleVueParCamp(camp, b)) return MOTIF_CIBLE_HORS_VUE;   // avant le reste : rien ne fuit d'un bâtiment non vu
+  if(b.type === 'qg') return MOTIF_CIBLE_QG;
+  if(galerieFermee(b)) return MOTIF_CIBLE_GALERIE;
+  if(b.enCours) return MOTIF_CIBLE_CHANTIER;
+  if(b.arret || b.retournee) return MOTIF_CIBLE_TOUCHEE;
+  if(b.protege > 0) return 'Ce bâtiment est protégé encore ' + secondesModele(b.protege) + ' s.';
+  return null;
+}
+// Raison pour laquelle ce laboratoire ne peut pas lancer cette attaque maintenant, ou null (fonction pure). cible :
+// le bâtiment visé ; undefined : état du bouton (tout sauf la cible).
+function empechementAttaque(b, cle, cible){
+  const A = Object.prototype.hasOwnProperty.call(ATTAQUES, cle) ? ATTAQUES[cle] : null;
+  if(!A) return 'Attaque inconnue.';
+  if(!b || b.mort || !b.def || !b.def.calcul || b.def.calcul.genre !== 'laboratoire') return 'Ce bâtiment n’est pas un laboratoire d’IA.';
+  if(!calculActif()) return MOTIF_SANS_ATTAQUES;
+  if(b.enCours) return 'Le laboratoire est encore en construction.';
+  if(aLArret(b)) return MOTIF_LABO_ARRET;
+  const C = camps[b.camp], g = generationEnService(b.camp);
+  if(g < A.gen) return 'Il faut un modèle de génération ' + A.gen + ' en service (en service : ' + nomGeneration(g) + ').';
+  const r = rechargeModele(b.camp, cle);
+  if(r > 0) return 'Recharge : encore ' + secondesModele(r) + ' s.';
+  if(!C || C.reserves < A.cout) return MOTIF_RESERVES;
+  if(cible === undefined) return null;
+  const m = empechementCibleAttaque(b.camp, cible);
+  if(m) return m;
+  if(cle === 'controle' && !A.types.includes(cible.type)) return MOTIF_CIBLE_DEFENSE;
+  if(cle === 'vol' && camps[cible.camp].vol) return MOTIF_VOL_EN_COURS;
+  if(cle === 'brouillage'){
+    if(!estRadar(cible) && !estLanceur(cible)) return MOTIF_CIBLE_VEILLE;
+    if(camps[cible.camp].brouille) return MOTIF_DEJA_BROUILLE;
+  }
+  return null;
+}
+function nomAttaquant(camp){ return 'le camp ' + nomCamp(camp); }
+// Lance l'attaque : prix et recharge pris tout de suite, effet posé pour la durée de la table multipliée par le pare-feu.
+// Le camp visé est prévenu, l'attaquant nommé. Faux, rien de changé, si empechementAttaque refuse.
+function lancerAttaque(b, cle, cible){
+  const motif = empechementAttaque(b, cle, cible || null);
+  if(motif){ if(b && b.camp) notifier(b.camp, motif, 'alerte'); return false; }
+  const A = ATTAQUES[cle], att = b.camp, vis = cible.camp;
+  const mult = multiplicateurPareFeu(generationEnService(att), generationEnService(vis)), duree = A.duree*mult, s = secondesModele(duree);
+  camps[att].reserves -= A.cout;
+  poserRechargeModele(att, cle, A.recharge);
+  const qui = nomAttaquant(att), fin = ' (pare-feu ×' + String(mult).replace('.', ',') + ').';
+  if(cle === 'blackout'){
+    cible.arret = {reste:duree, par:att}; cible.cible = null;
+    notifier(vis, 'Black-out lancé par ' + qui + ' : ' + cible.def.nom + ' à l’arrêt ' + s + ' s.', 'alerte');
+    notifier(att, 'Black-out : ' + cible.def.nom + ' à l’arrêt ' + s + ' s' + fin, 'succes');
+  } else if(cle === 'zone'){
+    const touches = {};
+    for(let i = 0; i < ents.length; i++){
+      const e = ents[i];
+      if(e !== cible && (Math.hypot(e.x - cible.x, e.y - cible.y) > A.rayon || empechementCibleAttaque(att, e, true))) continue;
+      // (Le pare-feu se compte camp par camp : deux camps pris dans la même zone n'ont pas forcément la même durée.)
+      const d = e.camp === vis ? duree : A.duree*multiplicateurPareFeu(generationEnService(att), generationEnService(e.camp));
+      e.arret = {reste:d, par:att}; e.cible = null;
+      (touches[e.camp] || (touches[e.camp] = {n:0, d})).n++;
+    }
+    let n = 0;
+    for(const id in touches){ const T = touches[id]; n += T.n;
+      notifier(id, 'Black-out de zone lancé par ' + qui + ' : ' + T.n + ' bâtiment' + (T.n > 1 ? 's' : '') + ' à l’arrêt ' + secondesModele(T.d) + ' s.', 'alerte'); }
+    notifier(att, 'Black-out de zone : ' + n + ' bâtiment' + (n > 1 ? 's' : '') + ' à l’arrêt ' + s + ' s' + fin, 'succes');
+  } else if(cle === 'controle'){
+    cible.retournee = {reste:duree, par:att}; cible.cible = null;
+    notifier(vis, 'Prise de contrôle par ' + qui + ' : notre défense (' + cible.def.nom + ') tire sur nous pendant ' + s + ' s.', 'alerte');
+    notifier(att, 'Prise de contrôle : ' + cible.def.nom + ' sous notre contrôle ' + s + ' s' + fin, 'succes');
+  } else if(cle === 'vol'){
+    camps[vis].vol = {par:att, reste:duree, pris:0};
+    cible.protege = duree + PROTECTION_ATTAQUE;
+    notifier(vis, 'Vol de ressources lancé par ' + qui + ' : ' + Math.round(A.part*100) + ' % du minerai déchargé lui revient pendant ' + s + ' s.', 'alerte');
+    notifier(att, 'Vol de ressources : ' + Math.round(A.part*100) + ' % du minerai déchargé par ' + nomAttaquant(vis) + ' pendant ' + s + ' s' + fin, 'succes');
+  } else if(cle === 'brouillage'){
+    camps[vis].brouille = {par:att, reste:duree};
+    for(let i = 0; i < ents.length; i++){ const e = ents[i]; if(e.est === 'batiment' && !e.mort && e.camp === vis && (estRadar(e) || estLanceur(e))) e.protege = duree + PROTECTION_ATTAQUE; }
+    notifier(vis, 'Brouillage lancé par ' + qui + ' : radars de veille et satellites aveugles ' + s + ' s.', 'alerte');
+    notifier(att, 'Brouillage : radars et satellites du camp ' + nomCamp(vis) + ' aveugles ' + s + ' s' + fin, 'succes');
+  }
+  return true;
+}
+// Fin d'un black-out ou d'une prise de contrôle sur un bâtiment : il repart, protégé PROTECTION_ATTAQUE s.
+function finEffetBatiment(b){
+  delete b.arret; delete b.retournee;
+  b.cible = null;
+  b.protege = PROTECTION_ATTAQUE;
+}
+// Bâtiment qui change de camp (pompe capturée ou rendue neutre, immeuble occupé, vidé ou effondré) : l'effet en cours
+// s'arrête, sinon le nouveau propriétaire hériterait d'un black-out lancé contre l'ancien (et parfois par lui-même).
+// Sans attaque lancée : n'écrit rien.
+function oublierEffetsModele(b){ if(b.arret || b.retournee) finEffetBatiment(b); }
+// Fin d'un vol : les deux camps sont prévenus du total pris.
+function finVol(camp, texte){
+  const C = camps[camp], V = C && C.vol;
+  if(!V) return;
+  delete C.vol;
+  notifier(camp, texte + ' : ' + V.pris + ' de minerai nous ont été pris.', V.pris > 0 ? 'alerte' : undefined);
+  notifier(V.par, texte + ' : ' + V.pris + ' de minerai pris.', V.pris > 0 ? 'succes' : undefined);
+}
+// Part du minerai déchargé qui part chez le voleur (appelé au déchargement d'un collecteur du camp volé). Rend la
+// quantité prélevée (entière), 0 sans vol en cours. Le plafond atteint, le vol s'arrête.
+function prelevementVol(camp, gain){
+  const C = camps[camp], V = C && C.vol, A = ATTAQUES.vol;
+  if(!V || !(gain > 0) || !camps[V.par]) return 0;
+  const q = Math.min(Math.round(gain*A.part), A.plafond - V.pris);
+  if(q <= 0) return 0;
+  V.pris += q; camps[V.par].reserves += q;
+  if(V.pris >= A.plafond) finVol(camp, 'Vol de ressources terminé (plafond atteint)');
+  return q;
+}
+// Raison pour laquelle ce laboratoire ne peut pas lancer cette défense maintenant, ou null (fonction pure). Une défense
+// demande seulement un laboratoire fini et debout : ni courant ni modèle (sinon un black-out sur le laboratoire ou sur
+// une centrale serait sans parade ; choix fait sans le propriétaire, à valider). cible : pour « Redémarrer », le
+// bâtiment à remettre en service ; undefined : état du bouton.
+const MOTIF_RIEN_A_REDEMARRER = 'Aucun de vos bâtiments n’est à l’arrêt ni retourné.';
+const MOTIF_PAS_A_REDEMARRER = 'Visez un de vos bâtiments à l’arrêt ou retournés.';
+const MOTIF_AUCUN_VOL = 'Aucun vol de ressources en cours contre vous.';
+function empechementDefenseModele(b, cle, cible){
+  const D = Object.prototype.hasOwnProperty.call(DEFENSES_MODELE, cle) ? DEFENSES_MODELE[cle] : null;
+  if(!D) return 'Défense inconnue.';
+  if(!b || b.mort || !b.def || !b.def.calcul || b.def.calcul.genre !== 'laboratoire') return 'Ce bâtiment n’est pas un laboratoire d’IA.';
+  if(!calculActif()) return MOTIF_SANS_ATTAQUES;
+  if(b.enCours) return 'Le laboratoire est encore en construction.';
+  const C = camps[b.camp];
+  if(cle === 'couper' && !(C && C.vol)) return MOTIF_AUCUN_VOL;
+  if(cle === 'redemarrer' && cible === undefined && !ents.some(e => e.est === 'batiment' && !e.mort && e.camp === b.camp && (e.arret || e.retournee))) return MOTIF_RIEN_A_REDEMARRER;
+  const r = rechargeModele(b.camp, cle);
+  if(r > 0) return 'Recharge : encore ' + secondesModele(r) + ' s.';
+  if(!C || C.reserves < D.cout) return MOTIF_RESERVES;
+  if(cle === 'redemarrer' && cible !== undefined && (!cible || cible.mort || cible.est !== 'batiment' || cible.camp !== b.camp || !(cible.arret || cible.retournee))) return MOTIF_PAS_A_REDEMARRER;
+  return null;
+}
+// Lance la défense : prix et recharge pris tout de suite. « Redémarrer » : le bâtiment repart (ou la défense est
+// reprise) et il est protégé. « Couper un vol » : le vol s'arrête ; la moitié du minerai déjà pris est rendue si la
+// génération en service du défenseur est au moins celle de l'attaquant (dans la limite des réserves du voleur).
+function lancerDefenseModele(b, cle, cible){
+  const motif = empechementDefenseModele(b, cle, cle === 'redemarrer' ? (cible || null) : undefined);
+  if(motif){ if(b && b.camp) notifier(b.camp, motif, 'alerte'); return false; }
+  const D = DEFENSES_MODELE[cle], camp = b.camp, C = camps[camp];
+  C.reserves -= D.cout;
+  poserRechargeModele(camp, cle, D.recharge);
+  if(cle === 'redemarrer'){
+    const retournee = !!cible.retournee, par = (cible.arret || cible.retournee).par;
+    finEffetBatiment(cible);
+    notifier(camp, cible.def.nom + (retournee ? ' : défense reprise.' : ' : de nouveau en service.'), 'succes');
+    notifier(par, 'L’adversaire a ' + (retournee ? 'repris sa défense' : 'redémarré son bâtiment') + ' (' + cible.def.nom + ').');
+    return true;
+  }
+  const V = C.vol, voleur = camps[V.par];
+  const rendu = voleur && generationEnService(camp) >= generationEnService(V.par) ? Math.max(0, Math.min(Math.floor(V.pris*D.rendu), Math.floor(voleur.reserves))) : 0;
+  if(rendu > 0){ voleur.reserves -= rendu; C.reserves += rendu; }
+  delete C.vol;
+  notifier(camp, 'Vol coupé : ' + V.pris + ' de minerai pris' + (rendu > 0 ? ', ' + rendu + ' rendus.' : ', rien de rendu.'), 'succes');
+  notifier(V.par, 'Notre vol de ressources a été coupé' + (rendu > 0 ? ' : ' + rendu + ' de minerai rendus.' : '.'), 'alerte');
+  return true;
+}
+// Pas de jeu (appelé par majCalcul, réglage coché) : recharges, durées des effets, protections. Parade physique : un
+// attaquant dont plus aucun modèle n'est en service (laboratoire ou centrale détruits, courant coupé, laboratoire à
+// l'arrêt) perd tous ses effets en cours (choix fait sans le propriétaire, à valider). Aucun tirage au hasard ; sans
+// attaque lancée, n'écrit rien.
+function majAttaques(dt){
+  const G = {}, hors = id => { if(!(id in G)) G[id] = generationEnService(id) === 0; return G[id]; };
+  const perdus = {};
+  for(let i = 0; i < ents.length; i++){
+    const b = ents[i];
+    if(b.est !== 'batiment' || b.mort) continue;
+    if(b.protege !== undefined && !b.arret && !b.retournee){ b.protege -= dt; if(!(b.protege > 1e-9)) delete b.protege; }
+    const E = b.arret || b.retournee;
+    if(!E) continue;
+    E.reste -= dt;
+    const coupe = hors(E.par);
+    if(E.reste > 1e-9 && !coupe) continue;
+    if(coupe) perdus[E.par] = true;
+    else if(b.retournee) notifier(b.camp, b.def.nom + ' : de nouveau sous notre contrôle.', 'succes');
+    finEffetBatiment(b);
+  }
+  for(const id of campsEnJeu()){
+    const C = camps[id], R = C.rechargesModele;
+    if(R){
+      let n = 0;
+      for(const k in R){ R[k] -= dt; if(R[k] > 1e-9) n++; else delete R[k]; }
+      if(!n) delete C.rechargesModele;
+    }
+    if(C.vol){
+      C.vol.reste -= dt;
+      if(hors(C.vol.par)){ perdus[C.vol.par] = true; finVol(id, 'Vol de ressources interrompu'); }
+      else if(!(C.vol.reste > 1e-9)) finVol(id, 'Vol de ressources terminé');
+    }
+    if(C.brouille){
+      C.brouille.reste -= dt;
+      const coupe = hors(C.brouille.par);
+      if(coupe) perdus[C.brouille.par] = true;
+      if(coupe || !(C.brouille.reste > 1e-9)){ delete C.brouille; notifier(id, 'Brouillage terminé : radars et satellites de nouveau en service.', 'succes'); }
+    }
+  }
+  for(const id in perdus) notifier(id, 'Plus aucun modèle en service : nos attaques en cours s’arrêtent.', 'alerte');
+}
+// Ligne d'état d'un bâtiment sous l'effet d'une attaque (fonction pure), ou null. Passe avant la ligne habituelle de la
+// fiche, pour le propriétaire comme pour qui le regarde (l'effet se voit). COURTE : la fiche a une hauteur fixe, une
+// ligne d'état qui passe sur deux lignes sort du cadre à 1280 × 800 (mesuré : 207 pour 183).
+function ligneEtatAttaque(b){
+  if(b.arret) return 'À l’arrêt (camp ' + nomCamp(b.arret.par) + ') : ' + secondesModele(b.arret.reste) + ' s';
+  if(b.retournee) return 'Sous contrôle du camp ' + nomCamp(b.retournee.par) + ' : ' + secondesModele(b.retournee.reste) + ' s';
+  return null;
+}
+// Étiquette d'un bouton d'attaque ou de défense (fonction pure) : la recharge restante, sinon le prix.
+function etiquetteModele(camp, cle){
+  const T = Object.prototype.hasOwnProperty.call(ATTAQUES, cle) ? ATTAQUES[cle] : DEFENSES_MODELE[cle], r = rechargeModele(camp, cle);
+  return r > 0 ? 'recharge ' + secondesModele(r) + ' s' : T.cout + ' réserves';
+}
+// Ce que le camp subit en ce moment, pour le cartouche sous la barre (fonction pure) ; '' : rien.
+function texteEffetsSubis(camp){
+  const C = camps[camp];
+  if(!C) return '';
+  let a = 0, r = 0;
+  for(let i = 0; i < ents.length; i++){ const b = ents[i]; if(b.est !== 'batiment' || b.mort || b.camp !== camp) continue; if(b.arret) a++; else if(b.retournee) r++; }
+  const P = [];
+  if(a) P.push(a + ' bâtiment' + (a > 1 ? 's' : '') + ' à l’arrêt');
+  if(r) P.push(r + ' défense' + (r > 1 ? 's' : '') + ' retournée' + (r > 1 ? 's' : ''));
+  if(C.vol) P.push('vol en cours (' + secondesModele(C.vol.reste) + ' s)');
+  if(C.brouille) P.push('brouillage (' + secondesModele(C.brouille.reste) + ' s)');
+  return P.join(' · ');
+}
+// Infobulles des boutons (fonctions pures).
+const AIDE_ATTAQUES_COMMUNE = ' Durée multipliée par 0,5 à 2 selon l’écart entre votre génération en service et celle de la cible (pare-feu). Jamais le QG, ni une galerie fermée, ni un chantier ; avec le brouillard, un bâtiment vu seulement ; le bâtiment touché est protégé ' + PROTECTION_ATTAQUE + ' s ensuite. Cliquez le bouton, puis la cible ; clic droit ou Échap : annuler.';
+function aideAttaque(cle){
+  const A = ATTAQUES[cle];
+  const effet = cle === 'blackout' ? 'Met un bâtiment ennemi à l’arrêt ' + A.duree + ' s : ni production, ni tir, ni électricité.'
+    : cle === 'vol' ? Math.round(A.part*100) + ' % du minerai déchargé par le camp visé vous revient pendant ' + A.duree + ' s, ' + A.plafond + ' au plus. Visez n’importe lequel de ses bâtiments.'
+    : cle === 'brouillage' ? 'Radars de veille et satellites du camp visé aveugles ' + A.duree + ' s. Visez un radar de veille ou un lanceur de satellites.'
+    : cle === 'controle' ? 'Retourne une tourelle, un bunker ou une batterie mixte ' + A.duree + ' s : elle tire sur son propre camp.'
+    : 'Met à l’arrêt ' + A.duree + ' s tous les bâtiments ennemis à ' + A.rayon + ' px au plus du bâtiment visé.';
+  return effet + ' Modèle de génération ' + A.gen + ' en service ; recharge ' + A.recharge + ' s.' + AIDE_ATTAQUES_COMMUNE;
+}
+function aideDefense(cle){
+  const D = DEFENSES_MODELE[cle];
+  return (cle === 'redemarrer' ? 'Remet en service un de vos bâtiments à l’arrêt, ou reprend une de vos défenses retournées : cliquez le bouton, puis le bâtiment.'
+    : 'Arrête le vol de ressources que vous subissez ; la moitié du minerai déjà pris vous est rendue si votre génération en service est au moins celle du voleur.')
+    + ' Recharge ' + D.recharge + ' s. Un laboratoire fini suffit, même à l’arrêt.';
+}
+// Bouton d'attaque ou « Redémarrer » : passe en visée (curseur en croix, clic gauche sur un bâtiment). Rien n'est payé
+// avant le clic qui valide ; clic droit ou Échap : annuler.
+function commencerViseeModele(id, cle, defense){
+  const b = entiteParId(id);
+  const motif = !b ? 'Laboratoire introuvable.' : defense ? empechementDefenseModele(b, cle) : empechementAttaque(b, cle);
+  if(motif){ message(motif, 'alerte'); return; }
+  mode = {type:'modele', id, cle, defense:!!defense};
+  message(defense ? 'Cliquez votre bâtiment à l’arrêt ou votre défense retournée. Clic droit ou Échap pour annuler.'
+    : ATTAQUES[cle].nom + ' : cliquez le bâtiment ennemi visé. Clic droit ou Échap pour annuler.');
+}
+// Clic qui valide la visée (vue 3D) : un ordre attaqueModele ou defenseModele sur le bâtiment sous le curseur. La visée
+// se termine si l'ordre passe ; refusé (mauvaise cible), elle continue.
+function viserModeleVers(sx, sy){
+  if(!mode || mode.type !== 'modele') return;
+  const c = entiteSousEcran(sx, sy, true);
+  if(!c || c.est !== 'batiment'){ message(mode.defense ? MOTIF_PAS_A_REDEMARRER : MOTIF_CIBLE_ENNEMIE, 'alerte'); return; }
+  const res = ordonner({type:mode.defense ? 'defenseModele' : 'attaqueModele', id:mode.id, cle:mode.cle, cibleId:c.id});
+  if(res.ok) mode = null;
+}
+// Laboratoire de la visée encore utilisable par le joueur local ? Sinon la visée s'arrête d'elle-même (comme la galerie).
+function modeleViseeValide(){
+  const b = mode && mode.type === 'modele' ? entiteParId(mode.id) : null;
+  return !!(b && !b.mort && b.camp === campLocal() && selection.includes(b));
 }
 function brouillardActif(){
   return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionBrouillard === true : brouillardEnLigne === true);
@@ -1295,6 +1635,7 @@ function zonesSatellites(equipe){
   for(let k = 0; k < ents.length; k++){
     const b = ents[k];
     if(!b.sat || b.mort || b.enCours || !(b.sat.stock > 0) || rangs[b.camp] === undefined) continue;
+    if(b.arret || campBrouille(b.camp)) continue;   // lot IA 3 : lanceur à l'arrêt ou camp brouillé, satellites aveugles
     for(let i = 0; i < b.sat.stock; i++) Z.push(zoneSatellite(temps, i/2 + rangs[b.camp]*part));
   }
   return Z;
@@ -1376,6 +1717,7 @@ function souvenirDe(b){
   if(b.occupants) s.occupants = [];
   if(b.sat) s.sat = {stock:0, fab:0, fabT:0};   // un souvenir ne dit rien des satellites de l'adversaire
   if(b.recherche) s.recherche = null;           // ni de sa recherche (lot IA 2)
+  delete s.arret; delete s.retournee; delete s.protege;   // ni des attaques qu'il subissait (lot IA 3)
   return s;
 }
 // Met à jour la mémoire de l'équipe de V : copie rafraîchie de chaque bâtiment adverse vu ; souvenir retiré quand le
@@ -1580,7 +1922,7 @@ function dansAura(u){
   const r2 = (faction(u.camp).rayonAura || 0) ** 2;
   if(!r2) return false;
   for(const b of ents){
-    if(b.est !== 'batiment' || b.camp !== u.camp || b.enCours || b.mort || !auraActive(b)) continue;
+    if(b.est !== 'batiment' || b.camp !== u.camp || b.enCours || b.mort || !auraActive(b) || b.arret) continue;
     if((b.x-u.x)**2 + (b.y-u.y)**2 < r2) return true;
   }
   return false;
@@ -1831,7 +2173,7 @@ function riposteEnRoute(u, dt){
 function depotProche(u){
   let best = null, bd = Infinity;
   for(const b of ents){
-    if(b.est !== 'batiment' || b.camp !== u.camp || b.enCours || b.mort || !b.def.depot) continue;
+    if(b.est !== 'batiment' || b.camp !== u.camp || b.enCours || b.mort || !b.def.depot || b.arret) continue;   // (arret : lot IA 3, dépôt à l'arrêt)
     const d = dist(u,b); if(d < bd){ bd = d; best = b; }
   }
   return best;
@@ -1971,6 +2313,7 @@ function majExtracteurs(dt){
 function revenuExtracteur(b, dt){
   const C = camps[b.camp];
   if(!C || C.elimine || !CAMPS_JOUEURS.includes(b.camp)) return;
+  if(b.arret) return;   // lot IA 3 : pompe à l'arrêt (black-out), aucun revenu
   b.revenuT = (b.revenuT || 0) + dt;
   while(b.revenuT >= EXTRACTEUR.periode - 1e-9){ b.revenuT -= EXTRACTEUR.periode; C.reserves += EXTRACTEUR.revenu; }
 }
@@ -1996,13 +2339,14 @@ function majCaptureExtracteur(b, dt){
 function capturerExtracteur(b, camp){
   const ancien = b.camp;
   b.camp = camp; b.capture = null; b.revenuT = 0; b.cible = null; b.rally = null;
+  oublierEffetsModele(b);
   notifier(camp, 'Pompe capturée : +' + EXTRACTEUR.revenu + ' réserves toutes les ' + EXTRACTEUR.periode + ' s.', 'succes');
   if(CAMPS_JOUEURS.includes(ancien))
     notifier(ancien, 'Une pompe nous a été prise (camp ' + nomCamp(camp).toLowerCase() + ').', 'alerte');
 }
 // Propriétaire éliminé : ses extracteurs redeviennent neutres (PV conservés, revenu arrêté).
 function rendreExtracteursNeutres(camp){
-  for(const b of ents) if(!b.mort && estExtracteur(b) && b.camp === camp){ b.camp = 'N'; b.revenuT = 0; b.cible = null; b.rally = null; }
+  for(const b of ents) if(!b.mort && estExtracteur(b) && b.camp === camp){ b.camp = 'N'; b.revenuT = 0; b.cible = null; b.rally = null; oublierEffetsModele(b); }
   // Ses ouvriers encore en vie ne capturent plus rien (leurs ordres de capture tombent).
   for(const u of ents) if(!u.mort && u.camp === camp && u.ordre && u.ordre.type === 'capturer'){ u.ordre = null; u.chemin = null; }
 }
@@ -2097,6 +2441,7 @@ function entrerImmeuble(u, b){
   ents.splice(i, 1);
   if(b.camp === 'N'){
     b.camp = u.camp; b.cible = null; b.rally = null;
+    oublierEffetsModele(b);
     notifier(u.camp, 'Immeuble occupé' + (b.quartier ? ' (' + b.quartier + ')' : '') + ' : nos fantassins tirent des fenêtres.', 'succes');
   }
   u.dans = b; u.etage = b.occupants.length % 3; b.occupants.push(u);
@@ -2150,7 +2495,7 @@ function faireSortir(b, part){
 // Bouton « Faire sortir » (ordre « sortir ») et départs de l'ordinateur : l'immeuble vidé redevient neutre, PV gardés.
 function viderImmeuble(b){
   const l = faireSortir(b);
-  if(!b.ruine){ b.camp = 'N'; b.cible = null; b.rally = null; }
+  if(!b.ruine){ b.camp = 'N'; b.cible = null; b.rally = null; oublierEffetsModele(b); }
   return l;
 }
 // Camp éliminé (verifierEliminations) : ses occupants sortent sans dégât, ses immeubles redeviennent neutres.
@@ -2196,6 +2541,7 @@ function effondrerImmeuble(b, auteur){
   if(b.ruine || b.mort) return;
   const ancien = b.camp;
   b.pv = 0; b.ruine = true; b.camp = 'N'; b.cible = null; b.rally = null;
+  oublierEffetsModele(b);
   const sortis = faireSortir(b, IMMEUBLE.partPV);
   effetsDeMort(b);   // explosion, fumées, brûlure (mêmes effets qu'un bâtiment détruit)
   if(auteur && auteur.camp && auteur.camp !== ancien && camps[auteur.camp]){
@@ -2509,7 +2855,8 @@ function majCollecteur(u, dt){
     o.decharge += dt;
     if(o.decharge < D.dechargement) return;
     const mult = camps[u.camp] && camps[u.camp].ia ? etatIA(u.camp).revenu : 1;   // bonus de difficulté des ordinateurs
-    const gain = Math.round(u.charge * mult);
+    let gain = Math.round(u.charge * mult);
+    if(optionCalcul) gain -= prelevementVol(u.camp, gain);   // lot IA 3 : vol de ressources en cours contre ce camp
     if(camps[u.camp]) camps[u.camp].reserves += gain;
     if(u.camp === campJoueur) MS.recolte += gain;
     u.charge = 0; o.retour = false; o.decharge = 0; o.qd = 0; o.qt = 0;
@@ -2550,10 +2897,13 @@ function majCollecteur(u, dt){
 }
 function majBatiment(b, dt){
   if(b.enCours) return;
+  // Lot IA 3 : bâtiment à l'arrêt (black-out). Rien n'avance : ni production, ni fabrication, ni préparation, ni tir.
+  // Seule exception : une galerie déjà ouverte finit son tir (le cycle se compte à l'horloge de la partie).
+  if(b.arret){ if(b.gal && b.gal.t0 !== null) majGalerie(b, dt); return; }
   if(b.gal) majGalerie(b, dt);   // galerie de tir (novembre 2026) : fabrication et cycle de tir
   if(b.para) majParasol(b, dt);  // Batterie Parasol (19 novembre 2026) : fabrication des munitions
   if(b.sat) majLanceur(b, dt);   // lanceur de satellites (décembre 2026) : préparation des satellites
-  if(b.def.arme) majDefense(b, dt);
+  if(b.def.arme){ if(b.retournee) majDefenseRetournee(b, dt); else majDefense(b, dt); }   // (retournee : lot IA 3)
   if(b.occupants && b.occupants.length) tirOccupants(b, dt);   // immeuble occupé (28 novembre 2026, lot 4)
   if(!b.file.length) return;
   const type = b.file[0], D = UNITES[type];
@@ -2590,6 +2940,14 @@ function majBatiment(b, dt){
   } else {
     u.ordre = {type:'aller', x:p.x + (Math.random()-.5)*60, y:p.y + 30 + Math.random()*30};
   }
+}
+// Lot IA 3, prise de contrôle : la défense retournée vise et tire comme si elle était à l'attaquant, le temps de son
+// pas seulement. Elle reste un bâtiment de son camp (victoire, vue, limites, sélection : rien d'autre ne change) :
+// son camp ne la vise pas, l'attaquant peut toujours la détruire.
+function majDefenseRetournee(b, dt){
+  const sien = b.camp;
+  b.camp = b.retournee.par;
+  try { majDefense(b, dt); } finally { b.camp = sien; }
 }
 // Défense fixe : acquiert et tire comme une unité immobile (b.angleT, b.tirT pour le rendu).
 function majDefense(b, dt){
@@ -3360,6 +3718,7 @@ function empechementTirGalerie(b, x, y){
   if(!estGalerie(b) || b.mort) return 'Ce bâtiment ne tire pas.';
   if(!galeriesActives()) return MOTIF_SANS_GALERIES;
   if(b.enCours) return 'La galerie est encore en construction.';
+  if(b.arret) return 'La galerie est à l’arrêt (black-out).';   // lot IA 3
   if(b.gal.t0 !== null) return 'Tir déjà en cours.';
   // (Lot B, 21 novembre 2026 : un missile lourd prêt suffit aussi ; « tirer » tire ce que la galerie contient.)
   if(b.gal.stock < 1 && !(b.gal.lourd > 0)) return b.gal.fab > 0 || b.gal.fabLourd > 0 ? 'Aucun missile prêt : fabrication en cours.' : 'Aucun missile prêt : fabriquez-en un d’abord.';
@@ -3521,7 +3880,8 @@ function cleCycleGalerie(g){ return g.id + '@' + (g.gal ? g.gal.t0 : ''); }
 // Radars de veille terminés et vivants du camp (ceux qui comptent pour les chances).
 function radarsActifs(camp){
   let n = 0;
-  for(const e of ents) if(e.camp === camp && !e.mort && !e.enCours && estRadar(e)) n++;
+  if(campBrouille(camp)) return 0;   // lot IA 3 : brouillage, tous les radars du camp sont aveugles
+  for(const e of ents) if(e.camp === camp && !e.mort && !e.enCours && !e.arret && estRadar(e)) n++;
   return n;
 }
 // Chances d'interception (en %, non arrondies) avec n radars en service : 25 + 50/3 par radar, au plus 75
@@ -3567,7 +3927,7 @@ const reglesInterception = lourd => lourd ? INTERCEPTION_MISSILE.lourd : INTERCE
 // (une seule de chaque par camp : la première trouvée).
 function batterieDe(camp, genre){
   const voulu = genre || 'parasol';
-  for(const e of ents) if(e.camp === camp && e.para && !e.mort && !e.enCours && e.def.defense.genre === voulu) return e;
+  for(const e of ents) if(e.camp === camp && e.para && !e.mort && !e.enCours && !e.arret && e.def.defense.genre === voulu) return e;   // (arret : lot IA 3, batterie à l'arrêt = hors service)
   return null;
 }
 // Le point (x, y) est-il dans la zone protégée de cette batterie (disque centré sur elle) ? Fonction pure.
@@ -7469,6 +7829,19 @@ function dessinerCalque(){
       g.setLineDash([]);
     }
   }
+  // Lot IA 3 : rayon du black-out de zone pendant la visée ; cercle en pointillés autour des bâtiments à l'arrêt
+  // (jaune) ou retournés (rouge) que le joueur voit.
+  if(mode && mode.type === 'modele' && mode.cle === 'zone'){
+    g.strokeStyle = '#ffd27a'; g.lineWidth = 2; g.setLineDash([8,6]); cercleSol(g, souris.mx, souris.my, ATTAQUES.zone.rayon, 48); g.stroke(); g.setLineDash([]);
+  }
+  if(optionCalcul){
+    for(const e of ents){
+      if(e.est !== 'batiment' || e.mort || !(e.arret || e.retournee) || !vueLocale(e)) continue;
+      g.strokeStyle = e.retournee ? '#ff5a43' : '#ffd27a'; g.lineWidth = 2.5; g.setLineDash([4,5]); g.lineDashOffset = -temps*10;
+      cercleSol(g, e.x, e.y, e.rayon + 10, 32); g.stroke();
+    }
+    g.setLineDash([]); g.lineDashOffset = 0;
+  }
   // Défense antimissile (19 novembre 2026) : zone protégée d'une Batterie Parasol (case cochée seulement).
   if(galeriesActives()) dessinerZonesProtegees(g);
   // Barres de vie et galons
@@ -7709,10 +8082,13 @@ function majBarreCalcul(C){
   const m = el('hGen'), S = sourcesDonnees(campJoueur);
   ecrireTexte(m, texteModeleBarre(B));
   if(m){ m.classList.toggle('manque', B.generation < B.acquise);
-    const t = B.acquise ? 'Modèle en service : ' + nomGeneration(B.generation) + ' · génération acquise : G' + B.acquise + (B.generation < B.acquise ? (B.labo ? ' (électricité insuffisante)' : ' (pas de laboratoire)') : '') : 'Aucun modèle : recherchez la génération 1 au laboratoire d’IA';
+    const t = B.acquise ? 'Modèle en service : ' + nomGeneration(B.generation) + ' · génération acquise : G' + B.acquise + (B.generation < B.acquise ? (B.laboCoupe ? ' (laboratoire à l’arrêt : black-out)' : B.labo ? ' (électricité insuffisante)' : ' (pas de laboratoire)') : '') : 'Aucun modèle : recherchez la génération 1 au laboratoire d’IA';
     if(m.title !== t) m.title = t; }
   const d = el('hDon');
   if(d){ const t = texteDebitDonnees(B, S); if(d.title !== t) d.title = t; }
+  // Lot IA 3 : ce que le camp subit (bâtiments à l'arrêt, défenses retournées, vol, brouillage), sur une seconde ligne.
+  const zs = el('hSubi');
+  if(zs){ const t = texteEffetsSubis(campJoueur); if(zs.hidden === !!t) zs.hidden = !t; ecrireTexte(zs, t); }
 }
 // Textes de la barre du haut (fonctions pures, lot IA 2).
 function texteModeleBarre(B){ return !B.acquise ? '—' : B.generation < B.acquise ? 'G' + B.generation + ' / G' + B.acquise : 'G' + B.acquise; }
@@ -7983,6 +8359,16 @@ function construirePanneau(){
         'Laboratoire détruit : la recherche en cours est perdue, les générations acquises restent.',
         () => ordonner({type:'rechercherModele', id}),
         b => { b.dataset.rechFab = '1'; b.dataset.titre = b.title; });
+      // Lot IA 3 : cinq attaques et deux défenses, grisées avec leur raison ; l'étiquette dit le prix, ou la recharge
+      // restante (rafraichirPanneau). Boutons plus petits (classe « modele ») : huit boutons sur deux rangées.
+      for(const cle of CLES_ATTAQUES)
+        ajouter(`${ATTAQUES[cle].nom}<span class="c">${etiquetteModele(e.camp, cle)}</span>`, aideAttaque(cle),
+          () => commencerViseeModele(id, cle, false),
+          b => { b.dataset.modele = cle; b.dataset.titre = b.title; b.classList.add('modele'); });
+      for(const cle of CLES_DEFENSES)
+        ajouter(`${DEFENSES_MODELE[cle].nom}<span class="c">${etiquetteModele(e.camp, cle)}</span>`, aideDefense(cle),
+          () => cle === 'couper' ? ordonner({type:'defenseModele', id, cle}) : commencerViseeModele(id, cle, true),
+          b => { b.dataset.modele = cle; b.dataset.defenseModele = '1'; b.dataset.titre = b.title; b.classList.add('modele', 'parade'); });
     }
   }
 }
@@ -8003,7 +8389,7 @@ function ligneEtatDefense(b, proprietaire){
     return {etat, chances:'Chances : ' + Math.round(chancesDepuisRadars(n, X.genre)) + ' % — ' + n + ' radar' + (n > 1 ? 's' : '') + ' sur ' + max};
   }
   const n = radarsActifs(b.camp);
-  const etat = 'En service · radars du camp : ' + n + ' sur ' + X.limite;
+  const etat = (campBrouille(b.camp) ? 'Brouillé' : 'En service') + ' · radars du camp : ' + n + ' sur ' + X.limite;
   if(!proprietaire) return {etat, chances:''};
   return {etat, chances:batterieDe(b.camp) ? 'Chances de la batterie : ' + Math.round(chancesDepuisRadars(n)) + ' %' : 'Aucune Batterie Parasol en service.'};
 }
@@ -8084,6 +8470,7 @@ function rafraichirPanneau(){
     if(s){
       if(e.est === 'unite') ecrireTexte(s, 'État : ' + etatUnite(e));
       else if(e.enCours) ecrireTexte(s, 'En construction : ' + Math.floor(e.progres*100) + ' %');
+      else if(e.arret || e.retournee) ecrireTexte(s, ligneEtatAttaque(e));                               // attaque subie (lot IA 3)
       else if(estGalerie(e)) ecrireTexte(s, 'État : ' + ligneEtatGalerie(e, e.camp === campJoueur));   // galerie de tir (novembre 2026)
       else if(estExtracteur(e)) ecrireTexte(s, ligneCaptureExtracteur(e));                              // extracteur (25 novembre 2026)
       else if(estImmeuble(e)) ecrireTexte(s, ligneOccupantsImmeuble(e));                                // immeuble (28 novembre 2026)
@@ -8145,6 +8532,16 @@ function rafraichirPanneau(){
       if(b.disabled !== !!raison) b.disabled = !!raison;
       const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
       if(b.title !== titre) b.title = titre;
+    }
+    // Attaques et défenses des modèles (lot IA 3) : grisées avec leur raison ; prix ou recharge restante.
+    if(b.dataset.modele && e && e.def.calcul){
+      const cle = b.dataset.modele, parade = !!b.dataset.defenseModele;
+      const raison = parade ? empechementDefenseModele(e, cle) : empechementAttaque(e, cle);
+      const c = b.querySelector('.c'), t = etiquetteModele(e.camp, cle); if(c && c.textContent !== t) c.textContent = t;
+      if(b.disabled !== !!raison) b.disabled = !!raison;
+      const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
+      if(b.title !== titre) b.title = titre;
+      b.classList.toggle('actif', !!(mode && mode.type === 'modele' && mode.id === e.id && mode.cle === cle));
     }
     // Lanceur de satellites (décembre 2026) : « Lancer un satellite », grisé avec sa raison.
     if(b.dataset.satFab && e && estLanceur(e)){
@@ -8210,6 +8607,7 @@ function majPanneau(){
     + (e.def.calcul && e.def.calcul.genre === 'laboratoire' ? 'g' + generationAcquise(e.camp) : '')).join(',');   // (laboratoire, lot IA 2 : le bouton nomme la génération suivante)
   if(sig !== signaturePanneau){ signaturePanneau = sig; construirePanneau(); }
   if(mode && mode.type === 'galerie' && !galerieViseeValide()) mode = null;   // galerie détruite pendant la visée
+  if(mode && mode.type === 'modele' && !modeleViseeValide()) mode = null;     // laboratoire détruit ou désélectionné (lot IA 3)
   const curseurMini = mode && mode.type === 'galerie' ? 'crosshair' : '';      // la minicarte vise aussi
   if(miniCv.style.cursor !== curseurMini) miniCv.style.cursor = curseurMini;
   rafraichirPanneau();
@@ -8956,7 +9354,10 @@ function ordonner(ordre){
 // =====================================================================
 const TYPES_ORDRES = ['droit', 'attaqueDeplacement', 'arret', 'ralliement', 'construire', 'produire', 'retirer',
   'pouvoir', 'pause', 'abandon', 'alliance', 'proposerTreve', 'fabriquerMissile', 'tirGalerie', 'fabriquerMunition', 'repondreInterception',
-  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite', 'rechercherModele'];
+  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite', 'rechercherModele', 'attaqueModele', 'defenseModele'];
+// Lot IA 3 : 'attaqueModele' {id (laboratoire), cle (ATTAQUES), cibleId (bâtiment visé)} ; 'defenseModele' {id
+// (laboratoire), cle (DEFENSES_MODELE), cibleId (pour « redemarrer » : son bâtiment à l'arrêt ou retourné)}. HORS LIGNE
+// seulement : pas de code réseau (CODES_ORDRES), ordreVersReseau rend null ; refusés sans le réglage.
 // Bâtiments d'IA, lot IA 2 : 'rechercherModele' {id (laboratoire)} ; HORS LIGNE seulement : pas de code réseau
 // (CODES_ORDRES), ordreVersReseau rend null ; refusé sans le réglage.
 // Lanceur de satellites (décembre 2026) : 'lancerSatellite' {id} ; code réseau 'satellite' ; refusé brouillard décoché.
@@ -9206,6 +9607,19 @@ function validerOrdre(camp, o){
       const m = empechementRecherche(b);
       return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'calcul', 'alerte') : {bat:b};
     }
+    // Attaques et défenses des modèles (lot IA 3) : mêmes contrôles que le moteur (empechementAttaque,
+    // empechementDefenseModele), avant tout prélèvement. La cible est le vrai bâtiment (jamais un souvenir).
+    case 'attaqueModele': case 'defenseModele': {
+      if(!calculActif()) return non(MOTIF_SANS_ATTAQUES, 'calcul', 'alerte');
+      const l = entitesDeLOrdre(camp, [o.id], 'batiment');
+      if(typeof l === 'string') return non(l, 'entites');
+      const b = l[0], attaque = o.type === 'attaqueModele';
+      if(!b.def.calcul || b.def.calcul.genre !== 'laboratoire') return non('Ce bâtiment n’est pas un laboratoire d’IA.', 'type', 'alerte');
+      if(typeof o.cle !== 'string' || !(attaque ? CLES_ATTAQUES : CLES_DEFENSES).includes(o.cle)) return non(attaque ? 'Attaque inconnue.' : 'Défense inconnue.', 'invalide');
+      const avecCible = attaque || o.cle === 'redemarrer', cible = avecCible ? entiteParId(o.cibleId) : null;
+      const m = attaque ? empechementAttaque(b, o.cle, cible) : empechementDefenseModele(b, o.cle, avecCible ? cible : undefined);
+      return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'calcul', 'alerte') : {bat:b, cible};
+    }
     case 'capturer': {
       const l = entitesDeLOrdre(camp, o.ids, 'unite');
       if(typeof l === 'string') return non(l, 'entites');
@@ -9314,6 +9728,8 @@ function appliquerOrdre(camp, o, v){
     case 'fabriquerMunition': return commanderMunition(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'defense'};
     case 'lancerSatellite': return commanderSatellite(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'satellite'};
     case 'rechercherModele': return commanderRecherche(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'calcul'};
+    case 'attaqueModele': return lancerAttaque(v.bat, o.cle, v.cible) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Attaque refusée.', code:'calcul'};
+    case 'defenseModele': return lancerDefenseModele(v.bat, o.cle, v.cible) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Défense refusée.', code:'calcul'};
     case 'repondreInterception': return repondreInterception(camp, o.oui, o.cle) ? fait() : {ok:false, motif:'Réponse refusée.', code:'etat'};
     case 'capturer': return fait(ordonnerCapture(v.entites, v.cible));
     case 'occuper': return fait(ordonnerOccupation(v.entites, v.cible));
@@ -9426,6 +9842,7 @@ cv.addEventListener('mousedown', e => {
     if(mode && mode.type === 'placer'){ tenterPlacement(); return; }
     if(mode && mode.type === 'pouvoir'){ if(ordonner({type:'pouvoir', cle:mode.cle, x:m.x, y:m.y}).ok) mode = null; return; }
     if(mode && mode.type === 'galerie'){ tirerGalerieVers(m.x, m.y); return; }   // galerie de tir (novembre 2026)
+    if(mode && mode.type === 'modele'){ viserModeleVers(e.clientX, e.clientY); return; }   // attaque ou défense de modèle (lot IA 3)
     if(mode && mode.type === 'attaque'){ ordreAttaqueDeplacement(m.x, m.y, entiteSousEcran(e.clientX, e.clientY, true)); mode = null; return; }   // (exact : sans la tolérance de clic)
     souris.bas = true; souris.dx = e.clientX; souris.dy = e.clientY;
   } else if(e.button === 2){
@@ -9497,6 +9914,13 @@ function cleCurseur(c){
   if(!mode && estExtracteur(c) && !refusCapture(campJoueur, c) && selection.some(s => s.camp === campJoueur && s.est === 'unite' && s.def.ouvrier)) return 'capture';
   // (Relecture du 29 novembre 2026 : peutCibler, la règle du moteur ; des chars sur un avion en vol, des
   // antiaériens sur un fantassin, une ruine : pas de viseur rouge, le clic ne ferait que déplacer.)
+  // (Lot IA 3, visée d'une attaque de modèle : viseur rouge sur une cible acceptée ; pour « Redémarrer », la main.)
+  if(mode && mode.type === 'modele'){
+    const L = entiteParId(mode.id);
+    if(!c || c.est !== 'batiment' || !L) return 'mode';
+    if(mode.defense) return empechementDefenseModele(L, mode.cle, c) ? 'mode' : 'pointe';
+    return empechementAttaque(L, mode.cle, c) ? 'mode' : 'attaque';
+  }
   const attaque = !!c && selection.some(s => s.camp === campJoueur && s.est === 'unite' && !s.mort && !!s.def.arme && peutCibler(s, c));
   if(mode) return mode.type === 'attaque' && attaque ? 'attaque' : 'mode';
   if(attaque) return 'attaque';
@@ -11648,7 +12072,7 @@ function guiderProjectile(p, dt){
 // Arrivée d'un projectile : explosion de zone (roquette, bombe, tout projectile qui a une zone),
 // sinon coup direct sur la cible suivie (missile air-air), si elle vit encore.
 function impactProjectile(p){
-  const auteur = p.auteur && !p.auteur.mort ? p.auteur : {camp:p.camp, est:'pouvoir'};
+  const auteur = p.auteur && !p.auteur.mort && p.auteur.camp === p.camp ? p.auteur : {camp:p.camp, est:'pouvoir'};   // (lot IA 3 : missile d'une batterie retournée, arrivé après la remise du camp)
   if(!(p.zone > 0)){
     const c = p.cible;
     // Galerie de tir refermée pendant le vol (novembre 2026) : le coup se perd (jugé à l'impact).
