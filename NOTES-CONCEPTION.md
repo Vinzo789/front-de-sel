@@ -1865,6 +1865,66 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   site lui-même. Chaque joueur doit recharger la page : un invité resté en version 54 voit la trappe se fermer
   2 secondes trop tôt.
 
+### Guide du jeu (9 décembre 2026, `?v=62`)
+
+Demande du propriétaire, mot pour mot : « Je souhaite aussi un bon guide illustré qui explique toutes les
+possibilités, usages des bâtiments et interactions, téléchargeable depuis le menu principal ».
+
+- **Fichier** : `guide-du-jeu.html` à la racine (environ 2 Mo), une seule page HTML autonome, images intégrées.
+  Choix du format (fait sans le propriétaire, à valider) : HTML plutôt que PDF, parce qu'il s'ouvre dans tout
+  navigateur sans Internet, se lit aussi sur un téléphone, et s'imprime en PDF depuis le navigateur (une mise en page
+  d'impression est prévue) ; et parce que le poste n'a aucun outil pour fabriquer un PDF.
+- **Bouton** : « Guide du jeu » dans le menu d'accueil (`front-de-sel.html`, sous les trois cartes Campagne /
+  Escarmouche) : un lien `download` vers `guide-du-jeu.html` (nom proposé : `Guide-Ordre-and-Command.html`). Tous les
+  `?v=` passés de 61 à 62. **Conséquence** : les sauvegardes faites en version 61 (jamais publiée) s'affichent
+  « ancienne version, non reprenable ».
+- **Contenu** (18 chapitres) : menu et cartes, écran de jeu, les deux camps, ressources (réserves, points, pétrole,
+  électricité, données), tous les bâtiments et toutes les unités avec chiffres et image 3D, qui bat qui, réparation et
+  ravitaillement, pouvoirs et mode Surprises, galeries et défense antimissile, brouillard et satellites, pompes et
+  immeubles, bâtiments d'IA, réglages d'escarmouche, commandes, sauvegarde, jeu en ligne, limites.
+- **Fabrication** (outils de travail, non publiés : `travaux/` est ignoré par git) : texte dans
+  `travaux/guide/guide-source.html`, images dans `travaux/guide/captures/` (21 captures) et `travaux/guide/vignettes/`
+  (84 vignettes), puis `python travaux/guide/fabrique_guide.py` (variable `REGLE_LABO` : la phrase sur les centres
+  de données sans laboratoire, voir plus bas) refait `guide-du-jeu.html` et y écrit le numéro de version.
+- **Images** : captures réelles du jeu, prises avec le navigateur intégré sur le serveur local sans cache (port 8768),
+  fenêtre 1280 × 800 réduite à 800 × 500 par l'outil de capture. Les scènes ont été **montées par script** pour aller
+  vite (bâtiments posés finis par `creerBatiment`, réserves portées à 30 000, unités placées par `creerUnite`, horloge
+  avancée à la main) ; le guide le dit. Les images des tableaux sont les vignettes que le jeu fabrique lui-même
+  (`R3D.Vignettes`), envoyées au serveur d'aperçu (`POST /capture`). Aucune image d'un autre jeu.
+
+**Vérifié** (9 décembre 2026) :
+- Les chiffres du guide relus dans `jeu.js` (`UNITES`, `BATIMENTS`, `FACTIONS`, `POUVOIRS`, `DIFFICULTES`,
+  `CYCLE_GALERIE`, `EXTRACTEUR`, `IMMEUBLE`, `BROUILLARD`, `CALCUL`, `POP_PAR_CAMPS`, `TEXTE_COMMANDES`, aura, points de
+  commandement, électricité) et les réglages de `front-de-sel.html` ; le jeu en ligne d'après le salon (`jeu.js`,
+  cases de l'hôte) et `reseau.js`.
+- Page `front-de-sel.html` rechargée en v62 : toutes les balises en `?v=62` (`VERSION_FICHIERS` = 62), bouton présent
+  dans l'écran d'accueil, attribut `download`, adresse servie (200, 2 Mo), un clic ne quitte pas le menu, **aucune
+  erreur dans la console**.
+- `guide-du-jeu.html` ouvert dans le navigateur intégré : 63 images toutes chargées, 18 chapitres, aucun lien du
+  sommaire cassé ; tableau des bâtiments vu à l'écran.
+
+**Non vérifié** :
+- **L'arrivée du fichier** : le volet du navigateur intégré était masqué et rien n'est apparu dans le dossier
+  Téléchargements ; je ne peux pas dire si le volet enregistre les téléchargements. À essayer dans un vrai navigateur
+  (Chrome, Edge), en local et sur GitHub Pages.
+- L'impression en PDF ; l'affichage sur téléphone ; une relecture complète par un joueur.
+- Les captures ne montrent pas une partie jouée à la souris.
+
+**Règle « centres de données sans laboratoire »** : la session qui l'a demandée annonçait qu'un changement en cours
+arrêterait les centres sans laboratoire. Au moment du commit, `jeu.js` (dernier commit `747ec38`, aucune modification
+en attente) ne le fait pas : `repartirCourant` et `bilanElectricite` ne regardent que l'électricité, comme le dit le
+choix n° 3 du « Lot IA 1 ». Le guide dit donc ce que fait le code, et annonce le changement. **Quand il sera fait** :
+changer `REGLE_LABO` et relancer `fabrique_guide.py`.
+
+**Écarts relevés entre le code et les textes** (le guide suit le code ; rien n'a été corrigé ici) :
+1. Menu d'accueil : « Cinq cartes, de Port-Calmes au Val des Brunelles » ; il y en a sept (`cartes.js`).
+2. Commentaire de `BATIMENTS.extracteur` : « l'extracteur n'existe jamais en ligne » ; il existe en ligne depuis la
+   v51 (codec de `reseau.js`).
+3. Notes « Galeries de tir » (tableau de départ : 600 / 330 de dégâts, cycle de 16 s) et « Mode Surprises »
+   (bouclier 2 000 en Normale) : valeurs d'origine ; le code dit 1 700 / 900, missile lourd, 19,5 s, bouclier 4 000.
+4. `TEXTE_COMMANDES` et l'aide du jeu ne parlent que de quatre onglets ; l'onglet IA n'y figure pas (sans touche).
+5. Description du dépôt : « en produit » veut dire qu'il produit des collecteurs (pas du minerai).
+
 ### Lot IA 1 : centrale, laboratoire d’IA, centres de données (9 décembre 2026, `?v=61`)
 
 Premier lot des « bâtiments d’IA », sur l’accord du propriétaire. Un réglage d’escarmouche **hors ligne**,

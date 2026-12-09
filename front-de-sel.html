@@ -33,6 +33,12 @@ button.pouvoir{padding:4px 10px;font-size:12px;line-height:1.2;text-align:left}
 button.pouvoir .c{color:var(--accent)}
 button.pouvoir.super{border-color:#7a5b22}
 button.actif{outline:2px solid var(--accent)}
+/* Lien « Guide du jeu » du menu d'accueil (9 décembre 2026) : un lien de téléchargement, habillé comme un bouton */
+a.boutonGuide{display:inline-block;font:inherit;font-size:15px;font-weight:600;padding:10px 18px;color:var(--texte);text-decoration:none;
+  background:var(--bouton);border:1px solid var(--bord);border-radius:6px}
+a.boutonGuide:hover{background:var(--boutonSurvol);border-color:#56646f}
+.lienGuide{margin:0 0 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lienGuide .expl{font-size:13px;color:var(--doux)}
 button.coupee{color:var(--doux)}
 input[type=range]{width:80px;accent-color:var(--accent);vertical-align:middle}
 .musique{display:flex;align-items:center;gap:6px}
@@ -417,6 +423,8 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
      <button id="bSauvegardesAccueil" style="margin-top:6px">Parties sauvegardées</button>
     </div>
    </div>
+   <div class="lienGuide"><a class="boutonGuide" id="bGuide" href="guide-du-jeu.html" download="Guide-Ordre-and-Command.html">Guide du jeu</a>
+    <span class="expl">Guide illustré : bâtiments, unités, ressources, options, commandes. Un fichier à ouvrir dans le navigateur, imprimable en PDF.</span></div>
    <div class="commandes" id="texteCommandes"></div>
   </div>
 
@@ -545,35 +553,35 @@ if(/[?&]mission=/.test(location.search)){
      L'ORDRE COMPTE : chaque fichier s'appuie sur ceux qui le précèdent (jeu.js en dernier).
      onerror : un fichier absent est ignoré sans bruit ; le jeu démarre sans lui quand il est facultatif
      (musique, post-traitement, envahisseurs, vignettes), sinon jeu.js affiche le message « Rendu 3D indisponible ». -->
-<script src="musique.js?v=61" onerror="void 0"></script>
-<script src="cartes.js?v=61" onerror="void 0"></script>
-<script src="campagnes/campagnes.js?v=61" onerror="void 0"></script>
-<script src="campagnes/halden-1.js?v=61" onerror="void 0"></script>
-<script src="campagnes/halden-2.js?v=61" onerror="void 0"></script>
-<script src="campagnes/halden-3.js?v=61" onerror="void 0"></script>
-<script src="campagnes/halden-4.js?v=61" onerror="void 0"></script>
-<script src="campagnes/karsk-1.js?v=61" onerror="void 0"></script>
-<script src="campagnes/karsk-2.js?v=61" onerror="void 0"></script>
-<script src="campagnes/karsk-3.js?v=61" onerror="void 0"></script>
-<script src="campagnes/karsk-4.js?v=61" onerror="void 0"></script>
-<script src="r3d-scene.js?v=61" onerror="void 0"></script>
-<script src="r3d-post.js?v=61" onerror="void 0"></script>
-<script src="r3d-brouillard.js?v=61" onerror="void 0"></script>
-<script src="r3d-unites.js?v=61" onerror="void 0"></script>
-<script src="r3d-batiments.js?v=61" onerror="void 0"></script>
-<script src="r3d-effets.js?v=61" onerror="void 0"></script>
-<script src="r3d-aliens.js?v=61" onerror="void 0"></script>
+<script src="musique.js?v=62" onerror="void 0"></script>
+<script src="cartes.js?v=62" onerror="void 0"></script>
+<script src="campagnes/campagnes.js?v=62" onerror="void 0"></script>
+<script src="campagnes/halden-1.js?v=62" onerror="void 0"></script>
+<script src="campagnes/halden-2.js?v=62" onerror="void 0"></script>
+<script src="campagnes/halden-3.js?v=62" onerror="void 0"></script>
+<script src="campagnes/halden-4.js?v=62" onerror="void 0"></script>
+<script src="campagnes/karsk-1.js?v=62" onerror="void 0"></script>
+<script src="campagnes/karsk-2.js?v=62" onerror="void 0"></script>
+<script src="campagnes/karsk-3.js?v=62" onerror="void 0"></script>
+<script src="campagnes/karsk-4.js?v=62" onerror="void 0"></script>
+<script src="r3d-scene.js?v=62" onerror="void 0"></script>
+<script src="r3d-post.js?v=62" onerror="void 0"></script>
+<script src="r3d-brouillard.js?v=62" onerror="void 0"></script>
+<script src="r3d-unites.js?v=62" onerror="void 0"></script>
+<script src="r3d-batiments.js?v=62" onerror="void 0"></script>
+<script src="r3d-effets.js?v=62" onerror="void 0"></script>
+<script src="r3d-aliens.js?v=62" onerror="void 0"></script>
 <!-- Vignettes des boutons (images des modèles 3D) : facultatif, des pictogrammes neutres le remplacent. -->
-<script src="r3d-vignettes.js?v=61" onerror="void 0"></script>
+<script src="r3d-vignettes.js?v=62" onerror="void 0"></script>
 <!-- Multijoueur (reseau.js) : aucun effet au chargement (ni connexion, ni minuteur) ; la bibliothèque MQTT
      n'est téléchargée qu'au moment d'héberger ou de rejoindre une partie. -->
-<script src="reseau.js?v=61" onerror="void 0"></script>
-<script src="sauvegarde.js?v=61" onerror="void 0"></script>
-<script src="jeu.js?v=61" onerror="void 0"></script>
+<script src="reseau.js?v=62" onerror="void 0"></script>
+<script src="sauvegarde.js?v=62" onerror="void 0"></script>
+<script src="jeu.js?v=62" onerror="void 0"></script>
 <!-- Outils de test (verif-missions-moteur.js) : chargés seulement avec ?verif ou &verif dans l'adresse. -->
 <script>
 if(/[?&]verif(=|&|$)/.test(location.search)){
-  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=61'; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=62'; document.body.appendChild(s);
 }
 </script>
 </body>
