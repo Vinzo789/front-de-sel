@@ -1909,10 +1909,10 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
   sommaire cassé ; tableau des bâtiments vu à l'écran.
 
 **Non vérifié** :
-- **L'arrivée du fichier** : dans le navigateur intégré (volet masqué), un clic sur le bouton envoie bien la requête
-  `GET guide-du-jeu.html` (200) et la page reste sur le menu, ce qui est le comportement d'un téléchargement ; mais
-  rien n'est apparu dans le dossier Téléchargements, et je ne sais pas où ce volet range les fichiers. À essayer
-  dans un vrai navigateur (Chrome, Edge), en local et sur GitHub Pages.
+- Le téléchargement dans un vrai navigateur (Chrome, Edge), en local et sur GitHub Pages. (Dans le navigateur
+  intégré, **vérifié** : un clic sur le bouton envoie `GET guide-du-jeu.html` (200), la page reste sur le menu, et le
+  fichier `Guide-Ordre-and-Command.html` est arrivé dans le dossier du jeu, identique octet pour octet à
+  `guide-du-jeu.html` ; cette copie d'essai a ensuite été supprimée.)
 - Relecture après le premier commit : cinq phrases corrigées d'après le code (les mitraillettes tirent sur les
   avions, seuls les bazookas ne les visent pas ; rangs vétéran / élite ; vol de 8 s du missile lourd ; légende des
   images des bâtiments).
