@@ -1922,7 +1922,7 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
-### Lot IA 3 : attaques et défenses des modèles (9 décembre 2026, `?v=65`, non publiée)
+### Lot IA 3 : attaques et défenses des modèles (9 décembre 2026, `?v=65`, publiée le 10 décembre 2026)
 
 Troisième lot des « bâtiments d’IA » (synthèse § 4). Toujours **hors ligne**, derrière le réglage « Bâtiments
 d’IA », décoché par défaut. Tous les chiffres sont les valeurs de départ de la synthèse, **jamais mesurées ni
@@ -2152,7 +2152,7 @@ en appelant `executerOrdre(camp, {type:'attaqueModele', id, cle, cibleId})` (lot
 nulle part que l’attaquant est le joueur ; pour le jeu en ligne (lot IA 7), il faudra deux codes dans
 `CODES_ORDRES` et vérifier que `majAttaques` reste déterministe (elle n’utilise aucun hasard).
 
-### Lot IA 2 : générations de modèles et sources de données (9 décembre 2026, `?v=64`, non publiée)
+### Lot IA 2 : générations de modèles et sources de données (9 décembre 2026, `?v=64`, publiée le 10 décembre 2026 avec la v65)
 
 Deuxième lot des « bâtiments d’IA » (synthèse § 2), sur la demande du propriétaire de développer la suite lot par
 lot. Toujours **hors ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. Tous les chiffres sont les
