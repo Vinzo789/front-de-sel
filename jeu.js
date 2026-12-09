@@ -10366,11 +10366,12 @@ function memoriserCarte(id){ try { localStorage.setItem(CLE_CARTE, id); } catch(
 // Recharge la page sur l'écran de l'escarmouche, avec la carte demandée (réglages du menu conservés).
 function rechargerAvecCarte(id){
   const p = new URLSearchParams(location.search);
-  for(const k of ['mission', 'campagne', 'demo', 'surprises', 'galeries', 'brouillard', 'reserves', 'collecte']) p.delete(k);
+  for(const k of ['mission', 'campagne', 'demo', 'surprises', 'galeries', 'brouillard', 'calcul', 'reserves', 'collecte']) p.delete(k);
   p.set('carte', id); p.set('diff', difficulte);
   const c = el('modeSurprises'); if(c && c.checked && !p.has('surprise')) p.set('surprises', '1');
   const g = el('modeGaleries'); if(g && g.checked) p.set('galeries', '1');   // galeries de tir (novembre 2026)
   const b = el('modeBrouillard'); if(b && b.checked) p.set('brouillard', '1');   // brouillard de guerre (décembre 2026)
+  const q = el('modeCalcul'); if(q && q.checked) p.set('calcul', '1');   // bâtiments d'IA (10 décembre 2026 : la case se perdait)
   if(reservesDepart !== RESERVES_DEPART_DEFAUT) p.set('reserves', String(reservesDepart));   // réserves de départ
   if(chargeCollecteurs === 100) p.set('collecte', '100');   // charge des collecteurs
   location.href = location.pathname + '?' + p.toString();
@@ -11953,7 +11954,10 @@ function demarrer(facJ, config, options){
   // Bâtiments d'IA (9 décembre 2026) : stock de données de chaque camp de joueur, seulement l'option cochée (décochée,
   // les camps sont ceux d'avant, octet pour octet dans une sauvegarde).
   arretsCalculVus = {};
-  if(calculActif()) for(const k of liste) camps[k.id].donnees = 0;
+  // (Correction du 10 décembre 2026, revue de la v63 : l'hôte d'une partie en ligne passe ici AVANT de poser
+  // modeReseau = 'hote' ; calculActif() y répondait donc « oui » si la case du menu était cochée, et le stock créé rendait
+  // les sauvegardes de la partie en ligne illisibles. options.enLigne, posé par demarrerHote, l'interdit.)
+  if(calculActif() && !(options && options.enLigne === true)) for(const k of liste) camps[k.id].donnees = 0;
   popMax = POP_PAR_CAMPS[liste.length] || 60;
   if(!CARTE.bases) avertirCarte('pas de bases d’escarmouche : emplacements par défaut.');
   const rep = empl.length >= liste.length ? repartirEmplacements(liste, empl) : null;
@@ -13934,8 +13938,10 @@ function demarrerHote(S, liste, publics, reprise){
   surprise.demandee = false;   // mode Surprises : solo seulement
   for(const k of publics) pseudosEnLigne[k.id] = k.pseudo || null;
   let vueReprise = null;
-  if(reprise) vueReprise = Sauvegarde.poserReprise(reprise, {campLocal:S.camp, tenus:liste.filter(k => !k.ia).map(k => k.id)});
-  else demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.ia})), {campLocal:S.camp});
+  // Option « enLigne » (10 décembre 2026) : modeReseau n'est posé qu'après ; sans lui, les bâtiments d'IA (hors ligne
+  // seulement) se croyaient hors ligne le temps du démarrage ou de la reprise.
+  if(reprise) vueReprise = Sauvegarde.poserReprise(reprise, {campLocal:S.camp, tenus:liste.filter(k => !k.ia).map(k => k.id), enLigne:true});
+  else demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.ia})), {campLocal:S.camp, enLigne:true});
   modeReseau = 'hote'; roleMonde = 'hote';
   Object.assign(enLigne, {finMontree:false, spectateur:false, finGlobale:false, finGlobaleT:0, suspendu:false, pasT:performance.now(), issueFin:null, bilan:null});
   brancherHote(S);

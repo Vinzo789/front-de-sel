@@ -9658,6 +9658,27 @@ function testerBatimentsIA(){
         return {e:empreinteEtat().empreinte, n:ents.filter(e => estCalcul(e)).length, actif:calculActif(), donnees:campsEnJeu().map(id => camps[id].donnees)}; });
       verdict('partie d’ordinateurs, option cochée : aucun bâtiment d’IA construit, aucune donnée' + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (e396da9d)' : ''),
         r.actif === true && r.n === 0 && r.donnees.every(d => d === 0) && (CARTE.id !== 'portCalmes' || r.e === 'e396da9d'), r); }
+    // ---------- 9 bis. Case cochée puis partie hébergée (10 décembre 2026, défaut trouvé à la revue de la v63) ----------
+    // demarrerHote démarre (ou reprend) AVANT de poser modeReseau = 'hote' : la case du menu cochée, le stock de données
+    // était créé en ligne et la sauvegarde de l'hôte refusée à la reprise. L'essai rejoue cet ordre à la main (pas de
+    // vrai salon ici) avec les options que demarrerHote passe, et vérifie dans son texte qu'il les passe bien.
+    { const mr = modeReseau, rm = roleMonde, ej = enJeu; let e1 = null, e2 = null, sv = null, donnees = null, texteIA = null;
+      try {
+        optionCalcul = true; lancer(duel); texteIA = JSON.stringify(Sauvegarde.capturer('ia'));   // une partie hors ligne avec le réglage
+        reinitialiserPartie(); prochainId = 1;
+        demarrer('halden', duel.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:false})), {campLocal:'J', enLigne:true});
+        modeReseau = 'hote'; roleMonde = 'hote'; enJeu = true;
+        donnees = campsEnJeu().some(id => 'donnees' in camps[id]); avancer(2);
+        sv = Sauvegarde.capturer('hote');
+        try { Sauvegarde.restaurer(JSON.parse(JSON.stringify(sv)), {campLocal:'J', enLigne:true}); } catch(x){ e1 = x.message; }
+        modeReseau = null; roleMonde = rm;
+        try { Sauvegarde.restaurer(JSON.parse(texteIA), {campLocal:'J', enLigne:true}); } catch(x){ e2 = x.message; }
+      } finally { modeReseau = mr; roleMonde = rm; enJeu = ej; }
+      const source = String(demarrerHote);
+      verdict('case cochée puis partie hébergée : aucun stock de données créé en ligne, la sauvegarde de l’hôte ne porte ni réglage ni stock et se reprend',
+        donnees === false && !!sv && sv.meta.enLigne === true && !('batimentsIA' in sv.meta) && !JSON.stringify(sv.etat).includes('"donnees"') && e1 === null, {donnees, e1, meta:sv && sv.meta});
+      verdict('reprise par l’hôte d’une partie avec bâtiments d’IA : refusée avant même que modeReseau soit posé ; demarrerHote passe bien enLigne aux deux chemins',
+        e2 === MOTIF_CALCUL_EN_LIGNE && /poserReprise\([^\n]*enLigne:true\}\)/.test(source) && /else demarrer\([^\n]*enLigne:true\}\)/.test(source), {e2}); }
     // ---------- 10. Modèles 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.infoModele === 'function'){
       const infos = {}; let err = null;

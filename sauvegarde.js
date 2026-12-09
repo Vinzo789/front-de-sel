@@ -296,7 +296,8 @@ const Sauvegarde = (() => {
     if(motif) throw new Error(motif);
     let r;
     // Bâtiments d'IA (9 décembre 2026) : jamais en ligne (ni codec, ni case dans le salon).
-    if(sv.meta.batimentsIA === true && modeReseau !== null) throw new Error(MOTIF_CALCUL_EN_LIGNE);
+    // (opts.enLigne, 10 décembre 2026 : l'hôte reprend avant de poser modeReseau, voir demarrerHote.)
+    if(sv.meta.batimentsIA === true && (modeReseau !== null || opts.enLigne === true)) throw new Error(MOTIF_CALCUL_EN_LIGNE);
     try {
       r = decoder(sv.etat, resoudreStatique, noeuds); controler(r);
       // Sans le réglage, aucun bâtiment d'IA ni stock de données (une sauvegarde modifiée ne doit pas en glisser).
@@ -589,7 +590,7 @@ const Sauvegarde = (() => {
   // des joueurs assis ; hors ligne : le seul camp du joueur). Tout autre camp est tenu par l'ordinateur, dans la
   // difficulté de la sauvegarde ; un camp déjà tenu par l'ordinateur garde son état tel quel.
   function poserReprise(sv, o){
-    const r = restaurer(sv, {campLocal:o.campLocal});
+    const r = restaurer(sv, {campLocal:o.campLocal, enLigne:o.enLigne === true});
     const tenus = new Set(o.tenus || [campJoueur]);
     for(const id of campsEnJeu()){
       const C = camps[id];

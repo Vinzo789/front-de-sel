@@ -1922,6 +1922,28 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
+### Corrections après la revue de la v63 (10 décembre 2026, toujours `?v=63`, jamais publiée)
+
+Revue indépendante en lecture seule (rapport : notes de session, `revue-fable-v63.md`), puis corrections demandées par
+le propriétaire (« Peux-tu à présent corriger les bugs ? »).
+
+- **Bloquant corrigé — case « Bâtiments d’IA » cochée, puis « Héberger »** : `demarrerHote` démarre (ou reprend) la
+  partie une ligne avant `modeReseau = 'hote'` ; `demarrer` créait donc le stock de données des camps, et toute
+  sauvegarde de cette partie en ligne était refusée à la reprise (« bâtiments d’IA sans le réglage »). Correction :
+  `demarrerHote` passe `enLigne:true` à `demarrer` et à `Sauvegarde.poserReprise` ; `demarrer` ne crée pas le stock
+  dans ce cas, et `restaurer` refuse une partie avec bâtiments d’IA dès ce moment-là.
+- **Changement de carte** (`rechargerAvecCarte`) : la case « Bâtiments d’IA » se perdait (et `?calcul=1` restait
+  dans l’adresse une fois la case décochée). Elle suit maintenant la case, comme galeries et brouillard.
+- **Notes** : phrase fausse sur l’alerte après une reprise, corrigée dans « Lot IA 1 », Limites.
+- **Essais** : deux attentes ajoutées à `testerBatimentsIA` (« 9 bis ») : l’ordre des opérations de l’hôte rejoué à
+  la main, et le refus de reprise par l’hôte. Aucune attente existante modifiée.
+
+**Non corrigé, à décider par le propriétaire** : le mot « utilisés » de la fiche et de la barre, qui affiche en fait
+l’électricité demandée (« 8 / 5 ») ; le changer touche le guide et la largeur de la fiche. Les remarques R1 à R8 du
+rapport.
+
+**Non vérifié** : un vrai salon en ligne avec un invité (l’essai rejoue l’ordre des opérations, sans réseau).
+
 ### Règle du laboratoire des bâtiments d’IA (9 décembre 2026, `?v=63`)
 
 Décision du propriétaire, mot pour mot : « La règle « sans laboratoire, les centres de données s'arrêtent » […]
@@ -2064,7 +2086,8 @@ le rendu en qualité Basse et Élevée ; les performances avec ces maquettes.
 
 **Limites** :
 - Pas d’aspect 3D « à l’arrêt » : l’arrêt se voit dans la fiche, la barre et l’alerte, pas sur le bâtiment.
-- L’alerte n’est pas sauvegardée : après une reprise, un bâtiment déjà arrêté n’est pas annoncé de nouveau.
+- L’alerte n’est pas sauvegardée : après une reprise, un bâtiment déjà arrêté est annoncé de nouveau, une fois
+  (phrase corrigée le 10 décembre 2026 : elle disait le contraire du code).
 - L’ordinateur ne construit pas ces bâtiments ; les données ne servent à rien.
 - **Publication de la v61** : pas encore. Réponse du propriétaire le 9 décembre 2026, mot pour mot : « après  vérification fable 2 ».
 
