@@ -3254,6 +3254,158 @@
     m.points = [[fx, 40, fz], [-36, 12, -40], [38, 15, 38]];
   }
 
+  // --------------------------------------------------- BÂTIMENTS D'IA (9 décembre 2026, lot 1)
+  // Un seul modèle par bâtiment pour les deux camps, aux couleurs du camp (murs, toits, acier et accents tirés de la
+  // palette ; Karsk : béton et olive). D'après les dessins de principe choisis par le propriétaire (centrale « B · Tour
+  // de refroidissement », laboratoire « B · Tour à bandeaux », centre de données « C · Silo de calcul ») : des
+  // principes, pas des cotes. Une unité des dessins = une case (40 px).
+  function teintesCalcul(P){
+    const K = P.style === 'karsk';
+    return {mur:K ? P.beton : P.panneau, mur2:K ? P.beton2 : P.panneau2, acier:K ? P.tole2 : P.acier, acierC:K ? P.tole : P.acierC,
+      toit:K ? P.oliveF : P.toit, noir:'#2a2f33', eau:'#2f6d8c', blanc:'#eef0f1', iso:'#d9d2c0'};
+  }
+  // Ventilateur vu de dessus : virole, moyeu et deux pales en croix.
+  function ventilateur(B, x, y, z, r, coul){
+    B.cyl('metal', coul, x, y, z, r, 1.2, 14, {ao:0});
+    B.cyl('opaque', '#2a2f33', x, y + 1.2, z, r*0.86, 0.2, 14, {ao:0});
+    B.boite('metal', '#c9cfd3', x - r*0.75, y + 1.4, z - 0.35, x + r*0.75, y + 1.7, z + 0.35, {ao:0});
+    B.boite('metal', '#c9cfd3', x - 0.35, y + 1.4, z - r*0.75, x + 0.35, y + 1.7, z + r*0.75, {ao:0});
+  }
+  // Isolateur (petite pile de disques) posé en y.
+  function isolateur(B, x, y, z, coul){ for(let i = 0; i < 3; i++) B.cyl('opaque', coul, x, y + i*1.4, z, 1.1, 0.9, 8, {ao:0}); }
+
+  // Centrale « Tour de refroidissement » (3 × 3 cases) : à l'ouest le bâtiment de la turbine (bandeau du camp, vitres,
+  // porte, groupe de toit) ; à l'est la tour de refroidissement en hyperboloïde, nervurée, cerclée de la couleur du camp,
+  // sur ses pieds et son bassin ; au sud deux transformateurs et un pylône. La tour fume (vapeur) une fois finie.
+  function centraleRefroidissement(m, P){
+    const B = m.statique, h0 = 1.2, T = teintesCalcul(P);
+    dalle(B, P, 56, h0);
+    // Bâtiment de la turbine
+    B.boite('opaque', T.mur, -52, h0, -46, -12, 30, 2, {ao:0.25});
+    B.boite('opaque', T.toit, -52.4, 30, -46.4, -11.6, 31.4, 2.4, {ao:0});
+    B.boite('opaque', P.accent, -52.5, 24, -46.5, -11.5, 27.5, 2.5, {ao:0});
+    B.boite('vitre', P.vitre, -48, 9, 2, -16, 16, 2.3);
+    B.boite('opaque', T.noir, -11.9, h0, -36, -11.6, 17, -20, {ao:0});
+    B.boiteC('opaque', '#f2c230', -50, 18.5, 2.3, 3, 3, 0.3, 0, {ao:0});
+    B.boite('metal', T.acier, -44, 31.4, -38, -26, 39, -20, {ao:0.2});
+    ventilateur(B, -18, 31.4, -8, 4.6, T.acier);
+    // Conduites vers la tour
+    B.cylH('metal', T.acierC, -2, 12, -14, 1.6, 20, 'x', 10);
+    B.cylH('metal', T.acierC, -4, 7, -2, 1.3, 16, 'x', 10);
+    // Tour de refroidissement : bassin, couronne de pieds, coque (deux troncs de cône), cercle du camp, rebord
+    const tx = 24, tz = -12;
+    B.cyl('opaque', T.eau, tx, h0, tz, 32, 0.6, 28, {ao:0});
+    B.cyl('opaque', T.noir, tx, h0 + 0.6, tz, 28, 4.8, 24, {ao:0, effile:0.98});
+    for(let i = 0; i < 14; i++){ const a = i/14*Math.PI*2; B.poutre('opaque', T.mur2, tx + Math.cos(a)*27.5, h0 + 0.6, tz + Math.sin(a)*27.5, tx + Math.cos(a)*27.2, h0 + 5.6, tz + Math.sin(a)*27.2, 1.4); }
+    const y1 = h0 + 5.6;
+    B.cyl('opaque', T.mur, tx, y1, tz, 27.6, 40, 24, {ao:0.15, effile:0.62});
+    B.cyl('opaque', T.mur, tx, y1 + 40, tz, 17.1, 14, 24, {ao:0, effile:1.1});
+    for(let i = 0; i < 12; i++){
+      const a = i/12*Math.PI*2, c = Math.cos(a), s = Math.sin(a);
+      B.poutre('opaque', T.mur2, tx + c*27.9, y1, tz + s*27.9, tx + c*17.3, y1 + 40, tz + s*17.3, 0.9);
+    }
+    B.cyl('opaque', P.accent, tx, y1 + 52, tz, 19.1, 3.6, 24, {ao:0});
+    B.cyl('opaque', T.mur, tx, y1 + 55.6, tz, 19.3, 2.2, 24, {ao:0});
+    B.cyl('opaque', T.noir, tx, y1 + 57.7, tz, 17.4, 0.3, 24, {ao:0});
+    m.vapeur = [[tx, y1 + 60, tz]];
+    // Transformateurs, isolateurs, pylône et câbles
+    for(const x0 of [-46, -20]){
+      B.boite('metal', T.acier, x0, h0, 28, x0 + 18, 13.8, 44, {ao:0.2});
+      B.boite('opaque', P.accent, x0 - 0.2, 10.5, 27.8, x0 + 18.2, 11.5, 44.2, {ao:0});
+      isolateur(B, x0 + 5, 13.8, 36, T.iso); isolateur(B, x0 + 13, 13.8, 36, T.iso);
+    }
+    const px = 38, pz = 45;
+    treillis(B, 'metal', T.acier, px, pz, h0, 50, 9, 2.5, 5, 0.6);
+    B.poutre('metal', T.acier, px - 13, 41, pz, px + 13, 41, pz, 1.2);
+    B.poutre('metal', T.acier, px - 9, 48, pz, px + 9, 48, pz, 1);
+    for(const dx of [-12, 12]) isolateur(B, px + dx, 37, pz, T.iso);
+    B.poutre('metal', T.noir, -33, 18, 36, px - 12, 38, pz, 0.35);
+    B.poutre('metal', T.noir, -7, 18, 36, px + 12, 38, pz, 0.35);
+    m.corps = [-52, -46, 52, 50, 60];
+    m.points = [[-32, 30, -22], [tx, 40, tz], [-30, 14, 36]];
+  }
+
+  // Laboratoire d'IA « Tour à bandeaux » (3 × 3 cases) : socle vitré sur tout le pourtour, tour sombre au centre
+  // ceinte de bandeaux vitrés, de deux bandeaux lumineux et d'un bandeau du camp ; arête d'angle à la couleur du camp ;
+  // au sommet, local technique, parabole et mât à feu vert ; groupes de climatisation sur le socle.
+  function laboTourBandeaux(m, P){
+    const B = m.statique, h0 = 1.2, T = teintesCalcul(P), hs = 13;
+    dalle(B, P, 56, h0);
+    // Socle
+    B.boite('opaque', T.mur2, -44, h0, -44, 44, hs, 44, {ao:0.25});
+    B.boite('opaque', P.dalle, -44.4, hs, -44.4, 44.4, hs + 0.8, 44.4, {ao:0});
+    for(const s of [-1, 1]){
+      B.boite('vitre', P.vitre, -40, 3.4, s*44 - 0.15, 40, 9.6, s*44 + 0.15);
+      B.boite('vitre', P.vitre, s*44 - 0.15, 3.4, -40, s*44 + 0.15, 9.6, 40);
+    }
+    B.boite('opaque', T.noir, -6, h0, 44, 6, 9.6, 44.4, {ao:0});
+    // Tour
+    const y0 = hs + 0.8, y1 = y0 + 62;
+    B.boite('opaque', T.noir, -20, y0, -20, 20, y1, 20, {ao:0.15});
+    B.boite('opaque', T.toit, -20.4, y1, -20.4, 20.4, y1 + 1.2, 20.4, {ao:0});
+    B.boite('opaque', P.accent, -20.3, y0, -20.3, 20.3, y0 + 5.6, 20.3, {ao:0});
+    for(const y of [y0 + 10, y0 + 30, y0 + 50]) for(const s of [-1, 1]){
+      B.boite('vitre', '#46525e', -18, y, s*20 - 0.2, 18, y + 5, s*20 + 0.2);
+      B.boite('vitre', '#46525e', s*20 - 0.2, y, -18, s*20 + 0.2, y + 5, 18);
+    }
+    [[y0 + 20, P.lumiere], [y0 + 40, P.lumiere]].forEach(([y, c]) => {
+      B.boite('emis', c, -19, y, -20.3, 19, y + 6.4, 20.3);
+      B.boite('emis', c, -20.3, y, -19, 20.3, y + 6.4, 19);
+    });
+    B.boite('opaque', '#555c63', -20.3, y0 + 57, -19, 20.3, y0 + 60, 19, {ao:0});
+    B.boite('opaque', P.accent, 18.2, y0, 18.2, 21.4, y1 + 1.6, 21.4, {ao:0});
+    // Sommet : local technique, parabole, mât et feu vert
+    B.boite('metal', T.acier, -14, y1 + 1.2, -14, -2, y1 + 6, -2, {ao:0.2});
+    parabole(B, 10, y1 + 7, -8, 4.5, 0.6, 2.2, '#e4e7e6');
+    B.cyl('metal', T.acier, 10, y1 + 1.2, -8, 0.5, 5.8, 6, {ao:0});
+    B.poutre('metal', T.acier, 0, y1 + 1.2, 0, 0, y1 + 29, 0, 0.8);
+    B.poutre('metal', T.acier, -6, y1 + 1.2, 8, -6, y1 + 18, 8, 0.5);
+    B.poutre('metal', T.acier, 6, y1 + 1.2, 8, 6, y1 + 12, 8, 0.5);
+    B.boiteC('feux', '#5fd08a', 0, y1 + 29.8, 0, 1.8, 1.8, 1.8, 0);
+    // Climatisation sur le socle
+    B.boite('metal', T.acier, 22, hs + 0.8, -38, 42, hs + 8.8, -25);
+    ventilateur(B, 27, hs + 8.8, -31.5, 3.6, T.acier); ventilateur(B, 37, hs + 8.8, -31.5, 3.6, T.acier);
+    B.boite('metal', T.acier, -38, hs + 0.8, 22, -25, hs + 8.8, 42);
+    ventilateur(B, -31.5, hs + 8.8, 27, 3.6, T.acier); ventilateur(B, -31.5, hs + 8.8, 37, 3.6, T.acier);
+    m.corps = [-44, -44, 44, 44, y1];
+    m.points = [[0, y0 + 30, 0], [-30, hs, 30], [30, hs, -30]];
+  }
+
+  // Centre de données « Silo de calcul » (2 × 2 cases) : silo cylindrique nervuré sur un socle d'acier à feux, cerclé de
+  // la couleur du camp, couronne lumineuse et grand ventilateur au sommet, porte, échelle et deux conduites ; au nord-est
+  // et au sud-ouest, deux groupes de refroidissement reliés par une conduite d'eau.
+  function siloCalcul(m, P){
+    const B = m.statique, h0 = 1.2, T = teintesCalcul(P);
+    dalle(B, P, 36, h0);
+    B.cyl('metal', T.acier, 0, h0, 0, 32.8, 4, 28, {ao:0.2});
+    for(let i = -2; i <= 2; i++){ const a = Math.PI/2 + i*0.5; B.boiteC('emis', P.lumiere, Math.cos(a)*29, h0 + 4.1, Math.sin(a)*29, 2.2, 0.6, 2.2, 0); }
+    B.cyl('opaque', P.accent, 0, h0 + 4, 0, 24.8, 4, 28, {ao:0});
+    const y0 = h0 + 8, y1 = y0 + 27;
+    B.cyl('opaque', T.mur, 0, y0, 0, 24, 27, 28, {ao:0.15});
+    for(let i = 0; i < 16; i++){ const a = (i + 0.5)/16*Math.PI*2; B.poutre('opaque', T.mur2, Math.cos(a)*24.3, y0, Math.sin(a)*24.3, Math.cos(a)*24.3, y1, Math.sin(a)*24.3, 1); }
+    // Porte, échelle, conduites (côté sud, +Z)
+    B.boite('opaque', T.noir, -4, y0, 23.6, 4, y0 + 11, 24.6, {ao:0});
+    for(const dx of [-12.6, -10]) B.poutre('metal', T.acier, dx, y0, 21.6, dx, y1, 21.6, 0.4);
+    for(let y = y0 + 2; y < y1; y += 2.4) B.poutre('metal', T.acier, -12.6, y, 21.6, -10, y, 21.6, 0.3);
+    B.poutre('metal', T.eau, 13, y0, 20.4, 13, y1, 20.4, 1.6);
+    B.poutre('metal', T.blanc, 16.4, y0, 18.2, 16.4, y1, 18.2, 1.6);
+    // Couronne lumineuse, toit, grand ventilateur, mât à feu du camp
+    B.cyl('emis', P.lumiere, 0, y1, 0, 25.2, 2.8, 28);
+    B.cyl('opaque', T.toit, 0, y1 + 2.8, 0, 22.4, 2, 28, {ao:0});
+    ventilateur(B, 0, y1 + 4.8, 0, 12.8, T.acier);
+    B.poutre('metal', T.acier, 12, y1 + 4.8, -12, 12, y1 + 22, -12, 0.6);
+    B.boiteC('feux', P.accent, 12, y1 + 22.8, -12, 1.6, 1.6, 1.6, 0);
+    // Groupes de refroidissement et conduite d'eau
+    B.boite('metal', T.acier, 24, h0, -37.6, 37.6, 13, -24.8, {ao:0.2});
+    ventilateur(B, 30.8, 13, -31.2, 4, T.acier);
+    B.cylH('metal', T.eau, 22, 5.6, -24, 1.2, 9, 'x', 8);
+    B.boite('metal', T.acier, -36.8, h0, 24.8, -22.4, 10.8, 36.8, {ao:0.2});
+    ventilateur(B, -29.6, 10.8, 30.8, 4, T.acier);
+    B.boite('opaque', P.dalle, -2, h0 + 0.05, 32, 2, h0 + 0.12, 36, {ao:0});
+    m.corps = [-33, -33, 33, 33, y1 + 4];
+    m.points = [[0, y0 + 14, 0], [31, 10, -31], [-29, 8, 31]];
+  }
+
   const FABRIQUES = {
     aiguille:{halden:galerieHalden}, terrier:{karsk:galerieKarsk},
     parasol:{halden:parasolHalden, karsk:parasolKarsk}, radar:{halden:radarHalden, karsk:radarKarsk},
@@ -3268,6 +3420,8 @@
     extracteur:{neutre:extracteurPompage},
     // Lanceur de satellites (décembre 2026) : un seul modèle pour les deux camps, accents du camp.
     lanceur:{neutre:lanceurSatellites},
+    // Bâtiments d'IA (9 décembre 2026, lot 1) : un seul modèle chacun pour les deux camps, aux couleurs du camp.
+    centrale:{neutre:centraleRefroidissement}, laboratoire:{neutre:laboTourBandeaux}, centreDonnees:{neutre:siloCalcul},
     // Immeuble de ville (28 novembre 2026, lot 4) : un seul modèle (fanion et accents du camp occupant, gris neutre) ;
     // variante « ruine » pour l'immeuble effondré (voir varianteBatiment).
     immeuble:{neutre:immeubleVille, ruine:immeubleRuine},
@@ -3305,7 +3459,7 @@
       m.statique.boite('opaque', P.accent, -d*0.72, 10, -d*0.72, d*0.72, 11, d*0.72, {ao:0});
       m.corps = [-d*0.7, -d*0.7, d*0.7, d*0.7, 12]; m.points = [[0, 12, 0]];
     }
-    if(couleurVar(fac) && base === 'halden' && f && type !== 'aeroport' && !BATIMENTS[type].galerie && !BATIMENTS[type].extracteur && !BATIMENTS[type].immeuble && !BATIMENTS[type].satellite) cadreCamp(m, palette(fac));
+    if(couleurVar(fac) && base === 'halden' && f && type !== 'aeroport' && !BATIMENTS[type].galerie && !BATIMENTS[type].extracteur && !BATIMENTS[type].immeuble && !BATIMENTS[type].satellite && !BATIMENTS[type].calcul) cadreCamp(m, palette(fac));
     m.geos = m.statique.construire();
     for(const a of m.anims){
       if(a.bati) a.geos = a.bati.construire();
@@ -3673,6 +3827,11 @@
       if(s.tChem <= 0){ s.tChem = 0.22; for(const c of m.cheminees) fumee(b.x + c[0], b.y + c[2], H + c[1], 0.45); }
     }
     if(m.trappe) fumeesTrappe(s, b, dt);   // galeries de tir (2 décembre 2026, lot allure)
+    // Vapeur de la tour de refroidissement (centrale, bâtiments d'IA, 9 décembre 2026) : une fois la centrale finie.
+    if(m.vapeur && !b.enCours && dt > 0){
+      s.tVap = (s.tVap || 0) - dt;
+      if(s.tVap <= 0){ s.tVap = 0.3; for(const c of m.vapeur) fumee(b.x + c[0], b.y + c[2], H + c[1], 0.55); }
+    }
     // Animations
     for(const a of s.inst.anims){
       const d = a.def;
@@ -4188,6 +4347,13 @@
     get FUSEE(){ return Object.assign({}, FUSEE); },
     // Pièces animées d'un modèle, pour les essais : [{type, etage, geos:bool}] (lecture seule).
     animsModele(type, camp){ return modele(type, variante(camp)).anims.map(x => ({type:x.type, etage:x.etage, geos:!!x.geos})); },
+    // 9 décembre 2026 (bâtiments d'IA) : résumé d'un modèle pour une faction ('halden', 'karsk'), pour les essais :
+    // {sansModele (bloc neutre de secours), hMax, canaux, sommets, vapeur} (lecture seule).
+    infoModele(type, fac){
+      const m = modele(type, fac);
+      let sommets = 0; for(const c in m.geos) sommets += m.geos[c].attributes.position.count;
+      return {sansModele:!FABRIQUES[type], hMax:m.hMax, canaux:Object.keys(m.geos).sort(), sommets, vapeur:!!m.vapeur};
+    },
     // Point de départ du vol (nouveauMissile) : repère du bâtiment ; null si le modèle n'a pas de table pour ce tir.
     departGalerie(type, camp, rang, lourd){ return departGalerie(type, variante(camp), rang, lourd); },
     // Réglages de la pose, pour l'essai de retrait seulement (testerGaleries) : {entrouvert, courbe}.

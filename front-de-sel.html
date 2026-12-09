@@ -21,6 +21,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fond);color:var(
 #barre .lib{color:var(--doux);font-size:12px;margin-right:4px}
 #barre b{font-variant-numeric:tabular-nums}
 #barre .esp{flex:1}
+#barre b.manque{color:var(--alerte)}
 #pouvoirs{display:flex;gap:8px}
 button{font:inherit;color:var(--texte);background:var(--bouton);border:1px solid var(--bord);border-radius:6px;cursor:pointer}
 button:hover:not(:disabled){background:var(--boutonSurvol);border-color:#56646f}
@@ -331,6 +332,8 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
   <div><span class="lib">Réserves</span><b id="hRes">0</b></div>
   <div><span class="lib">Points</span><b id="hPts">0</b></div>
   <div><span class="lib">Effectifs</span><b id="hPop">0</b></div>
+  <div id="hCalcul" hidden><span class="lib">Électricité</span><b id="hElec" title="Électricité des bâtiments d’IA : utilisée / produite">0 / 0</b>
+   <span class="lib" style="margin-left:10px">Données</span><b id="hDon">0</b></div>
   <div id="pouvoirs"></div>
   <div class="esp"></div>
   <button id="bAlliance" class="petit cache">Proposer une alliance</button>
@@ -427,6 +430,8 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
     <span><b>Galeries de tir</b><span class="expl" id="explGaleries">Vous pouvez bâtir une galerie enterrée qui tire des missiles n’importe où sur la carte. Une fois finie, elle est intouchable, sauf pendant ses 19,5 secondes de tir. Contre elle : la Batterie Parasol (missile léger), la Batterie Zénith (missile lourd) et leurs radars, qui tentent d’abattre les missiles. Parties en ligne : au choix de l’hôte, dans le salon.</span></span></label>
    <label class="surprises"><input type="checkbox" id="modeBrouillard">
     <span><b>Brouillard de guerre</b><span class="expl" id="explBrouillard">La carte est voilée : vous ne voyez que les alentours de vos bâtiments et de vos unités (et ceux de vos coéquipiers). Les bâtiments adverses déjà vus restent marqués en gris. <span id="explBrouillardIA">L’ordinateur, lui, voit toute la carte.</span> Parties en ligne : au choix de l’hôte, dans le salon.</span></span></label>
+   <label class="surprises"><input type="checkbox" id="modeCalcul">
+    <span><b>Bâtiments d’IA</b><span class="expl" id="explCalcul">Onglet « IA » dans la barre de construction : centrale, laboratoire d’IA et centres de données. La centrale fournit l’électricité (un peu plus près de l’eau) ; le laboratoire et les centres produisent des données. Premier lot : les données s’accumulent, elles ne servent encore à rien. L’ordinateur ne les construit pas. Hors ligne seulement.</span></span></label>
    <label class="surprises reserves"><span><b>Réserves de départ</b><span class="expl">Ce que chaque camp possède en début de partie, ordinateurs compris. De 0 à 2 500. Parties en ligne : au choix de l’hôte, dans le salon.</span></span>
     <select id="reservesDepart" aria-label="Réserves de départ"></select></label>
    <label class="surprises reserves"><span><b>Charge des collecteurs</b><span class="expl">Ce qu’un collecteur rapporte par voyage. À 100, le revenu de tous les camps double : parties plus courtes. Parties en ligne : au choix de l’hôte, dans le salon.</span></span>
@@ -540,35 +545,35 @@ if(/[?&]mission=/.test(location.search)){
      L'ORDRE COMPTE : chaque fichier s'appuie sur ceux qui le précèdent (jeu.js en dernier).
      onerror : un fichier absent est ignoré sans bruit ; le jeu démarre sans lui quand il est facultatif
      (musique, post-traitement, envahisseurs, vignettes), sinon jeu.js affiche le message « Rendu 3D indisponible ». -->
-<script src="musique.js?v=60" onerror="void 0"></script>
-<script src="cartes.js?v=60" onerror="void 0"></script>
-<script src="campagnes/campagnes.js?v=60" onerror="void 0"></script>
-<script src="campagnes/halden-1.js?v=60" onerror="void 0"></script>
-<script src="campagnes/halden-2.js?v=60" onerror="void 0"></script>
-<script src="campagnes/halden-3.js?v=60" onerror="void 0"></script>
-<script src="campagnes/halden-4.js?v=60" onerror="void 0"></script>
-<script src="campagnes/karsk-1.js?v=60" onerror="void 0"></script>
-<script src="campagnes/karsk-2.js?v=60" onerror="void 0"></script>
-<script src="campagnes/karsk-3.js?v=60" onerror="void 0"></script>
-<script src="campagnes/karsk-4.js?v=60" onerror="void 0"></script>
-<script src="r3d-scene.js?v=60" onerror="void 0"></script>
-<script src="r3d-post.js?v=60" onerror="void 0"></script>
-<script src="r3d-brouillard.js?v=60" onerror="void 0"></script>
-<script src="r3d-unites.js?v=60" onerror="void 0"></script>
-<script src="r3d-batiments.js?v=60" onerror="void 0"></script>
-<script src="r3d-effets.js?v=60" onerror="void 0"></script>
-<script src="r3d-aliens.js?v=60" onerror="void 0"></script>
+<script src="musique.js?v=61" onerror="void 0"></script>
+<script src="cartes.js?v=61" onerror="void 0"></script>
+<script src="campagnes/campagnes.js?v=61" onerror="void 0"></script>
+<script src="campagnes/halden-1.js?v=61" onerror="void 0"></script>
+<script src="campagnes/halden-2.js?v=61" onerror="void 0"></script>
+<script src="campagnes/halden-3.js?v=61" onerror="void 0"></script>
+<script src="campagnes/halden-4.js?v=61" onerror="void 0"></script>
+<script src="campagnes/karsk-1.js?v=61" onerror="void 0"></script>
+<script src="campagnes/karsk-2.js?v=61" onerror="void 0"></script>
+<script src="campagnes/karsk-3.js?v=61" onerror="void 0"></script>
+<script src="campagnes/karsk-4.js?v=61" onerror="void 0"></script>
+<script src="r3d-scene.js?v=61" onerror="void 0"></script>
+<script src="r3d-post.js?v=61" onerror="void 0"></script>
+<script src="r3d-brouillard.js?v=61" onerror="void 0"></script>
+<script src="r3d-unites.js?v=61" onerror="void 0"></script>
+<script src="r3d-batiments.js?v=61" onerror="void 0"></script>
+<script src="r3d-effets.js?v=61" onerror="void 0"></script>
+<script src="r3d-aliens.js?v=61" onerror="void 0"></script>
 <!-- Vignettes des boutons (images des modèles 3D) : facultatif, des pictogrammes neutres le remplacent. -->
-<script src="r3d-vignettes.js?v=60" onerror="void 0"></script>
+<script src="r3d-vignettes.js?v=61" onerror="void 0"></script>
 <!-- Multijoueur (reseau.js) : aucun effet au chargement (ni connexion, ni minuteur) ; la bibliothèque MQTT
      n'est téléchargée qu'au moment d'héberger ou de rejoindre une partie. -->
-<script src="reseau.js?v=60" onerror="void 0"></script>
-<script src="sauvegarde.js?v=60" onerror="void 0"></script>
-<script src="jeu.js?v=60" onerror="void 0"></script>
+<script src="reseau.js?v=61" onerror="void 0"></script>
+<script src="sauvegarde.js?v=61" onerror="void 0"></script>
+<script src="jeu.js?v=61" onerror="void 0"></script>
 <!-- Outils de test (verif-missions-moteur.js) : chargés seulement avec ?verif ou &verif dans l'adresse. -->
 <script>
 if(/[?&]verif(=|&|$)/.test(location.search)){
-  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=60'; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=61'; document.body.appendChild(s);
 }
 </script>
 </body>

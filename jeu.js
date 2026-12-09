@@ -352,6 +352,34 @@ Object.defineProperty(BATIMENTS, 'lanceur', {enumerable:false, value:{nom:'Lance
   desc:'Lance jusqu’à deux satellites. Chacun montre un carré de la carte qui descend de haut en bas, puis recommence un peu plus à droite. Lanceur détruit : satellites perdus.'}});
 // Une entité est-elle un lanceur de satellites ? (fonction pure ; toujours fausse sans lanceur)
 function estLanceur(e){ return !!(e && e.def && e.def.satellite); }
+// Bâtiments d'IA, lot 1 (9 décembre 2026, `?v=61`, synthèse approuvée par le propriétaire le 9 décembre 2026) : centrale,
+// laboratoire d'IA, centre de données. Option d'escarmouche HORS LIGNE « Bâtiments d'IA », décochée par défaut
+// (calculActif). Dans le code, le radical est « calcul » (et non « IA », qui désigne déjà l'ordinateur : etatIA,
+// camps[x].ia…). Mêmes bâtiments pour les deux camps, un seul modèle 3D chacun aux couleurs du camp. Déclarés NON
+// ÉNUMÉRABLES comme le lanceur : Object.keys(BATIMENTS), donc les tables du jeu en ligne (tablesReseau, batimentsCodec),
+// le préchauffage et les vignettes d'avant, ne changent pas ; ils n'existent jamais en ligne.
+// Sous-objet calcul : genre ('centrale', 'laboratoire', 'centre') ; production et bonusEau (électricité fournie par
+// une centrale, et en plus près de l'eau : bonus, jamais une obligation, trois cartes n'ont pas d'eau) ; besoin
+// (électricité consommée en service) ; donnees (données produites par seconde en service) ; limite (par camp,
+// chantiers compris). Tous ces chiffres sont des valeurs de départ, non mesurées.
+// L'ordinateur ne les construit pas (ses plans sont fixes) : lot ultérieur.
+Object.defineProperty(BATIMENTS, 'centrale', {enumerable:false, value:{nom:'Centrale', taille:3, pv:1400, cout:600, temps:35, requiert:'usine',
+  calcul:{genre:'centrale', production:10, bonusEau:3},
+  desc:'Produit l’électricité des bâtiments d’IA : +10, et +3 de plus près de l’eau. Ne sert qu’au laboratoire et aux centres de données.'}});
+Object.defineProperty(BATIMENTS, 'laboratoire', {enumerable:false, value:{nom:'Laboratoire d’IA', taille:3, pv:1200, cout:700, temps:35, requiert:'centrale',
+  calcul:{genre:'laboratoire', limite:1, besoin:2, donnees:0.5},
+  desc:'Produit des données (0,5 par seconde) s’il a son électricité (2). Ouvre les centres de données. Un seul par camp.'}});
+Object.defineProperty(BATIMENTS, 'centreDonnees', {enumerable:false, value:{nom:'Centre de données', taille:2, pv:900, cout:500, temps:25, requiert:'laboratoire',
+  calcul:{genre:'centre', limite:2, besoin:3, donnees:1},
+  desc:'Produit des données (1 par seconde) s’il a son électricité (3). S’arrête le premier quand le courant manque. Deux au plus par camp.'}});
+// Types de l'onglet « IA » de la barre de construction, dans cet ordre.
+const TYPES_CALCUL = ['centrale', 'laboratoire', 'centreDonnees'];
+// Réglages : eauCases = « près de l'eau » : une case d'eau (grille 1 : mer, rivière, lac) à cette distance au plus du
+// bord de l'emprise, en cases (carré autour de l'emprise ; choix fait sans le propriétaire, à valider) ; donneesMax =
+// borne du stock à la lecture d'une sauvegarde.
+const CALCUL = {eauCases:3, donneesMax:1e9};
+// Une entité est-elle un bâtiment d'IA ? (fonction pure ; toujours fausse sans eux)
+function estCalcul(e){ return !!(e && e.def && e.def.calcul); }
 // Réglages des immeubles (lot 4) : places (occupants au plus), partPV (part de leurs PV du moment gardée par les
 // occupants à l'effondrement), valeur (points de commandement de qui l'effondre : comme un bâtiment sans prix),
 // entree (px entre le bord de l'unité et le bord du bâtiment, compté sur le carré de l'emprise, en deçà duquel une unité
@@ -993,6 +1021,92 @@ const BROUILLARD = {
 // case de l'hôte dans le salon, transmise aux invités dans les données de lancement (debut.brouillard). À lire par
 // brouillardActif(), jamais directement.
 let optionBrouillard = false, brouillardEnLigne = false;
+// --- Bâtiments d'IA, lot 1 (9 décembre 2026) : option, électricité, données ---
+// Option « Bâtiments d'IA » de l'écran d'escarmouche, décochée par défaut (ou ?calcul=1). HORS LIGNE SEULEMENT : jamais
+// en ligne (ni case dans le salon, ni codec), jamais en mission ni dans la vitrine. À lire par calculActif().
+// Option décochée, rien de ce lot ne s'exécute ni n'écrit dans l'état : le moteur rejoue la version 60.
+let optionCalcul = false;
+function calculActif(){ return !MISSION && !window.MODE_DEMO && modeReseau === null && optionCalcul === true; }
+// Une centrale est-elle près de l'eau ? (fonction pure de la grille : l'eau ne change jamais en cours de partie) Vrai si
+// une case d'eau (1) est à CALCUL.eauCases cases au plus de l'emprise (c, r, taille), diagonales comprises.
+function presEau(c, r, taille){
+  const m = CALCUL.eauCases;
+  for(let rr = Math.max(0, r - m); rr < Math.min(LIGNES, r + taille + m); rr++)
+    for(let cc = Math.max(0, c - m); cc < Math.min(COLS, c + taille + m); cc++) if(grille[rr*COLS + cc] === 1) return true;
+  return false;
+}
+// Électricité fournie par une centrale finie (fonction pure).
+function productionCentrale(b){ const X = b.def.calcul; return X.production + (presEau(b.c, b.r, b.def.taille) ? X.bonusEau : 0); }
+// Répartition du courant (fonction pure) : produit = électricité disponible ; consommateurs = [{id, genre, besoin}].
+// Rend l'ensemble des id servis. Priorité : le laboratoire d'abord, puis les centres de données du plus ancien (plus
+// petit numéro) au plus récent ; un consommateur que le reste ne couvre pas est à l'arrêt. Ainsi, quand le courant
+// manque, les centres s'arrêtent d'abord (le plus récent en premier), puis le laboratoire.
+function repartirCourant(produit, consommateurs){
+  const rang = k => k.genre === 'laboratoire' ? 0 : 1;
+  const tries = consommateurs.slice().sort((a, b) => rang(a) - rang(b) || a.id - b.id);
+  const servis = new Set();
+  let reste = produit;
+  for(const k of tries) if(k.besoin <= reste){ reste -= k.besoin; servis.add(k.id); }
+  return servis;
+}
+// Bilan électrique d'un camp (lecture seule) : produit (centrales finies), demande (laboratoire et centres finis), servis
+// (id en service), debit (données par seconde), arrets (consommateurs finis à l'arrêt), centres / labos (en service).
+// Un bâtiment en chantier ne produit ni ne consomme.
+function bilanElectricite(camp){
+  let produit = 0, demande = 0;
+  const conso = [];
+  for(let i = 0; i < ents.length; i++){
+    const b = ents[i];
+    if(b.est !== 'batiment' || b.mort || b.enCours || b.camp !== camp || !b.def.calcul) continue;
+    const X = b.def.calcul;
+    if(X.genre === 'centrale') produit += productionCentrale(b);
+    else { demande += X.besoin; conso.push({id:b.id, genre:X.genre, besoin:X.besoin, donnees:X.donnees}); }
+  }
+  const servis = repartirCourant(produit, conso);
+  let debit = 0, arrets = 0;
+  for(const k of conso){ if(servis.has(k.id)) debit += k.donnees; else arrets++; }
+  return {produit, demande, servis, debit, arrets};
+}
+// Un bâtiment d'IA consommateur est-il en service en ce moment ? (lecture seule)
+function enServiceCalcul(b){ return !!(b && b.def.calcul && b.def.calcul.genre !== 'centrale' && !b.enCours && !b.mort && bilanElectricite(b.camp).servis.has(b.id)); }
+// Refus d'une reprise en ligne (sauvegarde.js) : le jeu en ligne ne connaît pas ces bâtiments.
+const MOTIF_CALCUL_EN_LIGNE = 'Cette partie utilise les bâtiments d’IA, qui ne se jouent pas en ligne : reprenez-la hors ligne.';
+// Nombre de consommateurs à l'arrêt par camp au pas précédent (pour ne prévenir le camp qu'au changement). Hors de
+// l'état de la partie (pas sauvegardé) : après une reprise, l'avis peut revenir une fois.
+let arretsCalculVus = {};
+// Pas de jeu : les consommateurs en service produisent leurs données (stock du camp, camps[id].donnees). Option
+// décochée : ne fait rien. Aucun tirage au hasard.
+function majCalcul(dt){
+  if(!calculActif()) return;
+  for(const id of campsEnJeu()){
+    const C = camps[id];
+    if(typeof C.donnees !== 'number' || !isFinite(C.donnees) || C.donnees < 0) C.donnees = 0;
+    const B = bilanElectricite(id);
+    C.donnees += B.debit*dt;
+    const avant = arretsCalculVus[id] || 0;
+    if(B.arrets > avant) notifier(id, B.arrets > 1 ? B.arrets + ' bâtiments d’IA à l’arrêt : électricité insuffisante. Construisez une centrale.'
+      : 'Un bâtiment d’IA est à l’arrêt : électricité insuffisante. Construisez une centrale.', 'alerte');
+    arretsCalculVus[id] = B.arrets;
+  }
+}
+// Règle « un laboratoire, deux centres de données par camp, chantiers compris » (lecture seule) : raison, ou null.
+const MOTIFS_LIMITE_CALCUL = {laboratoire:'Un seul laboratoire d’IA par camp.', centre:'Deux centres de données au plus par camp.'};
+function empechementCalcul(camp, type){
+  const D = BATIMENTS[type];
+  if(!D || !D.calcul || !D.calcul.limite) return null;
+  let n = 0;
+  for(const b of ents) if(b.est === 'batiment' && b.camp === camp && !b.mort && b.type === type) n++;
+  return n >= D.calcul.limite ? MOTIFS_LIMITE_CALCUL[D.calcul.genre] || 'Limite atteinte pour ce bâtiment.' : null;
+}
+// Ligne d'état de la fiche (fonction pure). Pour un autre camp : le nom seulement.
+function ligneEtatCalcul(b, proprietaire){
+  const X = b.def.calcul;
+  if(!proprietaire) return b.def.nom;
+  const B = bilanElectricite(b.camp), bilan = ' · électricité du camp : ' + B.demande + ' utilisée sur ' + B.produit;
+  if(X.genre === 'centrale'){ const p = productionCentrale(b); return 'Produit ' + p + (p > X.production ? ' (dont +' + X.bonusEau + ' près de l’eau)' : '') + bilan; }
+  return B.servis.has(b.id) ? 'En service · ' + String(X.donnees).replace('.', ',') + ' donnée' + (X.donnees > 1 ? 's' : '') + ' par seconde' + bilan
+    : 'À l’arrêt : électricité insuffisante' + bilan;
+}
 function brouillardActif(){
   return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionBrouillard === true : brouillardEnLigne === true);
 }
@@ -1286,6 +1400,9 @@ function batimentsConstructibles(F){
   // Lanceur de satellites (décembre 2026) : en dernier, seulement brouillard de guerre coché (demande du
   // propriétaire : absent de la barre quand l'option est décochée) ; la liste d'avant ne change pas.
   if(F.galerie && brouillardActif()) liste.push('lanceur');
+  // Bâtiments d'IA (9 décembre 2026, lot 1) : en fin de liste, seulement l'option cochée (hors ligne). Ils sont montrés
+  // dans l'onglet « IA » de la barre, pas dans l'onglet Bâtiments (elementsOnglet).
+  if(F.galerie && calculActif()) liste.push(...TYPES_CALCUL);
   return liste;
 }
 // Option « Galeries de tir » en vigueur ? Jamais en mission, jamais dans la vitrine ?demo. En solo : la case de
@@ -1319,7 +1436,7 @@ function empechementDefense(camp, type){
 }
 // Toutes les limites par camp (galerie, défense antimissile) en un seul appel, pour chaque endroit qui décide si l'on
 // peut construire : ordre construire, barre de construction, boutons d'un ouvrier sélectionné.
-function empechementLimite(camp, type){ return empechementGalerie(camp, type) || empechementDefense(camp, type) || empechementLanceur(camp, type); }
+function empechementLimite(camp, type){ return empechementGalerie(camp, type) || empechementDefense(camp, type) || empechementLanceur(camp, type) || empechementCalcul(camp, type); }
 function dansAura(u){
   const r2 = (faction(u.camp).rayonAura || 0) ** 2;
   if(!r2) return false;
@@ -7428,12 +7545,26 @@ let signaturePanneau = null;   // null : le panneau vide (aide de départ) est c
 // Fluidité : le DOM n'est touché que si la valeur change (une écriture identique force quand même
 // le navigateur à recalculer la page).
 function ecrireTexte(n, t){ if(n){ t = String(t); if(n.textContent !== t) n.textContent = t; } }
+// Bâtiments d'IA (9 décembre 2026) : électricité utilisée / produite et stock de données, près des réserves. Absent de
+// la barre quand l'option est décochée. En rouge : demande supérieure à la production (des bâtiments sont à l'arrêt).
+function majBarreCalcul(C){
+  const z = el('hCalcul'); if(!z) return;
+  const actif = calculActif();
+  if(z.hidden === actif) z.hidden = !actif;
+  if(!actif) return;
+  const B = bilanElectricite(campJoueur), e = el('hElec');
+  ecrireTexte(e, B.demande + ' / ' + B.produit);
+  if(e) e.classList.toggle('manque', B.arrets > 0);
+  if(e){ const t = 'Électricité des bâtiments d’IA : ' + B.demande + ' utilisée sur ' + B.produit + ' produite' + (B.arrets ? ' · ' + B.arrets + ' à l’arrêt' : ''); if(e.title !== t) e.title = t; }
+  ecrireTexte(el('hDon'), Math.floor(C.donnees || 0));
+}
 function majBarre(){
   majChoixDifficulte();
   const C = camps[campJoueur];
   ecrireTexte(el('hRes'), Math.floor(C.reserves));
   ecrireTexte(el('hPts'), Math.floor(C.points));
   ecrireTexte(el('hPop'), (population[campJoueur] || 0) + ' / ' + popMax);
+  majBarreCalcul(C);
   majBandeauCamps();
   ecrireTexte(el('hTemps'), enMinSec(temps));
   for(const P of POUVOIRS[C.faction]){
@@ -7600,7 +7731,7 @@ function construirePanneau(){
         () => { mode = {type:'placer', bat:t}; },
         b => { b.dataset.cout = D.cout; if(D.requiert) b.dataset.requiert = D.requiert;
           // Galerie de tir (une par camp) et défense antimissile (1 batterie, 3 radars) : limites par camp.
-          if(D.galerie || D.defense || D.satellite){ b.dataset.limite = t; b.dataset.titre = b.title; } });
+          if(D.galerie || D.defense || D.satellite || D.calcul){ b.dataset.limite = t; b.dataset.titre = b.title; } });
     }
   }
   if(unites.length && unites.some(u => (u.def.arme || u.def.repare) && !u.def.ouvrier)){
@@ -7779,6 +7910,7 @@ function rafraichirPanneau(){
       else if(estExtracteur(e)) ecrireTexte(s, ligneCaptureExtracteur(e));                              // extracteur (25 novembre 2026)
       else if(estImmeuble(e)) ecrireTexte(s, ligneOccupantsImmeuble(e));                                // immeuble (28 novembre 2026)
       else if(e.def.satellite) ecrireTexte(s, ligneEtatLanceur(e, e.camp === campJoueur));               // lanceur de satellites (décembre 2026)
+      else if(estCalcul(e)) ecrireTexte(s, ligneEtatCalcul(e, e.camp === campJoueur));                  // bâtiments d'IA (9 décembre 2026)
       else if(e.def.defense) ecrireTexte(s, ligneEtatDefense(e, e.camp === campJoueur).etat);         // défense antimissile (19 novembre 2026)
       else if(e.def.arme) ecrireTexte(s, (e.cible ? 'Engage une cible' : 'En veille') + ' · portée ' + e.def.portee);
       else if(e.file.length) ecrireTexte(s, e.bloque ? (e.blocage === 'places' ? 'Production suspendue : aucune place libre' : 'Production suspendue : effectif maximal atteint')
@@ -7903,7 +8035,12 @@ function majPanneau(){
 // grisé (classe « grise », pour garder le clic droit) donne sa raison au survol et au clic.
 // Tout passe par autorise() : en mission, ce qui est interdit n'apparaît pas.
 const ONGLETS_FAB = [{cle:'batiments', nom:'Bâtiments', touche:'F1'}, {cle:'infanterie', nom:'Infanterie', touche:'F2'},
-  {cle:'vehicules', nom:'Véhicules', touche:'F3'}, {cle:'avions', nom:'Aviation', touche:'F4'}];
+  {cle:'vehicules', nom:'Véhicules', touche:'F3'}, {cle:'avions', nom:'Aviation', touche:'F4'},
+  // Bâtiments d'IA (9 décembre 2026, lot 1) : cinquième onglet, seulement l'option cochée (option:true). Sans touche :
+  // F5 recharge la page dans le navigateur (choix fait sans le propriétaire, à valider).
+  {cle:'calcul', nom:'IA', touche:'', option:true}];
+// Onglets montrés : les quatre d'avant, plus « IA » quand l'option « Bâtiments d'IA » est en vigueur.
+function ongletsFabVisibles(){ return ONGLETS_FAB.filter(o => !o.option || calculActif()); }
 // ---------- Vignettes (images des modèles 3D, module facultatif r3d-vignettes.js) ----------
 // R3D.Vignettes.image(genre, type, faction) : URL de données, ou null tant que l'image n'est pas prête.
 // En attendant (ou sans le module), un pictogramme neutre. L'événement window « vignettes » signale de
@@ -7940,9 +8077,10 @@ function factionVignette(e){
 let ongletFab = 'batiments', signatureFab = '';
 function elementsOnglet(cle){
   const F = faction(campJoueur), liste = [];
-  if(cle === 'batiments'){
+  // (9 décembre 2026 : les bâtiments d'IA vont dans l'onglet « IA », pas dans l'onglet Bâtiments.)
+  if(cle === 'batiments' || cle === 'calcul'){
     for(const t of batimentsConstructibles(F))
-      if(t && BATIMENTS[t] && autorise('batiments', t)) liste.push({genre:'batiment', type:t});
+      if(t && BATIMENTS[t] && autorise('batiments', t) && (cle === 'calcul') === TYPES_CALCUL.includes(t)) liste.push({genre:'batiment', type:t});
     return liste;
   }
   const prendre = (bat, filtre) => { for(const t of F.production[bat] || []) if(UNITES[t] && filtre(UNITES[t]) && autorise('unites', t)) liste.push({genre:'unite', type:t, producteur:bat}); };
@@ -8007,7 +8145,7 @@ function retirerFab(it){
   // Sans bâtiment désigné : le producteur qui en a le plus en file perd sa dernière commande (réserves rendues).
   ordonner({type:'retirer', unite:it.type});
 }
-function choisirOngletFab(cle){ if(ONGLETS_FAB.some(o => o.cle === cle)){ ongletFab = cle; signatureFab = ''; autoriserVignettesOnglet(cle); } }
+function choisirOngletFab(cle){ if(ongletsFabVisibles().some(o => o.cle === cle)){ ongletFab = cle; signatureFab = ''; autoriserVignettesOnglet(cle); } }
 // Fluidité (v24) : en pleine partie, les vignettes ne sont plus produites, sauf celles qui manquent dans
 // l'onglet que le joueur vient d'ouvrir (une image au plus toutes les 3 s, voir r3d-vignettes.js).
 function autoriserVignettesOnglet(cle){
@@ -8026,10 +8164,10 @@ function construireFabrique(items){
   zone.classList.toggle('cinq', items.length > 8);
   // Plus de 10 (22 novembre 2026, lot B : Batterie Zénith, Halden 11) : 6 colonnes (classe « six » en plus).
   zone.classList.toggle('six', items.length > 10);
-  for(const o of ONGLETS_FAB){
+  for(const o of ongletsFabVisibles()){
     const b = document.createElement('button');
-    b.className = 'onglet' + (o.cle === ongletFab ? ' actif' : ''); b.innerHTML = echapper(o.nom) + '<span class="tch">' + o.touche + '</span>';
-    b.title = o.nom + ' (' + o.touche + ')';
+    b.className = 'onglet' + (o.cle === ongletFab ? ' actif' : ''); b.innerHTML = echapper(o.nom) + (o.touche ? '<span class="tch">' + o.touche + '</span>' : '');
+    b.title = o.cle === 'calcul' ? 'Bâtiments d’IA' : o.nom + ' (' + o.touche + ')';
     b.onclick = () => choisirOngletFab(o.cle);
     tabs.appendChild(b);
   }
@@ -8091,6 +8229,12 @@ function contenuInfobulle(it, raison){
     const X = D.satellite;
     lignes.push(['Satellite', X.cout + ' réserves, ' + X.temps + ' s (' + X.max + ' au plus)'],
       ['Zone vue', 'carré de ' + Math.round(X.zone/TUILE) + ' cases de côté, qui balaie la carte'], ['Limite', X.limite + ' par camp']);
+  } else if(bat && D.calcul){
+    // Bâtiments d'IA (9 décembre 2026) : électricité et données, ni arme ni portée.
+    const X = D.calcul;
+    if(X.genre === 'centrale') lignes.push(['Électricité', '+' + X.production + ', et +' + X.bonusEau + ' à ' + CALCUL.eauCases + ' cases de l’eau au plus'], ['Limite', 'aucune']);
+    else lignes.push(['Électricité', '−' + X.besoin + ' (en service)'], ['Données', String(X.donnees).replace('.', ',') + ' par seconde'],
+      ['À l’arrêt', X.genre === 'centre' ? 'le premier si le courant manque' : 'après les centres de données'], ['Limite', X.limite + ' par camp']);
   } else lignes.push(['Cibles', ciblesTexte(D)]);
   if(D.forme === 'helico') lignes.push(['Limite', HELICOS_PAR_AEROPORT + ' par aéroport']);
   if(D.avion) lignes.push(['Limite', PLACES_AEROPORT.length + ' avions par aéroport']);
@@ -8124,8 +8268,11 @@ function majInfobulle(){
 function majFabrique(){
   const zone = el('boutonsFab');
   if(!zone || !camps[campJoueur]) return;
+  // (9 décembre 2026 : un onglet caché, l'onglet « IA » d'une partie précédente, ramène à l'onglet Bâtiments ; la
+  // présence de l'onglet « IA » entre dans la signature, pour que la rangée d'onglets soit refaite.)
+  if(!ongletsFabVisibles().some(o => o.cle === ongletFab)) ongletFab = 'batiments';
   const items = elementsOnglet(ongletFab);
-  const sig = ongletFab + '|' + camps[campJoueur].faction + '|' + items.map(i => i.type).join(',');
+  const sig = ongletFab + '|' + camps[campJoueur].faction + '|' + items.map(i => i.type).join(',') + (calculActif() ? '|ia' : '');
   if(sig !== signatureFab){ signatureFab = sig; construireFabrique(items); }
   for(const b of zone.querySelectorAll('button.fab')){
     const it = b._item, et = etatFab(it);
@@ -10691,6 +10838,10 @@ function initInterfaceGaleries(params){
   const k = el('modeBrouillard');
   if(k){ k.checked = optionBrouillard; k.onchange = () => { optionBrouillard = k.checked; }; }
   const x = el('explBrouillardIA'); if(x) x.textContent = phraseBrouillardIA();
+  // Bâtiments d'IA (9 décembre 2026) : même principe (?calcul=1), hors ligne seulement (aucune case dans le salon).
+  if(params.get('calcul') === '1') optionCalcul = true;
+  const q = el('modeCalcul');
+  if(q){ q.checked = optionCalcul; q.onchange = () => { optionCalcul = q.checked; }; }
 }
 // Ce que l'écran dit de l'ordinateur et du brouillard (une seule source : l'interrupteur BROUILLARD.iaAveugle).
 function phraseBrouillardIA(){ return BROUILLARD.iaAveugle === true ? 'L’ordinateur joue lui aussi dans le brouillard.' : 'L’ordinateur, lui, voit toute la carte.'; }
@@ -11237,6 +11388,7 @@ function miseAJour(dt){
   revenuSecours(dt);
   majExtracteurs(dt);   // extracteurs (25 novembre 2026, lot 3) : revenu et captures ; sans extracteur, ne fait rien
   majBrouillard(dt);    // brouillard de guerre (décembre 2026) : mémoire des équipes ; décoché, ne fait rien
+  if(optionCalcul) majCalcul(dt);   // bâtiments d'IA (9 décembre 2026) : données ; option décochée, rien n'est appelé
   for(let i=0; i<ents.length; i++){
     const e = ents[i]; if(e.mort) continue;
     if(e.est === 'unite') majUnite(e, dt); else majBatiment(e, dt);
@@ -11774,6 +11926,10 @@ function demarrer(facJ, config, options){
   });
   camps.N = {id:'N', faction:'neutre', reserves:0, points:0, recharges:{}};
   camps.X = {id:'X', faction:'aliens', reserves:0, points:0, recharges:{}};   // envahisseurs (mode Surprises)
+  // Bâtiments d'IA (9 décembre 2026) : stock de données de chaque camp de joueur, seulement l'option cochée (décochée,
+  // les camps sont ceux d'avant, octet pour octet dans une sauvegarde).
+  arretsCalculVus = {};
+  if(calculActif()) for(const k of liste) camps[k.id].donnees = 0;
   popMax = POP_PAR_CAMPS[liste.length] || 60;
   if(!CARTE.bases) avertirCarte('pas de bases d’escarmouche : emplacements par défaut.');
   const rep = empl.length >= liste.length ? repartirEmplacements(liste, empl) : null;

@@ -9441,3 +9441,213 @@ function testerCollecteurs(){
 }
 window.testerCollecteurs = testerCollecteurs;
 // <<< essais des collecteurs qui ne se touchent plus
+
+// ---------------------------------------------------------------------
+//  Bâtiments d'IA, lot 1 (9 décembre 2026, version 61) : centrale, laboratoire d'IA, centre de données ; électricité
+//  (capacité par camp) et données (stock par camp). Page ?verif, n'importe quelle carte ; sur Port-Calmes, en plus,
+//  l'empreinte du duel de référence avec l'option cochée. Option, grille et fonctions remises en place à la fin.
+//  Trois mutations (bonus de l'eau retiré, ordre des coupures inversé, données produites à l'arrêt) doivent chacune
+//  faire échouer leur contrôle, témoin intact avant et après.
+function testerBatimentsIA(){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  window.enregistrerVictoire = () => {};
+  const etatAvant = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, onglet:ongletFab};
+  const originaux = {notifier:window.notifier, productionCentrale:window.productionCentrale, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite};
+  const grilleTouchee = [];   // [indice, valeur d'origine] des cases d'eau posées pour l'essai
+  const lancer = liste => {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.id !== 'J', niveau:k.id !== 'J' ? k.niveau : undefined})));
+    for(const id of campsEnJeu()) etatIA(id).active = false;   // ordinateurs immobiles : scènes posées à la main
+  };
+  const duel = [{id:'J', faction:'halden', equipe:'A', niveau:'normal'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}];
+  const qgDe = c => ents.find(e => e.camp === c && e.type === 'qg' && !e.mort);
+  const avancer = s => { for(let i = 0; i < Math.round(s*20); i++) miseAJour(0.05); };
+  const caseLibre = (type, camp) => { const q = qgDe(camp); for(let d = 4; d < 20; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++){
+    if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(type, q.c + dc, q.r + dr, false)) return [q.c + dc, q.r + dr]; } return null; };
+  const fini = b => { b.enCours = false; b.progres = 1; b.pv = b.pvMax; return b; };
+  const poserFini = (type, camp) => { const p = caseLibre(type, camp), b = construireBatiment(camp, type, p[0], p[1], []); return fini(b); };
+  const ordre = (camp, type) => { const p = caseLibre(type, camp); return p ? executerOrdre(camp, {type:'construire', bat:type, c:p[0], r:p[1]}) : {ok:false, motif:'aucune case libre'}; };
+  const dernier = (camp, type) => ents.filter(e => e.camp === camp && e.type === type && !e.mort).slice(-1)[0];
+  const Ce = BATIMENTS.centrale, La = BATIMENTS.laboratoire, Cd = BATIMENTS.centreDonnees;
+  // Emplacement de centrale où aucune case d'eau n'est à moins de 6 cases (pour poser une eau d'essai à 3 puis à 4 cases).
+  const emplacementSec = () => { for(let r = 2; r < LIGNES - 12; r++) for(let c = 2; c < COLS - 12; c++){
+    if(!emplacementValide('centrale', c, r, false)) continue;
+    let eau = false; for(let rr = r - 6; rr < r + 9 && !eau; rr++) for(let cc = c - 6; cc < c + 9 && !eau; cc++) if(rr >= 0 && cc >= 0 && rr < LIGNES && cc < COLS && grille[rr*COLS + cc] === 1) eau = true;
+    if(!eau && grille[(r + 1)*COLS + c + 3 + 2] === 0 && grille[(r + 1)*COLS + c + 3 + 3] === 0) return [c, r]; } return null; };
+  const poserEau = k => { grilleTouchee.push([k, grille[k]]); grille[k] = 1; };
+  const rendreGrille = () => { while(grilleTouchee.length){ const [k, v] = grilleTouchee.pop(); grille[k] = v; } };
+  // Contrôles rejoués par les mutations (chacun rend vrai quand la règle tient).
+  const ctrlEau = () => { const p = emplacementSec(); if(!p) return null; const fausse = {def:Ce, c:p[0], r:p[1]};
+    const sec = productionCentrale(fausse); poserEau((p[1] + 1)*COLS + p[0] + 3 + 2); const pres = productionCentrale(fausse); rendreGrille();
+    poserEau((p[1] + 1)*COLS + p[0] + 3 + 3); const loin = productionCentrale(fausse); rendreGrille();
+    return sec === 10 && pres === 13 && loin === 10; };
+  const ctrlOrdre = () => { const K = [{id:9, genre:'centre', besoin:3}, {id:3, genre:'laboratoire', besoin:2}, {id:7, genre:'centre', besoin:3}], s = (p) => [...repartirCourant(p, K)].sort((a, b) => a - b).join(',');
+    return s(8) === '3,7,9' && s(13) === '3,7,9' && s(5) === '3,7' && s(4) === '3' && s(3) === '3' && s(2) === '3' && s(1) === '' && s(0) === ''; };
+  const ctrlArret = () => { lancer(duel); camps.J.reserves = 9000; poserFini('usine', 'J'); const c = poserFini('centrale', 'J'); poserFini('laboratoire', 'J'); poserFini('centreDonnees', 'J');
+    tuer(c, null); const d0 = camps.J.donnees; avancer(3); return camps.J.donnees === d0 && bilanElectricite('J').debit === 0; };
+  try {
+    optionBrouillard = false; optionGaleries = false;
+    // ---------- 1. Option décochée : rien de ce lot ----------
+    optionCalcul = false;
+    lancer(duel); poserFini('usine', 'J'); camps.J.reserves = 9000;
+    const ongletAvant = elementsOnglet('batiments').map(i => i.type).join();
+    { const n0 = ents.length, r = ordre('J', 'centrale');
+      verdict('option décochée : bâtiments d’IA absents des listes des deux camps et de la barre (quatre onglets), ordre de construction refusé, rien de prélevé, aucun stock de données',
+        ['halden', 'karsk'].every(f => TYPES_CALCUL.every(t => !batimentsConstructibles(FACTIONS[f]).includes(t))) && ongletsFabVisibles().length === 4 && ongletsFabVisibles().every(o => o.cle !== 'calcul')
+        && r.ok === false && camps.J.reserves === 9000 && ents.length === n0 && campsEnJeu().every(id => !('donnees' in camps[id])), r);
+      verdict('les trois bâtiments ne sont pas énumérables : tables du jeu en ligne et du codec d’avant inchangées',
+        TYPES_CALCUL.every(t => !Object.keys(BATIMENTS).includes(t)) && tablesReseau().batiments.join() === Object.keys(BATIMENTS).join()
+        && tablesReseau().batimentsCodec.join() === Object.keys(BATIMENTS).concat(['extracteur', 'immeuble', 'lanceur']).join(), tablesReseau().batimentsCodec);
+      const sv = Sauvegarde.capturer('sans');
+      verdict('option décochée : la sauvegarde ne porte ni le réglage ni de stock de données', !('batimentsIA' in sv.meta) && !JSON.stringify(sv.etat).includes('"donnees"'), sv.meta);
+      poserFini('centrale', 'J'); poserFini('laboratoire', 'J'); avancer(3);
+      verdict('option décochée, bâtiments posés de force : aucun stock de données créé (la mise à jour ne tourne pas)', campsEnJeu().every(id => !('donnees' in camps[id])));
+      const o0 = ongletFab; choisirOngletFab('calcul');
+      verdict('option décochée : l’onglet « IA » ne peut pas être choisi', ongletFab === o0, ongletFab); }
+    // ---------- 2. Option cochée : chiffres, listes, onglet ----------
+    optionCalcul = true;
+    lancer(duel);
+    verdict('chiffres du cahier : centrale 600, 35 s, 1 400 PV, après l’usine ; laboratoire 700, 35 s, 1 200 PV, après la centrale, 1 par camp ; centre de données 500, 25 s, 900 PV, après le laboratoire, 2 par camp ; électricité +10 (+3 près de l’eau), −2, −3 ; données 0,5 et 1 par seconde',
+      Ce.cout === 600 && Ce.temps === 35 && Ce.pv === 1400 && Ce.requiert === 'usine' && !Ce.calcul.limite && Ce.calcul.production === 10 && Ce.calcul.bonusEau === 3
+      && La.cout === 700 && La.temps === 35 && La.pv === 1200 && La.requiert === 'centrale' && La.calcul.limite === 1 && La.calcul.besoin === 2 && La.calcul.donnees === 0.5
+      && Cd.cout === 500 && Cd.temps === 25 && Cd.pv === 900 && Cd.requiert === 'laboratoire' && Cd.calcul.limite === 2 && Cd.calcul.besoin === 3 && Cd.calcul.donnees === 1);
+    { const lh = batimentsConstructibles(FACTIONS.halden), lk = batimentsConstructibles(FACTIONS.karsk);
+      verdict('option cochée : les trois bâtiments en fin de liste pour Halden et Karsk ; cinq onglets, l’onglet « IA » les montre, l’onglet Bâtiments est celui d’avant',
+        lh.slice(-3).join() === TYPES_CALCUL.join() && lk.slice(-3).join() === TYPES_CALCUL.join() && ongletsFabVisibles().length === 5
+        && elementsOnglet('calcul').map(i => i.type).join() === TYPES_CALCUL.join() && elementsOnglet('batiments').map(i => i.type).join() === ongletAvant, [lh, elementsOnglet('batiments').map(i => i.type)]);
+      verdict('départ : stock de données à 0 pour chaque camp, électricité 0 / 0', campsEnJeu().every(id => camps[id].donnees === 0) && bilanElectricite('J').produit === 0 && bilanElectricite('J').demande === 0);
+      choisirOngletFab('calcul'); const choisi = ongletFab; choisirOngletFab('batiments');
+      verdict('option cochée : l’onglet « IA » se choisit', choisi === 'calcul', choisi); }
+    // ---------- 3. Construction, conditions et limites ----------
+    camps.J.reserves = 20000;
+    { let r = ordre('J', 'centrale');
+      verdict('sans usine : centrale refusée, rien de prélevé', r.ok === false && /Usine de blindés/.test(r.motif) && camps.J.reserves === 20000, r);
+      poserFini('usine', 'J'); camps.J.reserves = 20000;
+      r = ordre('J', 'laboratoire');
+      verdict('sans centrale : laboratoire refusé', r.ok === false && /Centrale/.test(r.motif) && camps.J.reserves === 20000, r);
+      r = ordre('J', 'centrale'); const c1 = dernier('J', 'centrale');
+      verdict('avec l’usine : centrale en chantier, 600 prélevés', r.ok === true && !!c1 && c1.enCours === true && camps.J.reserves === 19400, r);
+      r = ordre('J', 'laboratoire');
+      verdict('centrale encore en chantier : laboratoire refusé', r.ok === false && camps.J.reserves === 19400, r);
+      fini(c1);
+      r = ordre('J', 'laboratoire'); const l1 = dernier('J', 'laboratoire');
+      verdict('centrale finie : laboratoire en chantier, 700 prélevés', r.ok === true && !!l1 && l1.enCours === true && camps.J.reserves === 18700, r);
+      r = ordre('J', 'laboratoire');
+      verdict('un seul laboratoire par camp, chantier compris : le second est refusé, rien de prélevé', r.ok === false && r.motif === MOTIFS_LIMITE_CALCUL.laboratoire && camps.J.reserves === 18700, r);
+      verdict('barre de construction : le bouton du laboratoire donne la limite', etatFab({genre:'batiment', type:'laboratoire'}).raison === MOTIFS_LIMITE_CALCUL.laboratoire, etatFab({genre:'batiment', type:'laboratoire'}));
+      r = ordre('J', 'centreDonnees');
+      verdict('laboratoire encore en chantier : centre de données refusé', r.ok === false && camps.J.reserves === 18700, r);
+      fini(l1);
+      const r1 = ordre('J', 'centreDonnees'), r2 = ordre('J', 'centreDonnees'), r3 = ordre('J', 'centreDonnees');
+      verdict('deux centres de données au plus, chantiers compris : 500 prélevés deux fois, le troisième refusé', r1.ok === true && r2.ok === true && r3.ok === false && r3.motif === MOTIFS_LIMITE_CALCUL.centre && camps.J.reserves === 17700, [r1, r2, r3]);
+      // Karsk : mêmes bâtiments, mêmes conditions ; centrales sans limite.
+      poserFini('usine', 'I'); camps.I.reserves = 20000;
+      const k1 = ordre('I', 'centrale'), k2 = ordre('I', 'centrale'), k3 = ordre('I', 'centrale');
+      fini(dernier('I', 'centrale'));
+      const k4 = ordre('I', 'laboratoire'); fini(dernier('I', 'laboratoire')); const k5 = ordre('I', 'centreDonnees');
+      verdict('Karsk : mêmes bâtiments et mêmes conditions ; centrales sans limite (trois chantiers acceptés)', [k1, k2, k3, k4, k5].every(x => x.ok === true) && camps.I.reserves === 20000 - 1800 - 700 - 500, [k1, k2, k3, k4, k5]);
+      // ---------- 4. Électricité ----------
+      const cs = ents.filter(e => e.camp === 'J' && e.type === 'centreDonnees');
+      const pc = productionCentrale(c1), B0 = bilanElectricite('J');
+      verdict('centres en chantier : ni consommation ni données ; le laboratoire fini consomme 2', B0.produit === pc && B0.demande === 2 && B0.servis.size === 1 && B0.debit === 0.5 && cs.length === 2 && cs.every(b => b.enCours), B0);
+      cs.forEach(fini);
+      const B1 = bilanElectricite('J');
+      verdict('laboratoire et deux centres finis : 8 utilisés sur ' + pc + ', tous en service, 2,5 données par seconde', B1.demande === 8 && B1.produit === pc && B1.servis.size === 3 && B1.arrets === 0 && B1.debit === 2.5, B1);
+      verdict('électricité près de l’eau : +10, +13 avec une case d’eau à 3 cases, +10 à 4 cases (eau posée pour l’essai)', ctrlEau() === true);
+      { // Sur la carte elle-même : un emplacement près de l'eau, s'il y en a, donne 13 ; un autre, 10.
+        let pres = null, sec = null;
+        for(let r = 0; r < LIGNES - 3 && !(pres && sec); r++) for(let c = 0; c < COLS - 3 && !(pres && sec); c++){
+          if(!emplacementValide('centrale', c, r, false)) continue;
+          if(presEau(c, r, 3)){ if(!pres) pres = [c, r]; } else if(!sec) sec = [c, r]; }
+        const nbEau = grille.reduce((n, v) => n + (v === 1 ? 1 : 0), 0);
+        if(nbEau) verdict('carte avec eau (' + CARTE.id + ') : une centrale posée près de l’eau donne 13, une autre 10', !!pres && !!sec && productionCentrale({def:Ce, c:pres[0], r:pres[1]}) === 13 && productionCentrale({def:Ce, c:sec[0], r:sec[1]}) === 10, {pres, sec});
+        else verdict('carte sans eau (' + CARTE.id + ') : aucune centrale ne reçoit le bonus, aucune n’en a besoin', !pres && !!sec && productionCentrale({def:Ce, c:sec[0], r:sec[1]}) === 10, {pres, sec});
+        if(pres){ const b = fini(construireBatiment('J', 'centrale', pres[0], pres[1], [])); const B = bilanElectricite('J');
+          verdict('une vraie centrale construite près de l’eau ajoute 13 au camp', B.produit === pc + 13, B); tuer(b, null); } }
+      // ---------- 5. Données ----------
+      { const d0 = camps.J.donnees, dI = camps.I.donnees; avancer(10);
+        verdict('données : +25 en 10 s (0,5 du laboratoire, 1 par centre)', Math.abs(camps.J.donnees - d0 - 25) < 1e-6, [d0, camps.J.donnees]);
+        verdict('Karsk : centrale et laboratoire finis, centre encore en chantier : 0,5 donnée par seconde, +5 en 10 s',
+          Math.abs(camps.I.donnees - dI - 5) < 1e-6, [dI, camps.I.donnees]); }
+      // ---------- 6. Coupure ----------
+      verdict('ordre des coupures (fonction pure) : à 5, le laboratoire et le plus ancien centre ; à 4, 3 et 2, le laboratoire seul ; à 1 et 0, rien ; à 8 et plus, tous', ctrlOrdre() === true);
+      { const vus = []; window.notifier = (camp, texte, genre) => { vus.push([camp, texte, genre]); return originaux.notifier(camp, texte, genre); };
+        try {
+          tuer(c1, null);
+          const d0 = camps.J.donnees, B = bilanElectricite('J');
+          avancer(5);
+          const avis = vus.filter(v => v[0] === 'J' && /électricité insuffisante/.test(v[1]));
+          verdict('centrale détruite : électricité 0, laboratoire et centres à l’arrêt, plus aucune donnée, état dit dans la fiche, le camp prévenu une fois',
+            B.produit === 0 && B.demande === 8 && B.arrets === 3 && B.debit === 0 && camps.J.donnees === d0 && /À l’arrêt/.test(ligneEtatCalcul(cs[0], true)) && /À l’arrêt/.test(ligneEtatCalcul(l1, true)) && avis.length === 1 && avis[0][2] === 'alerte',
+            {B, d0, d:camps.J.donnees, avis});
+          verdict('fiche d’un autre camp : le nom seulement', ligneEtatCalcul(cs[0], false) === Cd.nom);
+        } finally { window.notifier = originaux.notifier; }
+        // Manque partiel : impossible avec les chiffres du jeu (une centrale, 10, couvre toute la demande, 8). La règle est
+        // donc vue avec une production d'essai de 5 (productionCentrale remplacée le temps de l'essai).
+        const c2 = poserFini('centrale', 'J');
+        window.productionCentrale = () => 5;
+        let Bp, d0, d1;
+        try { Bp = bilanElectricite('J'); d0 = camps.J.donnees; avancer(4); d1 = camps.J.donnees; }
+        finally { window.productionCentrale = originaux.productionCentrale; }
+        const vieux = Math.min(cs[0].id, cs[1].id), jeune = Math.max(cs[0].id, cs[1].id);
+        verdict('manque partiel (production d’essai 5) : le laboratoire et le plus ancien centre tournent, le plus récent s’arrête ; 1,5 donnée par seconde',
+          Bp.servis.has(l1.id) && Bp.servis.has(vieux) && !Bp.servis.has(jeune) && Bp.arrets === 1 && Bp.debit === 1.5 && Math.abs(d1 - d0 - 6) < 1e-6, {Bp, d0, d1});
+        const B2 = bilanElectricite('J'); const d2 = camps.J.donnees; avancer(2);
+        verdict('nouvelle centrale : tout repart (2,5 par seconde)', B2.produit === productionCentrale(c2) && B2.arrets === 0 && Math.abs(camps.J.donnees - d2 - 5) < 1e-6 && /En service/.test(ligneEtatCalcul(cs[1], true)), B2); }
+      // ---------- 7. Sauvegarde et reprise ----------
+      camps.J.donnees = 123.25;
+      const sv = Sauvegarde.capturer('ia'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat), emp = empreinteEtat().empreinte, tAv = temps, BAv = JSON.stringify(bilanElectricite('J'), (k, v) => v instanceof Set ? [...v] : v);
+      verdict('sauvegarde : le réglage est dans le résumé, le stock de données dans l’état', sv.meta.batimentsIA === true && (texte.match(/"donnees":123\.25/g) || []).length === 1, sv.meta);
+      optionCalcul = false; lancer(duel); avancer(3); reinitialiserPartie();
+      let err = null; try { Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } catch(e){ err = e.message; }
+      verdict('reprise : option rétablie, même heure, même empreinte, même stock, même électricité ; sauvegarde refaite identique',
+        !err && optionCalcul === true && temps === tAv && empreinteEtat().empreinte === emp && camps.J.donnees === 123.25
+        && JSON.stringify(bilanElectricite('J'), (k, v) => v instanceof Set ? [...v] : v) === BAv && JSON.stringify(Sauvegarde.capturer('ia').etat) === etat, err);
+      avancer(4);
+      verdict('la partie reprise continue : +10 données en 4 s', Math.abs(camps.J.donnees - 133.25) < 1e-6, camps.J.donnees);
+      // Refus : chaque sauvegarde abîmée est refusée et ne change rien.
+      const refus = (nom, t) => { const avant = photoEtat(), d = camps.J.donnees; let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; }
+        verdict('sauvegarde refusée, rien de changé : ' + nom, !!e && photoEtat() === avant && camps.J.donnees === d, e); };
+      refus('stock de données négatif', texte.replace('"donnees":123.25', '"donnees":-1'));
+      refus('stock de données démesuré', texte.replace('"donnees":123.25', '"donnees":1e12'));
+      refus('stock de données illisible', texte.replace('"donnees":123.25', '"donnees":"beaucoup"'));
+      refus('bâtiments d’IA sans le réglage dans le résumé', texte.replace('"batimentsIA":true', '"batimentsIAx":true'));
+      { const mr = modeReseau; let e = null; modeReseau = 'hote';
+        try { Sauvegarde.restaurer(JSON.parse(texte)); } catch(x){ e = x.message; } finally { modeReseau = mr; }
+        verdict('reprise en ligne refusée, avec un message clair', e === MOTIF_CALCUL_EN_LIGNE, e); } }
+    // ---------- 8. Mutations : chaque contrôle sait échouer ----------
+    { const mut = (nom, nomFn, remplacements, ctrl) => {
+        const temoinAvant = ctrl(); let pendant = null;
+        try { window[nomFn] = typeof remplacements === 'function' ? remplacements : fonctionModifiee(nomFn, remplacements); pendant = ctrl(); }
+        finally { window[nomFn] = originaux[nomFn]; }
+        const temoinApres = ctrl();
+        verdict('mutation « ' + nom + ' » : le contrôle échoue, témoin intact avant et après', temoinAvant === true && pendant === false && temoinApres === true, {temoinAvant, pendant, temoinApres}); };
+      mut('bonus de l’eau retiré', 'productionCentrale', b => b.def.calcul.production, ctrlEau);
+      mut('ordre des coupures inversé', 'repartirCourant', [["k.genre === 'laboratoire' ? 0 : 1", "k.genre === 'laboratoire' ? 1 : 0"]], ctrlOrdre);
+      mut('données produites à l’arrêt', 'bilanElectricite', [['if(servis.has(k.id)) debit += k.donnees; else arrets++;', 'debit += k.donnees; if(!servis.has(k.id)) arrets++;']], ctrlArret); }
+    // ---------- 9. L'ordinateur ne les construit pas ----------
+    { optionCalcul = true;
+      const r = avecGraine(4242, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}], 300);
+        return {e:empreinteEtat().empreinte, n:ents.filter(e => estCalcul(e)).length, actif:calculActif(), donnees:campsEnJeu().map(id => camps[id].donnees)}; });
+      verdict('partie d’ordinateurs, option cochée : aucun bâtiment d’IA construit, aucune donnée' + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (e396da9d)' : ''),
+        r.actif === true && r.n === 0 && r.donnees.every(d => d === 0) && (CARTE.id !== 'portCalmes' || r.e === 'e396da9d'), r); }
+    // ---------- 10. Modèles 3D ----------
+    if(window.R3D && R3D.Batiments && typeof R3D.Batiments.infoModele === 'function'){
+      const infos = {}; let err = null;
+      try { for(const t of TYPES_CALCUL) for(const f of ['halden', 'karsk']) infos[t + '/' + f] = R3D.Batiments.infoModele(t, f); } catch(e){ err = e.message; }
+      verdict('modèles 3D : un modèle propre à chaque bâtiment (pas le bloc de secours), construit sans erreur pour Halden et Karsk, la centrale fume',
+        !err && Object.values(infos).every(i => !i.sansModele && i.hMax > 30 && i.sommets > 300) && infos['centrale/halden'].vapeur && infos['centrale/karsk'].vapeur
+        && !infos['laboratoire/halden'].vapeur && !infos['centreDonnees/karsk'].vapeur, err || infos);
+      // (Les sommets ne sont pas les mêmes d'un camp à l'autre : la dalle de fondation suit le style du camp, liseré
+      // lumineux pour Halden, bordures peintes pour Karsk. Les couleurs se vérifient sur les captures.)
+    } else verdict('modèles 3D : module de rendu chargé', false, 'R3D.Batiments.infoModele absent');
+  } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  finally {
+    rendreGrille();
+    for(const k in originaux) window[k] = originaux[k];
+    optionCalcul = etatAvant.opt; optionBrouillard = etatAvant.brou; optionGaleries = etatAvant.gal; modeReseau = etatAvant.mr; ongletFab = etatAvant.onglet;
+    try { reinitialiserPartie(); } catch(e){}
+  }
+  return {carte:CARTE.id, verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)};
+}
+window.testerBatimentsIA = testerBatimentsIA;

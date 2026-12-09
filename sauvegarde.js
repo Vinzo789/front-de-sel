@@ -192,6 +192,7 @@ const Sauvegarde = (() => {
       enLigne:modeReseau !== null, difficulte, galeries:galeriesActives() === true, reserves:reservesDepart,
       collecte:chargeCollecteurs === 100 ? 100 : 50, campJoueur};
     if(brouillardActif()) R.brouillard = true;   // seulement cochée : décochée, le résumé est celui d'avant
+    if(calculActif()) R.batimentsIA = true;      // bâtiments d'IA (9 décembre 2026) : de même, seulement cochée
     return R;
   }
   // Rend {format, version, meta, etat} (objet prêt pour JSON.stringify), ou lève une erreur dont le message est à dire.
@@ -260,6 +261,8 @@ const Sauvegarde = (() => {
       if(C.pseudo != null && (typeof C.pseudo !== 'string' || C.pseudo.length > 40)) throw new Error('camp illisible');
       // Camp de joueur : faction jouable et équipe de la liste du jeu (ces textes s'affichent).
       if(CAMPS_JOUEURS.includes(id) && ((C.faction !== 'halden' && C.faction !== 'karsk') || !EQUIPES_SOLO.includes(C.equipe))) throw new Error('camp illisible');
+      // Bâtiments d'IA (9 décembre 2026) : stock de données borné (nombre fini, de 0 à CALCUL.donneesMax).
+      if(C.donnees !== undefined && (typeof C.donnees !== 'number' || !isFinite(C.donnees) || C.donnees < 0 || C.donnees > CALCUL.donneesMax)) throw new Error('données illisibles');
     }
     if(!CAMPS_JOUEURS.some(id => r.camps[id])) throw new Error('aucun camp');
     for(const ev of r.evenements){
@@ -292,13 +295,21 @@ const Sauvegarde = (() => {
     const motif = probleme(sv);
     if(motif) throw new Error(motif);
     let r;
-    try { r = decoder(sv.etat, resoudreStatique, noeuds); controler(r); }
+    // Bâtiments d'IA (9 décembre 2026) : jamais en ligne (ni codec, ni case dans le salon).
+    if(sv.meta.batimentsIA === true && modeReseau !== null) throw new Error(MOTIF_CALCUL_EN_LIGNE);
+    try {
+      r = decoder(sv.etat, resoudreStatique, noeuds); controler(r);
+      // Sans le réglage, aucun bâtiment d'IA ni stock de données (une sauvegarde modifiée ne doit pas en glisser).
+      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && e.def && e.def.calcul) || Object.keys(r.camps).some(id => r.camps[id].donnees !== undefined)))
+        throw new Error('bâtiments d’IA sans le réglage');
+    }
     catch(err){ throw new Error('Sauvegarde illisible (' + (err && err.message || err) + ').'); }
     const M = sv.meta;
     // Réglages de la partie (les mêmes variables que l'écran d'escarmouche et le salon).
     if(typeof M.difficulte === 'string' && Object.prototype.hasOwnProperty.call(DIFFICULTES, M.difficulte)) difficulte = M.difficulte;
     optionGaleries = galeriesEnLigne = M.galeries === true;
     optionBrouillard = brouillardEnLigne = M.brouillard === true;   // brouillard de guerre (décembre 2026)
+    optionCalcul = M.batimentsIA === true;                          // bâtiments d'IA (9 décembre 2026)
     chargeCollecteurs = M.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite;
     appliquerChargeCollecteurs(chargeCollecteurs);
     if(typeof M.reserves === 'number' && RESERVES_DEPART_CHOIX.includes(M.reserves)) reservesDepart = M.reserves;
@@ -313,6 +324,7 @@ const Sauvegarde = (() => {
     issuePartie = r.issuePartie; groupes = r.groupes || {};
     // Brouillard de guerre : mémoire des bâtiments vus (vide si la sauvegarde n'en porte pas).
     reinitialiserBrouillard();
+    arretsCalculVus = {};   // bâtiments d'IA : avis de coupure repris de zéro
     if(M.brouillard === true && r.memoireVue){ memoireVue = r.memoireVue; brouillardT = typeof r.brouillardT === 'number' ? r.brouillardT : 0; }
     grille.set(r.grille);
     // Nœuds de minerai : les objets de la carte chargée sont gardés (le décor 3D et les collecteurs les désignent),
@@ -542,6 +554,7 @@ const Sauvegarde = (() => {
       let liste;
       try { liste = campsDe(sv); } catch(err){ return echec('Sauvegarde illisible (' + err.message + ').'); }
       if(enLigneAussi){
+        if(sv.meta.batimentsIA === true) return echec(MOTIF_CALCUL_EN_LIGNE);   // bâtiments d'IA : hors ligne seulement
         const pbL = problemeRepriseEnLigne(liste);
         if(pbL) return echec(pbL);
         // Réglages du salon : ceux de la sauvegarde (les mêmes variables que l'écran d'escarmouche).
