@@ -46,7 +46,7 @@ d'effets, et les modules 3D les mettent en scène à chaque image, à travers
 l'objet global `R3D`. On peut donc modifier les règles sans toucher au rendu,
 et inversement.
 
-Chaque balise `<script>` porte un numéro de version (`?v=60` au 8 décembre 2026 : 10 000 par champ de minerai sur toutes les cartes ; `?v=59` au 8 décembre 2026 : extracteurs renommés « Pompe à pétrole » ; `?v=58` au 3 décembre 2026 : fusée du lanceur de satellites, construction et décollage ; `?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
+Chaque balise `<script>` porte un numéro de version (`?v=61` au 9 décembre 2026 : bâtiments d’IA, lot 1, réglage hors ligne décoché par défaut ; `?v=60` au 8 décembre 2026 : 10 000 par champ de minerai sur toutes les cartes ; `?v=59` au 8 décembre 2026 : extracteurs renommés « Pompe à pétrole » ; `?v=58` au 3 décembre 2026 : fusée du lanceur de satellites, construction et décollage ; `?v=57` au 2 décembre 2026 : brouillard de guerre et lanceur de satellites ; `?v=56` au 2 décembre 2026 : sauvegarde des parties ; `?v=36` au 19 novembre 2026 : réglage de l’ordinateur pour les galeries ; `?v=35` le même jour : l’ordinateur construit et utilise une galerie de tir ; `?v=34` au 18 novembre 2026 : galeries de tir en escarmouche solo, voir « Galeries de tir » ; `?v=33` au 16 novembre 2026 : délai de retour d'un joueur porté à 120 secondes ; `?v=32` : annonce du salon liée à son serveur, issue de la partie annoncée par l'hôte ; `?v=31` : écran de fin de l'invité seulement sur la fin confirmée par l'hôte, clés des joueurs partis jamais oubliées, voir « Multijoueur » ; `?v=30` : compteurs datés dans le futur et identifiant d'un joueur sorti du salon ; `?v=29` : retour d'un invité et fin de partie protégés ; `?v=28` : messages en ligne signés ; `?v=26` et `?v=27` : multijoueur corrigé et protégé ; `?v=25` : multijoueur en ligne ; `?v=24` : seconde passe de fluidité, voir « Fluidité » à la fin ; la version publiée sur GitHub Pages est encore la 24, solo seulement). **Il faut
 l'augmenter à chaque modification d'un fichier**, sinon le navigateur garde
 l'ancienne version en mémoire.
 
@@ -1864,6 +1864,92 @@ Cahier des charges, relevé d'avant et rapport de programmation (non publiés) :
   plus aucune `?v=54`, et le `jeu.js` servi est identique au fichier du dépôt. Aucun essai n'a été rejoué sur le
   site lui-même. Chaque joueur doit recharger la page : un invité resté en version 54 voit la trappe se fermer
   2 secondes trop tôt.
+
+### Lot IA 1 : centrale, laboratoire d’IA, centres de données (9 décembre 2026, `?v=61`)
+
+Premier lot des « bâtiments d’IA », sur l’accord du propriétaire. Un réglage d’escarmouche **hors ligne**,
+« Bâtiments d’IA », **décoché par défaut** (case du menu, ou `?calcul=1` dans l’adresse). Décoché, le jeu rejoue
+la version 60 à l’identique (voir « Vérifié »). Dans le code, ces bâtiments s’appellent « calcul » (`optionCalcul`,
+`TYPES_CALCUL`, `majCalcul`…), parce que « IA » y désigne déjà l’ordinateur adversaire (`etatIA`, `camps[x].ia`).
+Tous les chiffres sont des valeurs de départ, jamais mesurées en partie.
+
+- **Trois bâtiments**, pour Halden et Karsk, dans un cinquième onglet « IA » de la barre de construction, visible
+  seulement quand la case est cochée :
+  - **Centrale** : 600, 35 s, 1 400 PV, après l’usine de blindés, sans limite. Produit 10 d’électricité, 13 si une
+    case d’eau est à 3 cases ou moins de son emprise (carré, diagonales comprises).
+  - **Laboratoire d’IA** : 700, 35 s, 1 200 PV, après une centrale, un par camp. Consomme 2, produit 0,5 donnée
+    par seconde.
+  - **Centre de données** : 500, 25 s, 900 PV, après le laboratoire, deux par camp. Consomme 3, produit 1 donnée
+    par seconde.
+- **Électricité** : recalculée à chaque instant à partir des bâtiments finis et vivants (rien n’est stocké).
+  Elle ne sert qu’à ces trois bâtiments. Quand elle manque, les centres s’arrêtent d’abord (le plus récent en
+  premier), puis le laboratoire. Le camp est prévenu par une alerte quand un bâtiment de plus s’arrête.
+- **Données** : un stock par camp, affiché à côté des réserves (« Données »), avec « Électricité : utilisée /
+  produite » (en rouge quand quelque chose est à l’arrêt). Pas d’autre source, aucune dépense : elles ne servent
+  encore à rien.
+- **Fiche** du bâtiment : son état en une ligne (« Produit 13 (+3 grâce à l’eau) · utilisés : 8 », « En service ·
+  1 donnée par seconde », « À l’arrêt : électricité insuffisante »). Pour un bâtiment d’un autre camp : le nom seul.
+- **Maquettes 3D** (`r3d-batiments.js`), aux couleurs de chaque camp : centrale « tour de refroidissement »
+  (salle des turbines, tour évasée avec bassin d’eau, transformateurs, pylône, vapeur quand elle est finie),
+  laboratoire « tour à bandeaux » (socle vitré, tour sombre à bandeaux lumineux, antenne), centre de données
+  « silo de calcul » (silo nervuré, couronne lumineuse, ventilateur). Les croquis du propriétaire ont servi de
+  principe, pas de plan.
+- **Sauvegarde** : le stock de données est enregistré et relu (nombre fini entre 0 et 1 milliard, sinon la
+  sauvegarde est refusée) ; une sauvegarde qui contient ces bâtiments sans le réglage est refusée ; une partie
+  avec le réglage ne peut pas être reprise en ligne (message clair).
+- **Pas dans ce lot** : générations de modèles, attaques, défenses, dérive, délégués, ordinateur qui construit ces
+  bâtiments, parties en ligne (le réglage n’est pas proposé dans le salon, le codec réseau n’est pas touché),
+  campagnes.
+
+**Vérifié** (9 décembre 2026, serveur local sans cache, port 8768, pages neuves) :
+- Nouvelle suite `testerBatimentsIA()` (page `?verif`) : 44 / 44 à Port-Calmes (sur le code final) ; 43 / 43 sur
+  les Gorges et sur la Couronne (une attente de moins : pas d’eau assez proche ; rejouées avant le raccourcissement
+  des textes de la fiche, voir plus bas). Elle couvre : réglage décoché (rien ne change), chiffres, listes et
+  onglets, construction, conditions et limites (Halden et Karsk), électricité avec et sans eau (3 cases : bonus,
+  4 cases : pas de bonus, plus une vraie case d’eau de la carte), données (+25 en 10 s), ordre des coupures,
+  centrale détruite (tout s’arrête, une seule alerte), pénurie partielle, nouvelle centrale, sauvegarde puis
+  reprise identique, refus des sauvegardes trafiquées, refus en ligne, trois mutations du code (détectées), parties
+  entre ordinateurs avec le réglage coché, maquettes des deux camps.
+- Réglage décoché, les six références de la version 60, relevées avant tout changement, sont retrouvées à
+  l’identique : duel `e396da9d` (rejoué aussi sur le code final), quatre camps `e2edc1b6`, n° 1 `1538109b`, n° 2
+  `c78e2485`, n° 3 `a717905d`, n° 4 `b1f94d92`. Les quatre premières diffèrent des valeurs notées en v58 : changées
+  par le minerai à 10 000 de la v60, jamais relevées depuis (voir la section v60).
+- Suites existantes rejouées après le commit du lot : `testerSauvegarde` 33 / 33 à Port-Calmes ; brouillard
+  61 / 61, satellites 29 / 29, relecture du brouillard 21 / 21, fusée 11 / 11 ; `testerConfort` 69 / 69 en fenêtre
+  1280 × 800.
+- `testerSauvegarde` sur la Couronne : **33 / 34**. L’échec (« reprise identique : huit camps », « La partie est
+  terminée » à 471 s) est **identique sur la version 60 d’origine** (extraite du dépôt dans un dossier à part et
+  rejouée) : il ne vient pas de ce lot. Probablement le minerai à 10 000 de la v60, qui change le déroulement de
+  cette partie ; non corrigé ici.
+- À l’écran, partie réelle à Port-Calmes, fenêtre 1280 × 800 : la case du menu, les cinq onglets qui tiennent,
+  l’onglet IA (laboratoire et centres grisés une fois leur limite atteinte), la barre (« 8 / 10 », données qui
+  montent), la centrale détruite (« 8 / 0 » en rouge, alerte « 3 bâtiments d’IA à l’arrêt »), les fiches. Aucune
+  erreur dans la console. Les six maquettes côte à côte, Halden devant, Karsk derrière (captures dans les notes de
+  la session).
+- **Défaut trouvé à l’écran et corrigé** : à 1280 × 800, la dernière ligne de la fiche de ces bâtiments était
+  coupée (le cadre fait une hauteur fixe). Descriptions et ligne d’état raccourcies ; les trois fiches, en service
+  et à l’arrêt, et la centrale près de l’eau, tiennent maintenant (mesuré : hauteur du contenu = hauteur du cadre).
+
+**Non vérifié** : une partie jouée à la souris du début à la fin avec ces bâtiments ; d’autres tailles de fenêtre
+que 1280 × 800 ; les suites en ligne (aucun fichier réseau touché) ; les autres suites hors ligne non citées ;
+le rendu en qualité Basse et Élevée ; les performances avec ces maquettes.
+
+**Limites** :
+- Pas d’aspect 3D « à l’arrêt » : l’arrêt se voit dans la fiche, la barre et l’alerte, pas sur le bâtiment.
+- L’alerte n’est pas sauvegardée : après une reprise, un bâtiment déjà arrêté n’est pas annoncé de nouveau.
+- La pénurie partielle (une partie seulement des bâtiments à l’arrêt) n’arrive pas avec les vrais chiffres
+  (une centrale donne 10, tout le parc consomme 8) : l’essai la produit avec une centrale réduite à 5.
+- L’ordinateur ne construit pas ces bâtiments ; les données ne servent à rien.
+
+**Choix faits sans le propriétaire, à valider** :
+1. « Près de l’eau » = une case d’eau à 3 cases ou moins, en carré (diagonales comprises).
+2. Pas de touche pour l’onglet IA : F5 recharge la page dans le navigateur.
+3. Les centres de données ne dépendent que de l’électricité, pas de la présence du laboratoire une fois construits
+   (il faut le laboratoire pour les bâtir).
+4. Le centre le plus récent s’arrête en premier.
+5. Ces bâtiments apparaissent aussi dans le panneau de l’ouvrier, avec les autres.
+6. Textes de la fiche raccourcis pour tenir à 1280 × 800 (« utilisés : 8 » plutôt que « électricité du camp :
+   8 utilisée sur 10 »).
 
 ### 10 000 par champ de minerai sur toutes les cartes (8 décembre 2026, `?v=60`)
 

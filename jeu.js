@@ -365,13 +365,13 @@ function estLanceur(e){ return !!(e && e.def && e.def.satellite); }
 // L'ordinateur ne les construit pas (ses plans sont fixes) : lot ultérieur.
 Object.defineProperty(BATIMENTS, 'centrale', {enumerable:false, value:{nom:'Centrale', taille:3, pv:1400, cout:600, temps:35, requiert:'usine',
   calcul:{genre:'centrale', production:10, bonusEau:3},
-  desc:'Produit l’électricité des bâtiments d’IA : +10, et +3 de plus près de l’eau. Ne sert qu’au laboratoire et aux centres de données.'}});
+  desc:'Électricité des bâtiments d’IA : 10, ou 13 près de l’eau. Ne sert qu’au laboratoire et aux centres.'}});
 Object.defineProperty(BATIMENTS, 'laboratoire', {enumerable:false, value:{nom:'Laboratoire d’IA', taille:3, pv:1200, cout:700, temps:35, requiert:'centrale',
   calcul:{genre:'laboratoire', limite:1, besoin:2, donnees:0.5},
-  desc:'Produit des données (0,5 par seconde) s’il a son électricité (2). Ouvre les centres de données. Un seul par camp.'}});
+  desc:'Données : 0,5 par seconde avec 2 d’électricité. Ouvre les centres de données. Un par camp.'}});
 Object.defineProperty(BATIMENTS, 'centreDonnees', {enumerable:false, value:{nom:'Centre de données', taille:2, pv:900, cout:500, temps:25, requiert:'laboratoire',
   calcul:{genre:'centre', limite:2, besoin:3, donnees:1},
-  desc:'Produit des données (1 par seconde) s’il a son électricité (3). S’arrête le premier quand le courant manque. Deux au plus par camp.'}});
+  desc:'Données : 1 par seconde avec 3 d’électricité. S’arrête en premier si le courant manque. Deux par camp.'}});
 // Types de l'onglet « IA » de la barre de construction, dans cet ordre.
 const TYPES_CALCUL = ['centrale', 'laboratoire', 'centreDonnees'];
 // Réglages : eauCases = « près de l'eau » : une case d'eau (grille 1 : mer, rivière, lac) à cette distance au plus du
@@ -1098,14 +1098,15 @@ function empechementCalcul(camp, type){
   for(const b of ents) if(b.est === 'batiment' && b.camp === camp && !b.mort && b.type === type) n++;
   return n >= D.calcul.limite ? MOTIFS_LIMITE_CALCUL[D.calcul.genre] || 'Limite atteinte pour ce bâtiment.' : null;
 }
-// Ligne d'état de la fiche (fonction pure). Pour un autre camp : le nom seulement.
+// Ligne d'état de la fiche (fonction pure). Pour un autre camp : le nom seulement. Courte : la fiche a une
+// hauteur fixe (à 1280 × 800, une ligne de plus est coupée) ; le bilan du camp est dans la barre du haut.
 function ligneEtatCalcul(b, proprietaire){
   const X = b.def.calcul;
   if(!proprietaire) return b.def.nom;
-  const B = bilanElectricite(b.camp), bilan = ' · électricité du camp : ' + B.demande + ' utilisée sur ' + B.produit;
-  if(X.genre === 'centrale'){ const p = productionCentrale(b); return 'Produit ' + p + (p > X.production ? ' (dont +' + X.bonusEau + ' près de l’eau)' : '') + bilan; }
-  return B.servis.has(b.id) ? 'En service · ' + String(X.donnees).replace('.', ',') + ' donnée' + (X.donnees > 1 ? 's' : '') + ' par seconde' + bilan
-    : 'À l’arrêt : électricité insuffisante' + bilan;
+  const B = bilanElectricite(b.camp);
+  if(X.genre === 'centrale'){ const p = productionCentrale(b); return 'Produit ' + p + (p > X.production ? ' (+' + X.bonusEau + ' grâce à l’eau)' : '') + ' · utilisés : ' + B.demande; }
+  return B.servis.has(b.id) ? 'En service · ' + String(X.donnees).replace('.', ',') + ' donnée' + (X.donnees > 1 ? 's' : '') + ' par seconde'
+    : 'À l’arrêt : électricité insuffisante';
 }
 function brouillardActif(){
   return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionBrouillard === true : brouillardEnLigne === true);
