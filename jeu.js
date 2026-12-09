@@ -7726,7 +7726,9 @@ function construirePanneau(){
   const unites = selection.filter(s => s.est === 'unite');
   if(unites.length && unites.every(u => u.def.ouvrier)){
     for(const t of batimentsConstructibles(F)){
-      if(!t || !BATIMENTS[t] || !autorise('batiments', t)) continue;
+      // Bâtiments d'IA : seulement dans l'onglet « IA » de la barre de construction. Ajoutés ici, ils faisaient
+      // passer le panneau à quatre rangées et cachaient le centre de données sous le pli (1280 × 800).
+      if(!t || !BATIMENTS[t] || !autorise('batiments', t) || TYPES_CALCUL.includes(t)) continue;
       const D = BATIMENTS[t];
       ajouter(`${D.nom}<span class="c">${D.cout} réserves</span>`, D.desc + (D.requiert ? ' Nécessite : ' + BATIMENTS[D.requiert].nom + '.' : ''),
         () => { mode = {type:'placer', bat:t}; },

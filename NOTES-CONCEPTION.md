@@ -1934,8 +1934,12 @@ Tous les chiffres sont des valeurs de départ, jamais mesurées en partie.
   la page ; puis, sur le code final rechargé, une centrale bâtie près d’une vraie case d’eau de Port-Calmes
   (« Produit 13 (+3 grâce à l’eau) · utilisés : 8 », une ligne). La centrale sans eau (« Produit 10 · … », plus
   courte) n’a pas été mesurée sur le code final.
-- **Panneau de l’ouvrier** : avec le réglage coché, il passe de trois à quatre rangées et défile ; à 1280 × 800, le
-  centre de données est sous le pli (il faut faire défiler la liste). Vu, pas corrigé.
+- **Panneau de l’ouvrier** : avec le réglage coché, les trois bâtiments s’y ajoutaient ; il passait de trois à
+  quatre rangées et, à 1280 × 800, le centre de données était sous le pli. Corrigé le même jour à la demande du
+  propriétaire (la manière, choisie sans lui) : ces bâtiments ne se construisent plus que depuis l’onglet « IA » (comme ils sont déjà absents de
+  l’onglet Bâtiments). Vu ensuite à 1280 × 800 : la liste de l’ouvrier est celle de la v60 (huit boutons), les trois
+  bâtiments sont dans l’onglet IA ; `testerBatimentsIA` 44 / 44, duel `e396da9d`. Il reste un dépassement de
+  5 px (contenu 188, cadre 183), identique réglage décoché : il existait avant ce lot, non touché.
 - **Deux retouches de ma propre suite pendant sa mise au point**, à connaître : (1) l’essai donne 9 000 de réserves
   au joueur après le lancement, sinon les 1 000 de départ ne suffisaient pas à poser la scène (rien de plus
   facile pour le code testé) ; (2) j’attendais le même nombre de sommets pour les maquettes Halden et Karsk, à tort
@@ -1959,7 +1963,8 @@ le rendu en qualité Basse et Élevée ; les performances avec ces maquettes.
 3. Les centres de données ne dépendent que de l’électricité, pas de la présence du laboratoire une fois construits
    (il faut le laboratoire pour les bâtir).
 4. Le centre le plus récent s’arrête en premier.
-5. Ces bâtiments apparaissent aussi dans le panneau de l’ouvrier, avec les autres (ce qui le fait défiler).
+5. Ces bâtiments ne sont pas dans le panneau de l’ouvrier, seulement dans l’onglet « IA » (demande du
+   propriétaire le 9 décembre 2026 de corriger le panneau ; retirer ces boutons est mon choix, à valider).
 6. Textes de la fiche raccourcis pour tenir à 1280 × 800 (« utilisés : 8 » plutôt que « électricité du camp :
    8 utilisée sur 10 »).
 
