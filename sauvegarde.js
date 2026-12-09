@@ -249,7 +249,16 @@ const Sauvegarde = (() => {
       if(!D || !obj(q) || !Number.isInteger(q.stock) || !Number.isInteger(q.fab) || q.stock < 0 || q.fab < 0 || q.stock + q.fab > D.max) throw new Error('lanceur illisible');
       if(typeof q.fabT !== 'number' || !(q.fabT >= 0) || q.fabT > D.temps) throw new Error('lanceur illisible');
     };
-    for(const e of r.ents){ voirEnt(e); voirSat(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(voirEnt); } }
+    // Laboratoire d'IA (lot IA 2) : recherche en cours bornée. Seulement sur un laboratoire, pour la génération qui
+    // suit celle du camp, avec un reste de 0 (exclu) à la durée de cette génération.
+    const voirRecherche = e => {
+      if(e.recherche === undefined || e.recherche === null) return;
+      const q = e.recherche, C = r.camps[e.camp];
+      if(e.est !== 'batiment' || !e.def.calcul || e.def.calcul.genre !== 'laboratoire' || !obj(q) || !obj(C)) throw new Error('recherche illisible');
+      if(!Number.isInteger(q.gen) || q.gen < 1 || q.gen >= MODELES.length || q.gen !== C.generation + 1) throw new Error('recherche illisible');
+      if(typeof q.reste !== 'number' || !(q.reste > 0) || q.reste > MODELES[q.gen].temps) throw new Error('recherche illisible');
+    };
+    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(voirEnt); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');
@@ -263,6 +272,8 @@ const Sauvegarde = (() => {
       if(CAMPS_JOUEURS.includes(id) && ((C.faction !== 'halden' && C.faction !== 'karsk') || !EQUIPES_SOLO.includes(C.equipe))) throw new Error('camp illisible');
       // Bâtiments d'IA (9 décembre 2026) : stock de données borné (nombre fini, de 0 à CALCUL.donneesMax).
       if(C.donnees !== undefined && (typeof C.donnees !== 'number' || !isFinite(C.donnees) || C.donnees < 0 || C.donnees > CALCUL.donneesMax)) throw new Error('données illisibles');
+      // Lot IA 2 : génération acquise, entier de 0 à 3 ; jamais sans stock de données (les deux naissent ensemble).
+      if(C.generation !== undefined && (!Number.isInteger(C.generation) || C.generation < 0 || C.generation >= MODELES.length || C.donnees === undefined)) throw new Error('génération illisible');
     }
     if(!CAMPS_JOUEURS.some(id => r.camps[id])) throw new Error('aucun camp');
     for(const ev of r.evenements){
@@ -301,7 +312,7 @@ const Sauvegarde = (() => {
     try {
       r = decoder(sv.etat, resoudreStatique, noeuds); controler(r);
       // Sans le réglage, aucun bâtiment d'IA ni stock de données (une sauvegarde modifiée ne doit pas en glisser).
-      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && e.def && e.def.calcul) || Object.keys(r.camps).some(id => r.camps[id].donnees !== undefined)))
+      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && e.def && e.def.calcul) || Object.keys(r.camps).some(id => r.camps[id].donnees !== undefined || r.camps[id].generation !== undefined)))
         throw new Error('bâtiments d’IA sans le réglage');
     }
     catch(err){ throw new Error('Sauvegarde illisible (' + (err && err.message || err) + ').'); }
@@ -325,7 +336,7 @@ const Sauvegarde = (() => {
     issuePartie = r.issuePartie; groupes = r.groupes || {};
     // Brouillard de guerre : mémoire des bâtiments vus (vide si la sauvegarde n'en porte pas).
     reinitialiserBrouillard();
-    arretsCalculVus = {};   // bâtiments d'IA : avis de coupure repris de zéro
+    arretsCalculVus = {}; generationsVues = {};   // bâtiments d'IA : avis de coupure et de modèle redescendu repris de zéro
     if(M.brouillard === true && r.memoireVue){ memoireVue = r.memoireVue; brouillardT = typeof r.brouillardT === 'number' ? r.brouillardT : 0; }
     grille.set(r.grille);
     // Nœuds de minerai : les objets de la carte chargée sont gardés (le décor 3D et les collecteurs les désignent),

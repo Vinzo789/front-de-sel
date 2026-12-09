@@ -9448,11 +9448,18 @@ window.testerCollecteurs = testerCollecteurs;
 //  l'empreinte du duel de référence avec l'option cochée. Option, grille et fonctions remises en place à la fin.
 //  Trois mutations (bonus de l'eau retiré, ordre des coupures inversé, données produites à l'arrêt) doivent chacune
 //  faire échouer leur contrôle, témoin intact avant et après.
+//  Lot IA 2 (9 décembre 2026, version 64), section 11 : générations de modèles (commande, paiement, recherche, pause,
+//  laboratoire détruit), électricité du modèle (redescente et remontée), sources de données (unités détruites, pompes,
+//  satellites), sauvegarde et refus, jamais en ligne, huit mutations de plus.
 function testerBatimentsIA(){
   const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
   window.enregistrerVictoire = () => {};
   const etatAvant = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, onglet:ongletFab};
-  const originaux = {notifier:window.notifier, productionCentrale:window.productionCentrale, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite};
+  const originaux = {notifier:window.notifier, productionCentrale:window.productionCentrale, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite,
+    // (lot IA 2) fonctions mutées ou observées par la section 11 et la section 9
+    generationServie:window.generationServie, avancerRecherche:window.avancerRecherche, commanderRecherche:window.commanderRecherche, empechementRecherche:window.empechementRecherche,
+    crediterDestruction:window.crediterDestruction, sourcesDonnees:window.sourcesDonnees, tuer:window.tuer, majCalcul:window.majCalcul};
+  const typeUnite = Object.keys(UNITES).find(t => UNITES[t].arme && !UNITES[t].avion && UNITES[t].forme !== 'helico' && !UNITES[t].ouvrier && !UNITES[t].collecteur);
   const grilleTouchee = [];   // [indice, valeur d'origine] des cases d'eau posées pour l'essai
   const lancer = liste => {
     reinitialiserPartie(); prochainId = 1;
@@ -9653,11 +9660,28 @@ function testerBatimentsIA(){
       mut('règle du laboratoire retirée', 'repartirCourant', [["if(k.genre === 'centre' && !labo) continue;", ""]], ctrlLabo);
       mut('données produites à l’arrêt', 'bilanElectricite', [['if(servis.has(k.id)){ debit += k.donnees; continue; }', 'debit += k.donnees; if(servis.has(k.id)) continue;']], ctrlArret); }
     // ---------- 9. L'ordinateur ne les construit pas ----------
+    // (Lot IA 2, 9 décembre 2026 : attente ADAPTÉE à la nouvelle règle, pas assouplie. Avant, « aucune donnée » : il
+    // n'y avait pas d'autre source que les bâtiments. Maintenant, une unité ennemie détruite donne 2 données et une
+    // pompe tenue 0,1 par seconde : le stock de chaque camp doit valoir exactement cela, compté à part par l'essai
+    // (morts observées à l'entrée de tuer, pompes à l'entrée de majCalcul), et rien d'autre : ni bâtiment d'IA, ni
+    // génération, ni satellite. L'empreinte de la partie reste celle de la version 60.)
     { optionCalcul = true;
-      const r = avecGraine(4242, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}], 300);
-        return {e:empreinteEtat().empreinte, n:ents.filter(e => estCalcul(e)).length, actif:calculActif(), donnees:campsEnJeu().map(id => camps[id].donnees)}; });
-      verdict('partie d’ordinateurs, option cochée : aucun bâtiment d’IA construit, aucune donnée' + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (e396da9d)' : ''),
-        r.actif === true && r.n === 0 && r.donnees.every(d => d === 0) && (CARTE.id !== 'portCalmes' || r.e === 'e396da9d'), r); }
+      const attendu = {}, plus = (id, v) => { attendu[id] = (attendu[id] || 0) + v; };
+      let r;
+      try {
+        window.tuer = (c, auteur, sans) => {
+          if(c && !c.mort && c.est === 'unite' && !sans && auteur && CAMPS_JOUEURS.includes(auteur.camp) && camps[auteur.camp] && auteur.camp !== c.camp
+             && (c.camp === 'X' || (CAMPS_JOUEURS.includes(c.camp) && equipeDe(c.camp) !== equipeDe(auteur.camp)))) plus(auteur.camp, 2);
+          return originaux.tuer(c, auteur, sans); };
+        window.majCalcul = dt => { for(const id of campsEnJeu()) plus(id, 0.1*dt*ents.filter(b => !b.mort && b.def.extracteur && b.camp === id).length); return originaux.majCalcul(dt); };
+        r = avecGraine(4242, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}], 300);
+          return {e:empreinteEtat().empreinte, n:ents.filter(e => estCalcul(e)).length, actif:calculActif(), donnees:campsEnJeu().map(id => camps[id].donnees),
+            attendu:campsEnJeu().map(id => attendu[id] || 0), generations:campsEnJeu().map(id => camps[id].generation), satellites:campsEnJeu().map(id => sourcesDonnees(id).satellites)}; });
+      } finally { window.tuer = originaux.tuer; window.majCalcul = originaux.majCalcul; }
+      verdict('partie d’ordinateurs, option cochée : aucun bâtiment d’IA construit, aucune génération, aucune donnée de bâtiment ni de satellite ; le stock de chaque camp vaut exactement 2 par unité ennemie détruite et 0,1 par seconde par pompe tenue (compte tenu à part)'
+        + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (e396da9d)' : ''),
+        r.actif === true && r.n === 0 && r.generations.every(g => g === 0) && r.satellites.every(s => s === 0) && r.donnees.every((d, i) => typeof d === 'number' && Math.abs(d - r.attendu[i]) < 1e-6)
+        && (CARTE.id !== 'portCalmes' || r.e === 'e396da9d'), r); }
     // ---------- 9 bis. Case cochée puis partie hébergée (10 décembre 2026, défaut trouvé à la revue de la v63) ----------
     // demarrerHote démarre (ou reprend) AVANT de poser modeReseau = 'hote' : la case du menu cochée, le stock de données
     // était créé en ligne et la sauvegarde de l'hôte refusée à la reprise. L'essai rejoue cet ordre à la main (pas de
@@ -9679,6 +9703,202 @@ function testerBatimentsIA(){
         donnees === false && !!sv && sv.meta.enLigne === true && !('batimentsIA' in sv.meta) && !JSON.stringify(sv.etat).includes('"donnees"') && e1 === null, {donnees, e1, meta:sv && sv.meta});
       verdict('reprise par l’hôte d’une partie avec bâtiments d’IA : refusée avant même que modeReseau soit posé ; demarrerHote passe bien enLigne aux deux chemins',
         e2 === MOTIF_CALCUL_EN_LIGNE && /poserReprise\([^\n]*enLigne:true\}\)/.test(source) && /else demarrer\([^\n]*enLigne:true\}\)/.test(source), {e2}); }
+    // ---------- 11. Lot IA 2 (9 décembre 2026, version 64) : générations de modèles, électricité du modèle, sources de données ----------
+    // Scène neuve. L'électricité de l'unique centrale est fixée par l'essai (prod.v) pour viser chaque palier ; tout le
+    // reste (répartition, bilan, recherche, paiement, sauvegarde) est le code du jeu.
+    { optionCalcul = true; optionBrouillard = false;
+      const prod = {v:20};
+      const poserScene = () => { lancer(duel); camps.J.reserves = 9000; camps.I.reserves = 9000; poserFini('usine', 'J'); poserFini('centrale', 'J');
+        const l = poserFini('laboratoire', 'J'), cs = [poserFini('centreDonnees', 'J'), poserFini('centreDonnees', 'J')]; camps.J.reserves = 9000; return {l, cs}; };
+      const rech = (camp, id) => executerOrdre(camp, {type:'rechercherModele', id});
+      const vus = []; let ecoute = false;
+      const G = MODELES;
+      verdict('chiffres du cahier (synthèse § 2) : G1 300 réserves, 0 donnée, 45 s, −1 d’électricité ; G2 600, 200, 75 s, −3 ; G3 1 000, 500, 120 s, −6 ; +2 données par unité ennemie détruite, +0,1 par seconde par pompe, +0,25 par satellite',
+        G.length === 4 && G[0].elec === 0 && G[1].cout === 300 && G[1].donnees === 0 && G[1].temps === 45 && G[1].elec === 1 && G[2].cout === 600 && G[2].donnees === 200 && G[2].temps === 75 && G[2].elec === 3
+        && G[3].cout === 1000 && G[3].donnees === 500 && G[3].temps === 120 && G[3].elec === 6 && SOURCES_DONNEES.parUnite === 2 && SOURCES_DONNEES.pompe === 0.1 && SOURCES_DONNEES.satellite === 0.25, [G, SOURCES_DONNEES]);
+      verdict('modèle et courant (fonction pure) : le laboratoire, puis le modèle à la plus haute génération acquise possible, puis les centres ; à 13 un centre s’arrête, à 8 les deux, à 7 le modèle passe de G3 à G2, à 4 à G1, à 2 plus de modèle, à 1 plus de laboratoire ; sans génération acquise, rien ne change',
+        ctrlModele() === true);
+      window.productionCentrale = () => prod.v;
+      window.notifier = (camp, texte, genre) => { if(ecoute) vus.push([camp, texte, genre]); return originaux.notifier(camp, texte, genre); };
+      try {
+        let S = poserScene(), l = S.l, C = camps.J;
+        // --- Commande, paiement, refus ---
+        { const B = bilanElectricite('J');
+          verdict('départ : aucune génération acquise ni en service, laboratoire sans recherche, demande 8 (le modèle ne demande rien)', C.generation === 0 && camps.I.generation === 0 && B.generation === 0 && B.acquise === 0 && B.demande === 8 && l.recherche === null, [C.generation, B]);
+          const resI = camps.I.reserves, centrale = dernier('J', 'centrale'), r0 = rech('J', centrale.id), r1 = rech('I', l.id), r2 = rech('J', 999999);
+          verdict('ordre refusé sans rien prélever : sur une centrale, sur le laboratoire d’un autre camp, sur un numéro inconnu', [r0, r1, r2].every(r => r.ok === false) && C.reserves === 9000 && camps.I.reserves === resI && l.recherche === null, [r0, r1, r2]);
+          poserFini('usine', 'I'); poserFini('centrale', 'I'); camps.I.reserves = 5000; const rc = ordre('I', 'laboratoire'), lI = dernier('I', 'laboratoire'), r3 = rech('I', lI.id);
+          verdict('laboratoire encore en chantier : recherche refusée, rien de prélevé', rc.ok === true && lI.enCours === true && r3.ok === false && camps.I.reserves === 4300 && lI.recherche === null, r3);
+          C.reserves = 299; const r4 = rech('J', l.id);
+          verdict('G1 avec 299 de réserves : refusée (réserves insuffisantes), rien de prélevé', r4.ok === false && r4.motif === MOTIF_RESERVES && C.reserves === 299 && l.recherche === null, r4);
+          C.reserves = 1000; C.donnees = 0; const r5 = rech('J', l.id);
+          verdict('G1 commandée : 300 réserves prélevées tout de suite, aucune donnée, recherche de 45 s posée sur le laboratoire', r5.ok === true && C.reserves === 700 && C.donnees === 0 && l.recherche && l.recherche.gen === 1 && l.recherche.reste === 45 && C.generation === 0, [r5, l.recherche]);
+          const r6 = rech('J', l.id);
+          verdict('une recherche à la fois : la seconde commande est refusée, rien de prélevé', r6.ok === false && r6.motif === MOTIF_RECHERCHE_EN_COURS && C.reserves === 700 && l.recherche.reste === 45, r6);
+          verdict('fiche du laboratoire pendant la recherche, une ligne : « En service · modèle : aucun · recherche G1 : 45 s » ; pour un autre camp, le nom seul',
+            ligneEtatCalcul(l, true) === 'En service · modèle : aucun · recherche G1 : 45 s' && ligneEtatCalcul(l, false) === La.nom, ligneEtatCalcul(l, true));
+          verdict('mémoire du brouillard : le souvenir d’un laboratoire ne dit rien de sa recherche', souvenirDe(l).recherche === null && l.recherche !== null);
+          avancer(44);
+          const avant = {g:C.generation, reste:l.recherche && l.recherche.reste};
+          ecoute = true; vus.length = 0; avancer(1.1); ecoute = false;
+          const B1 = bilanElectricite('J');
+          verdict('après 44 s la recherche court encore (1 s restante) ; à 45 s la génération 1 est acquise et en service, le camp est prévenu, le modèle demande 1 d’électricité (9 en tout)',
+            avant.g === 0 && Math.abs(avant.reste - 1) < 1e-6 && C.generation === 1 && l.recherche === null && B1.generation === 1 && B1.acquise === 1 && B1.demande === 9
+            && vus.filter(v => v[0] === 'J' && /génération 1 acquis/.test(v[1]) && v[2] === 'succes').length === 1, {avant, B1, vus:vus.slice()}); }
+        // --- G2 : les données servent ; laboratoire détruit pendant la recherche ---
+        { C.reserves = 5000; C.donnees = 199; const r1 = rech('J', l.id);
+          verdict('G2 avec 199 données : refusée (données insuffisantes), rien de prélevé', r1.ok === false && r1.motif === MOTIF_DONNEES && C.reserves === 5000 && C.donnees === 199 && l.recherche === null, r1);
+          C.donnees = 250; C.reserves = 599; const r2 = rech('J', l.id);
+          verdict('G2 avec 599 de réserves : refusée, aucune donnée prélevée', r2.ok === false && r2.motif === MOTIF_RESERVES && C.donnees === 250 && C.reserves === 599, r2);
+          C.reserves = 5000; const r3 = rech('J', l.id);
+          verdict('G2 commandée : 600 réserves et 200 données prélevées tout de suite, recherche de 75 s', r3.ok === true && C.reserves === 4400 && C.donnees === 50 && l.recherche.gen === 2 && l.recherche.reste === 75, [r3, C.donnees]);
+          ecoute = true; vus.length = 0; const res = C.reserves, don = C.donnees; tuer(l, null); ecoute = false;
+          const B = bilanElectricite('J');
+          verdict('laboratoire détruit pendant la recherche : recherche perdue et dite au camp, rien de remboursé, la génération 1 reste acquise mais plus aucun modèle en service (ni demandé)',
+            C.generation === 1 && C.reserves === res && C.donnees === don && B.acquise === 1 && B.generation === 0 && B.labo === false && B.demande === 0
+            && vus.filter(v => v[0] === 'J' && /recherche de la génération 2 perdue/.test(v[1]) && v[2] === 'alerte').length === 1, {B, vus:vus.slice()});
+          l = poserFini('laboratoire', 'J'); const B2 = bilanElectricite('J');
+          verdict('laboratoire reconstruit : sans recherche en cours, la génération 1 est de nouveau en service tout de suite', l.recherche === null && B2.generation === 1 && B2.acquise === 1 && B2.demande === 9, B2);
+          // Recherche en pause sans courant.
+          C.donnees = 200; const r4 = rech('J', l.id); prod.v = 1; avancer(5);
+          verdict('laboratoire à l’arrêt faute de courant : la recherche n’avance pas, la fiche le dit (« en pause »)', r4.ok === true && C.donnees < 1e-9 && l.recherche.reste === 75
+            && ligneEtatCalcul(l, true) === 'À l’arrêt : électricité insuffisante · recherche G2 : 75 s (en pause)', [l.recherche, ligneEtatCalcul(l, true)]);
+          prod.v = 20; avancer(75.1);
+          verdict('courant revenu : la recherche reprend et aboutit, génération 2 acquise et en service (demande 2 + 3 + 3 + 3 = 11)', C.generation === 2 && l.recherche === null && bilanElectricite('J').generation === 2 && bilanElectricite('J').demande === 11, bilanElectricite('J'));
+          // --- Sauvegarde et reprise, recherche de la G3 en cours ---
+          C.donnees = 512.5; C.reserves = 3000; const r5 = rech('J', l.id), paye = [C.reserves, C.donnees]; avancer(10);
+          verdict('G3 commandée : 1 000 réserves et 500 données prélevées tout de suite, 120 s (110 s restantes après 10 s)', r5.ok === true && paye[0] === 2000 && paye[1] === 12.5 && l.recherche && l.recherche.gen === 3 && Math.abs(l.recherche.reste - 110) < 1e-6, [r5, l.recherche]);
+          C.donnees = 77.5; l.recherche.reste = 110;
+          const sv = Sauvegarde.capturer('ia2'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat), tAv = temps, idL = l.id;
+          verdict('sauvegarde : la génération acquise de chaque camp et la recherche en cours sont dans l’état',
+            texte.includes('"generation":2') && texte.includes('"generation":0') && (texte.match(/"recherche":\{"gen":3,"reste":110\}/g) || []).length === 1 && texte.includes('"donnees":77.5'), texte.match(/"recherche":[^}]*\}/g));
+          optionCalcul = false; lancer(duel); avancer(2); reinitialiserPartie();
+          let err = null; try { Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } catch(e){ err = e.message; }
+          const l2 = ents.find(e => e.id === idL);
+          verdict('reprise : réglage rétabli, même heure, mêmes générations, même recherche, même stock ; sauvegarde refaite identique',
+            !err && optionCalcul === true && temps === tAv && camps.J.generation === 2 && camps.I.generation === 0 && !!l2 && l2.recherche && l2.recherche.gen === 3 && l2.recherche.reste === 110 && camps.J.donnees === 77.5
+            && bilanElectricite('J').generation === 2 && JSON.stringify(Sauvegarde.capturer('ia2').etat) === etat, err);
+          l = l2; C = camps.J; S = {l, cs:ents.filter(e => e.camp === 'J' && e.type === 'centreDonnees' && !e.mort)};
+          const refus = (nom, t) => { const avant = photoEtat(), g = camps.J.generation, q = JSON.stringify(l.recherche); let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; }
+            verdict('sauvegarde refusée, rien de changé : ' + nom, !!e && /illisible/.test(e) && photoEtat() === avant && camps.J.generation === g && JSON.stringify(l.recherche) === q, e); };
+          const gJ = '"generation":2', qJ = '"recherche":{"gen":3,"reste":110}';
+          verdict('témoin des refus : la génération du joueur et sa recherche n’apparaissent qu’une fois dans le texte', texte.split(gJ).length === 2 && texte.split(qJ).length === 2);
+          refus('génération acquise démesurée (7)', texte.replace(gJ, '"generation":7'));
+          refus('génération acquise négative', texte.replace(gJ, '"generation":-1'));
+          refus('génération acquise non entière', texte.replace(gJ, '"generation":1.5'));
+          refus('génération acquise illisible', texte.replace(gJ, '"generation":"deux"'));
+          refus('recherche d’une génération qui ne suit pas celle du camp', texte.replace(qJ, '"recherche":{"gen":2,"reste":50}'));
+          refus('recherche d’une génération qui n’existe pas', texte.replace(gJ, '"generation":3').replace(qJ, '"recherche":{"gen":4,"reste":50}'));
+          refus('durée de recherche négative', texte.replace(qJ, '"recherche":{"gen":3,"reste":-5}'));
+          refus('durée de recherche démesurée', texte.replace(qJ, '"recherche":{"gen":3,"reste":100000}'));
+          refus('durée de recherche illisible', texte.replace(qJ, '"recherche":{"gen":3,"reste":"longtemps"}'));
+          refus('recherche illisible', texte.replace(qJ, '"recherche":7'));
+          refus('génération sans le réglage dans le résumé', texte.replace('"batimentsIA":true', '"batimentsIAx":true'));
+          avancer(110.1);
+          verdict('la partie reprise continue : la recherche aboutit, génération 3 acquise ; plus rien à rechercher (commande refusée, rien de prélevé)',
+            C.generation === 3 && l.recherche === null && (() => { const res = C.reserves, r = rech('J', l.id); return r.ok === false && r.motif === MOTIF_MODELES_ACQUIS && C.reserves === res; })(), [C.generation, l.recherche]); }
+        // --- Redescente et remontée du modèle selon le courant ---
+        { const etatA = p => { prod.v = p; const B = bilanElectricite('J'); return B.generation + '/' + B.acquise + ' labo:' + (B.servis.has(l.id) ? 1 : 0) + ' centres:' + S.cs.filter(c => B.servis.has(c.id)).length + ' demande:' + B.demande; };
+          const paliers = [20, 14, 13, 11, 8, 7, 5, 4, 3, 2, 1, 0].map(p => p + '=' + etatA(p)).join(' | ');
+          verdict('électricité du modèle en partie (G3 acquise, laboratoire, deux centres ; demande 14) : à 14 tout tourne ; à 13 et 11 un centre s’arrête ; à 8 les deux ; à 7 et 5 le modèle est en G2 ; à 4 et 3 en G1 ; à 2 plus de modèle ; à 1 et 0 plus de laboratoire',
+            paliers === '20=3/3 labo:1 centres:2 demande:14 | 14=3/3 labo:1 centres:2 demande:14 | 13=3/3 labo:1 centres:1 demande:14 | 11=3/3 labo:1 centres:1 demande:14 | 8=3/3 labo:1 centres:0 demande:14 | 7=2/3 labo:1 centres:0 demande:14 | 5=2/3 labo:1 centres:0 demande:14 | 4=1/3 labo:1 centres:0 demande:14 | 3=1/3 labo:1 centres:0 demande:14 | 2=0/3 labo:1 centres:0 demande:14 | 1=0/3 labo:0 centres:0 demande:14 | 0=0/3 labo:0 centres:0 demande:14', paliers);
+          prod.v = 20; avancer(1); ecoute = true; vus.length = 0;
+          prod.v = 8; avancer(2); const a8 = vus.filter(v => /Modèle/.test(v[1])).length;
+          prod.v = 7; avancer(2); const a7 = vus.filter(v => v[0] === 'J' && /^Modèle redescendu en génération 2 : électricité insuffisante \(génération 3 acquise\)/.test(v[1]) && v[2] === 'alerte').length;
+          const fiche7 = ligneEtatCalcul(l, true), barre7 = texteModeleBarre(bilanElectricite('J'));
+          prod.v = 2; avancer(2); const a2 = vus.filter(v => v[0] === 'J' && /^Modèle à l’arrêt : électricité insuffisante/.test(v[1])).length, fiche2 = ligneEtatCalcul(l, true);
+          const acquisePendant = C.generation;
+          prod.v = 20; const nb = vus.filter(v => /Modèle/.test(v[1])).length; avancer(2); ecoute = false;
+          const B = bilanElectricite('J');
+          verdict('redescente en partie : à 8 aucune alerte de modèle (seuls les centres s’arrêtent) ; à 7 le camp est prévenu une fois (« redescendu en génération 2 ») ; à 2 « Modèle à l’arrêt » ; la génération acquise reste 3 ; fiche « modèle : G2 sur G3 (courant) », barre « G2 / G3 »',
+            a8 === 0 && a7 === 1 && a2 === 1 && acquisePendant === 3 && fiche7 === 'En service · modèle : G2 sur G3 (courant)' && barre7 === 'G2 / G3' && fiche2 === 'En service · modèle : G0 sur G3 (courant)', {a8, a7, a2, fiche7, barre7, fiche2, vus:vus.slice()});
+          verdict('remontée : dès que le courant revient, le modèle est de nouveau en G3, sans nouvelle recherche ni paiement, sans alerte ; fiche « modèle : G3 », barre « G3 »',
+            B.generation === 3 && B.acquise === 3 && l.recherche === null && vus.filter(v => /Modèle/.test(v[1])).length === nb && ligneEtatCalcul(l, true) === 'En service · modèle : G3' && texteModeleBarre(B) === 'G3' && texteModeleBarre({acquise:0, generation:0}) === '—', B);
+          verdict('prix dits sur le bouton : « 300 réserves », « 600 réserves + 200 données », « 1000 réserves + 500 données »',
+            texteCoutModele(G[1]) === '300 réserves' && texteCoutModele(G[2]) === '600 réserves + 200 données' && texteCoutModele(G[3]) === '1000 réserves + 500 données'); }
+        // --- Sources de données ---
+        verdict('sources de données en partie : unité ennemie détruite +2 au camp de l’auteur ; rien pour un bâtiment, un tir ami, une mort sans auteur ou hors décompte ; une pompe tenue +0,1 par seconde, deux satellites +0,5 ; la pompe d’un autre camp ne compte pas', ctrlSources() === true, ctrlSources.detail);
+        verdict('infobulle des données : débit total et détail (bâtiments, pompes, satellites, unités détruites)',
+          texteDebitDonnees({debit:2.5}, {pompes:1, satellites:2, debit:0.6}) === 'Données : +3,1 par seconde (bâtiments 2,5 · 1 pompe 0,1 · 2 satellites 0,5) ; +2 par unité ennemie détruite', texteDebitDonnees({debit:2.5}, {pompes:1, satellites:2, debit:0.6}));
+        // --- Jamais en ligne, jamais sans le réglage ---
+        { S = poserScene(); l = S.l; C = camps.J;
+          const mr = modeReseau; let rL = null; modeReseau = 'hote';
+          try { rL = rech('J', l.id); } finally { modeReseau = mr; }
+          verdict('en ligne : l’ordre de recherche n’a pas de code réseau (il ne part pas) et l’hôte le refuserait, rien de prélevé',
+            ordreVersReseau({type:'rechercherModele', id:l.id}) === null && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'rechercherModele') && rL.ok === false && rL.motif === MOTIF_SANS_CALCUL && C.reserves === 9000 && l.recherche === null, rL);
+          optionCalcul = false; lancer(duel); camps.J.reserves = 9000; poserFini('usine', 'J'); poserFini('centrale', 'J'); const lab = poserFini('laboratoire', 'J'); camps.J.reserves = 9000;
+          const rD = rech('J', lab.id), uI = creerUnite(typeUnite, 'I', lab.x + 300, lab.y), uJ = creerUnite(typeUnite, 'J', lab.x + 340, lab.y);
+          if(!ents.includes(uI)) ents.push(uI); if(!ents.includes(uJ)) ents.push(uJ);
+          tuer(uI, uJ); avancer(2);
+          verdict('réglage décoché (laboratoire posé de force) : recherche refusée, rien de prélevé, une unité ennemie détruite ne crée ni stock de données ni génération',
+            rD.ok === false && rD.motif === MOTIF_SANS_CALCUL && camps.J.reserves === 9000 && lab.recherche === null && campsEnJeu().every(id => !('donnees' in camps[id]) && !('generation' in camps[id]))
+            && !JSON.stringify(Sauvegarde.capturer('sans').etat).includes('"generation"'), rD);
+          optionCalcul = true; }
+        // --- Mutations du lot IA 2 ---
+        { const mut = (nom, nomFn, remplacements, ctrl) => {
+            const temoinAvant = ctrl(); let pendant = null;
+            try { window[nomFn] = fonctionModifiee(nomFn, remplacements); pendant = ctrl(); }
+            finally { window[nomFn] = originaux[nomFn]; }
+            const temoinApres = ctrl();
+            verdict('mutation « ' + nom + ' » : le contrôle échoue, témoin intact avant et après', temoinAvant === true && pendant === false && temoinApres === true, {temoinAvant, pendant, temoinApres}); };
+          mut('le modèle ne redescend plus', 'generationServie', [['while(g > 0 && MODELES[g].elec > courant) g--;', '']], ctrlModele);
+          mut('le modèle ne prend pas de courant', 'repartirCourant', [['reste -= MODELES[generation].elec;', '']], ctrlModele);
+          mut('la recherche avance laboratoire à l’arrêt', 'avancerRecherche', [['|| !B.servis.has(b.id)', '']], ctrlPause);
+          mut('données de la G2 non prélevées', 'commanderRecherche', [['C.donnees -= M.donnees;', '']], ctrlPaiement);
+          mut('G2 commandée sans assez de données', 'empechementRecherche', [['if(!(C.donnees >= MODELES[g].donnees)) return MOTIF_DONNEES;', '']], ctrlPaiement);
+          mut('tir ami payé en données', 'crediterDestruction', [['|| !hostile(auteur.camp, c.camp)', '']], ctrlSources);
+          mut('pompes de tous les camps comptées', 'sourcesDonnees', [['|| b.camp !== camp', '']], ctrlSources);
+          mut('satellites oubliés', 'sourcesDonnees', [['satellites*SOURCES_DONNEES.satellite', '0']], ctrlSources); }
+      } finally { window.productionCentrale = originaux.productionCentrale; window.notifier = originaux.notifier; }
+      // Contrôles rejoués par les mutations (déclarés ici : ils se servent de la scène).
+      function ctrlModele(){
+        const K = [{id:9, genre:'centre', besoin:3}, {id:3, genre:'laboratoire', besoin:2}, {id:7, genre:'centre', besoin:3}];
+        const s = (p, a) => { const R = repartirCourant(p, K, a); return [...R].sort((x, y) => x - y).join(',') + '/' + R.generation; };
+        return s(20, 3) === '3,7,9/3' && s(14, 3) === '3,7,9/3' && s(13, 3) === '3,7/3' && s(11, 3) === '3,7/3' && s(10, 3) === '3/3' && s(8, 3) === '3/3' && s(7, 3) === '3/2' && s(5, 3) === '3/2' && s(4, 3) === '3/1' && s(3, 3) === '3/1'
+          && s(2, 3) === '3/0' && s(1, 3) === '/0' && s(9, 1) === '3,7,9/1' && s(8, 1) === '3,7/1' && s(3, 1) === '3/1' && s(2, 1) === '3/0' && s(11, 2) === '3,7,9/2' && s(8, 2) === '3,7/2' && s(4, 2) === '3/1'
+          && s(8, 0) === '3,7,9/0' && s(8) === '3,7,9/0' && s(5) === '3,7/0' && s(8, 7) === '3,7,9/0' && s(8, -1) === '3,7,9/0' && s(8, 'x') === '3,7,9/0'
+          && generationServie(6, 3) === 3 && generationServie(5.9, 3) === 2 && generationServie(0, 3) === 0 && generationServie(100, 1) === 1 && generationServie(100, 0) === 0;
+      }
+      function ctrlPause(){
+        const P = productionCentrale; window.productionCentrale = () => prod.v;
+        try { prod.v = 20; const S = poserScene(); camps.J.reserves = 1000; const r = rech('J', S.l.id); prod.v = 1; avancer(3); const arret = S.l.recherche && S.l.recherche.reste;
+          prod.v = 20; avancer(3); const marche = S.l.recherche && S.l.recherche.reste; return r.ok === true && arret === 45 && Math.abs(marche - 42) < 1e-6; }
+        finally { window.productionCentrale = P; prod.v = 20; }
+      }
+      function ctrlPaiement(){
+        const P = productionCentrale; window.productionCentrale = () => prod.v;
+        try { prod.v = 20; const S = poserScene(), C = camps.J; C.generation = 1; C.reserves = 2000; C.donnees = 199; const r1 = rech('J', S.l.id), d1 = C.donnees, q1 = S.l.recherche;
+          C.donnees = 300; const r2 = rech('J', S.l.id);
+          return r1.ok === false && d1 === 199 && q1 === null && r2.ok === true && C.donnees === 100 && C.reserves === 1400 && S.l.recherche.gen === 2; }
+        finally { window.productionCentrale = P; }
+      }
+      function ctrlSources(){
+        const P = productionCentrale; window.productionCentrale = () => prod.v;
+        try { prod.v = 20; const S = poserScene(), J = camps.J, I = camps.I, x = S.l.x, y = S.l.y + 400;
+          const u = (camp, dx) => { const e = creerUnite(typeUnite, camp, x + dx, y); if(!ents.includes(e)) ents.push(e); return e; };
+          const tireurJ = u('J', 0), tireurI = u('I', 40);
+          const j0 = J.donnees, i0 = I.donnees;
+          tuer(u('I', 80), tireurJ); const k1 = J.donnees - j0;                          // unité ennemie : +2
+          tuer(u('J', 120), tireurJ); const k2 = J.donnees - j0;                         // tir ami : rien
+          tuer(u('I', 160), null); const k3 = J.donnees - j0;                            // sans auteur : rien
+          tuer(u('I', 200), tireurJ, true); const k4 = J.donnees - j0;                   // hors décompte : rien
+          const usineI = poserFini('usine', 'I'); tuer(usineI, tireurJ); const k5 = J.donnees - j0;   // bâtiment : rien
+          tuer(u('J', 240), tireurI); const k6 = I.donnees - i0, k7 = J.donnees - j0;    // l'adversaire gagne aussi ses données
+          tuer(tireurJ, null); tuer(tireurI, null);
+          const s0 = sourcesDonnees('J');
+          const pJ = caseLibre('extracteur', 'J'), pompeJ = creerBatiment('extracteur', 'J', pJ[0], pJ[1], true); if(!ents.includes(pompeJ)) ents.push(pompeJ);
+          const s1 = sourcesDonnees('J');
+          const pI = caseLibre('extracteur', 'I'), pompeI = creerBatiment('extracteur', 'I', pI[0], pI[1], true); if(!ents.includes(pompeI)) ents.push(pompeI);
+          const lanceur = poserFini('lanceur', 'J'); lanceur.sat.stock = 2;
+          const s2 = sourcesDonnees('J'), sI = sourcesDonnees('I'), B = bilanElectricite('J');
+          const d0 = J.donnees, e0 = I.donnees; avancer(10); const gain = J.donnees - d0, gainI = I.donnees - e0;
+          ctrlSources.detail = {k1, k2, k3, k4, k5, k6, k7, s0, s1, s2, sI, debit:B.debit, gain, gainI};
+          return k1 === 2 && k2 === 2 && k3 === 2 && k4 === 2 && k5 === 2 && k6 === 2 && k7 === 2
+            && s0.pompes === 0 && s0.satellites === 0 && s0.debit === 0 && s1.pompes === 1 && Math.abs(s1.debit - 0.1) < 1e-9
+            && s2.pompes === 1 && s2.satellites === 2 && Math.abs(s2.debit - 0.6) < 1e-9 && sI.pompes === 1 && sI.satellites === 0
+            && B.debit === 2.5 && Math.abs(gain - 31) < 1e-6 && Math.abs(gainI - 1) < 1e-6; }
+        finally { window.productionCentrale = P; }
+      } }
     // ---------- 10. Modèles 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.infoModele === 'function'){
       const infos = {}; let err = null;

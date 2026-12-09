@@ -1922,6 +1922,114 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
+### Lot IA 2 : générations de modèles et sources de données (9 décembre 2026, `?v=64`, non publiée)
+
+Deuxième lot des « bâtiments d’IA » (synthèse § 2), sur la demande du propriétaire de développer la suite lot par
+lot. Toujours **hors ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. Tous les chiffres sont les
+valeurs de départ de la synthèse, jamais mesurées en partie.
+
+- **Trois générations de modèles**, recherchées au laboratoire d’IA depuis sa fiche (bouton « Rechercher la
+  génération N »), une à la fois et dans l’ordre (`MODELES`, `empechementRecherche`, `commanderRecherche`,
+  `avancerRecherche`) :
+
+  | Génération | Réserves | Données | Recherche | Électricité en service |
+  |---|---|---|---|---|
+  | 1 | 300 | 0 | 45 s | −1 |
+  | 2 | 600 | 200 | 75 s | −3 |
+  | 3 | 1 000 | 500 | 120 s | −6 |
+
+  Payé à la commande (réserves et données), sans annulation ni remboursement, comme un satellite. La recherche
+  n’avance que laboratoire en service ; sans courant elle attend (fiche : « en pause »). Laboratoire détruit : la
+  recherche en cours est perdue (alerte), les générations acquises restent au camp ; un nouveau laboratoire remet
+  le modèle en service tout de suite.
+- **Électricité du modèle** (`repartirCourant` reçoit la génération acquise, `generationServie`,
+  `bilanElectricite` : nouveaux champs `generation` = en service, `acquise`) : le courant va au laboratoire, puis au
+  modèle à la plus haute génération acquise que le reste couvre, puis aux centres de données. Donc, quand il
+  manque : les centres s’arrêtent d’abord, puis le modèle redescend d’une génération à la fois (alerte « Modèle
+  redescendu en génération N »), puis le laboratoire. Rien n’est perdu : le modèle remonte dès que le courant
+  revient. Parc complet en G3 : 2 + 6 + 3 + 3 = 14 (trois centrales loin de l’eau, deux près de l’eau).
+- **Données, nouvelles sources** (`SOURCES_DONNEES`, `sourcesDonnees`, `crediterDestruction` appelé par `tuer`) :
+  +2 par unité ennemie détruite par le camp, +0,1 par seconde par pompe à pétrole tenue, +0,25 par seconde par
+  satellite en orbite. Les données servent enfin : elles paient G2 et G3.
+- **Affichage** : fiche du laboratoire en une phrase (« En service · modèle : G2 sur G3 (courant) · recherche G3 :
+  120 s ») ; indicateur « Modèle » (« G3 », ou « G2 / G3 » en rouge = G2 en service, G3 acquise) ; infobulle du
+  nombre « Données » avec le détail du débit ; ligne « Modèles » dans l’infobulle du laboratoire.
+- **Cartouche sous la barre** : à 1280 de large la barre du haut est pleine (dernier bouton à 1 268 sans les
+  indicateurs d’IA). Depuis le lot 1, réglage coché, « Commandes » et « Quitter » sortaient de l’écran (mesuré :
+  1 413), et l’indicateur « Modèle » poussait aussi « Pause » dehors. Électricité, Données et Modèle sont donc
+  maintenant dans un petit cartouche sous la barre, à droite (sous le panneau de la défense antimissile s’il est
+  affiché). Réglage décoché : rien ne change.
+- **Sauvegarde** (`sauvegarde.js`) : génération acquise de chaque camp (entier de 0 à 3, jamais sans stock de
+  données) et recherche en cours du laboratoire (seulement sur un laboratoire, pour la génération qui suit celle du
+  camp, durée restante entre 0 et la durée de cette génération) ; toute autre valeur fait refuser la sauvegarde ;
+  génération sans le réglage : refusée. L’alerte « modèle redescendu » n’est pas sauvegardée (comme l’alerte
+  d’arrêt).
+- **Jamais en ligne** : l’ordre `rechercherModele` n’a pas de code réseau (`CODES_ORDRES` non touché, `reseau.js`
+  non touché) et il est refusé sans le réglage ; le stock et la génération ne sont créés que par `demarrer` hors
+  ligne (même garde que le lot 1, piège `demarrerHote` compris). Mémoire du brouillard : le souvenir d’un
+  laboratoire adverse ne dit rien de sa recherche.
+- **Ce qu’un modèle apporte aujourd’hui : rien en jeu**, à part sa consommation. Attaques, défenses, dérive et
+  délégués sont les lots suivants.
+
+**Vérifié** (9 décembre 2026, navigateur intégré, serveur local sans cache, port 8768, pages neuves, `?v=64`) :
+- `testerBatimentsIA()` : **102 / 102** à Port-Calmes (52 avant ce lot), **101 / 101** sur la Couronne et sur les
+  Gorges (une attente de moins : pas d’eau assez proche). Cinquante attentes ajoutées
+  (section 11) : chiffres ; règle du courant en fonction pure (25 cas) ; commande, paiement et refus (réserves,
+  données, recherche en cours, chantier, autre camp, mauvais bâtiment) ; 44 s puis 45 s ; laboratoire détruit puis
+  reconstruit ; pause sans courant ; sauvegarde puis reprise identique avec une recherche en cours ; onze
+  sauvegardes abîmées refusées ; douze paliers de courant en partie ; alertes de redescente (une fois) et remontée
+  sans alerte ; sources de données (unité ennemie, tir ami, sans auteur, hors décompte, bâtiment, pompe à soi et
+  pompe adverse, satellites) ; jamais en ligne ; réglage décoché ; **huit mutations** qui font chacune échouer leur
+  contrôle (modèle qui ne redescend plus, modèle sans courant, recherche qui avance à l’arrêt, données non
+  prélevées, G2 sans assez de données, tir ami payé, pompes de tous les camps, satellites oubliés).
+- **Une attente existante adaptée, pas assouplie** (section 9, partie d’ordinateurs avec le réglage) : elle disait
+  « aucune donnée », ce qui n’était vrai que faute d’autre source. Elle exige maintenant que le stock de chaque camp
+  vaille exactement 2 par unité ennemie détruite plus 0,1 par seconde et par pompe (compté à part par l’essai), sans
+  bâtiment d’IA, sans génération, sans satellite, avec la même empreinte `e396da9d`. Aucune autre attente modifiée ;
+  les quatre mutations du lot 1 échouent toujours (leurs textes sont restés dans le code).
+- Réglage décoché : duel de référence **`e396da9d`** identique ; `testerSauvegarde()` **33 réussis** à Port-Calmes.
+  Rejouées aussi à Port-Calmes, parce que `tuer` et `creerBatiment` ont reçu quelques lignes : satellites 29 / 29,
+  brouillard 61 / 61, fusée 11 / 11.
+- À l’écran, partie réelle à Port-Calmes (`?calcul=1&brouillard=1`, 1280 × 800, scène montée par script, horloge
+  avancée à la main parce que le volet du navigateur était caché) : deux clics de souris sur « Rechercher la
+  génération 1 » puis « 2 » (300 réserves, puis 600 réserves et 200 données prélevées) ; message « Modèle de
+  génération 3 acquis » ; un satellite lancé (infobulle « 1 satellite 0,25 ») ; deux centrales détruites :
+  cartouche « 11 / 5 » et « G2 / G3 » en rouge, alerte « Modèle redescendu en génération 2 », fiche « En service ·
+  modèle : G2 sur G3 (courant) ». La fiche tient dans tous les cas mesurés (contenu 183, cadre 183 ; les phrases
+  les plus longues passent sur deux lignes, bas à 775 sur 800). Barre du haut : « Quitter » à 1 268, visible.
+  Infobulle du laboratoire dans l’onglet IA : la ligne « Modèles » tient. Aucune erreur dans la console.
+
+**Non vérifié** : une partie jouée à la souris du début à la fin ; la fenêtre « Sauvegarder » de l’écran avec une
+recherche en cours (la sauvegarde est vérifiée par la suite d’essais, pas par les boutons) ; une pompe tenue et un
+satellite **ensemble** à l’écran (Port-Calmes n’a pas de pompe ; vérifiés par la suite) ; d’autres tailles de fenêtre
+que 1280 × 800 ; le cartouche affiché en même temps que le panneau de la défense antimissile (lu dans le code
+seulement) ; les autres suites (galeries, défense, règles, immeubles, confort, relecture du brouillard, toutes les
+suites en ligne) non rejouées ; les cinq autres empreintes de référence de la v60 (seul le duel est rejoué) ; un
+vrai salon en ligne ; la vignette 3D de
+l’infobulle (remplacée par un pictogramme pendant l’essai, volet caché : non comparé à la v63) ; les captures du
+guide datent de la v63 (barre d’avant le cartouche).
+
+**Limites** : l’ordinateur ne construit ni ne recherche rien, mais il engrange des données (unités détruites,
+pompes) dès que le réglage est coché : sans effet tant qu’il n’a pas de laboratoire (lot IA 6). Les sauvegardes des
+versions précédentes, v63 comprise, s’affichent « ancienne version » (règle habituelle).
+
+**Choix faits sans le propriétaire, à valider** :
+1. Laboratoire détruit : recherche en cours perdue sans remboursement ; générations acquises gardées par le camp
+   (la synthèse ne tranchait pas).
+2. La recherche se commande même laboratoire à l’arrêt ; elle attend le courant.
+3. « Redescend d’une génération » compris comme : d’une génération à la fois, autant de fois qu’il le faut
+   (G3 → G2 → G1 → aucun modèle), avant que le laboratoire s’arrête.
+4. Les trois nouvelles sources de données ne demandent **pas** de laboratoire (lecture simple de la synthèse) : on
+   peut amasser des données avant d’en construire un. L’autre lecture possible (« pas de laboratoire, pas de
+   données ») est à une ligne près.
+5. Unités ennemies : toute unité d’un camp hostile, envahisseurs du mode Surprises compris, missiles de galerie
+   compris ; jamais un bâtiment, un tir ami, ni les unités d’un camp éliminé qui disparaissent.
+6. Satellites : ceux des lanceurs finis et debout (perdus avec le lanceur, comme leur vue).
+7. Cartouche sous la barre, à droite, au lieu des indicateurs dans la barre (voir plus haut) : c’est un changement
+   visible de ce que le lot 1 avait montré.
+8. Textes : « modèle : G2 sur G3 (courant) », « G2 / G3 », « Modèle redescendu en génération 2 », « en pause ».
+9. Le mot « utilisés / utilisée » (remarque C3 de la revue, non tranchée) n’a pas été touché.
+
 ### Corrections après la revue de la v63 (10 décembre 2026, toujours `?v=63`, jamais publiée)
 
 Revue indépendante en lecture seule (rapport : notes de session, `revue-fable-v63.md`), puis corrections demandées par

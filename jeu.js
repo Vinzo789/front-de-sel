@@ -378,6 +378,14 @@ const TYPES_CALCUL = ['centrale', 'laboratoire', 'centreDonnees'];
 // bord de l'emprise, en cases (carré autour de l'emprise ; choix fait sans le propriétaire, à valider) ; donneesMax =
 // borne du stock à la lecture d'une sauvegarde.
 const CALCUL = {eauCases:3, donneesMax:1e9};
+// Lot IA 2 (9 décembre 2026, `?v=64`, synthèse § 2) : générations de modèles, recherchées au laboratoire d'IA, une à la
+// fois, dans l'ordre. MODELES[g] : cout (réserves) et donnees (stock de données) payés à la commande, temps (s de
+// recherche, laboratoire en service), elec (électricité prise par le modèle en service). MODELES[0] : aucun modèle.
+// Valeurs de départ de la synthèse, non mesurées.
+const MODELES = [{cout:0, donnees:0, temps:0, elec:0}, {cout:300, donnees:0, temps:45, elec:1}, {cout:600, donnees:200, temps:75, elec:3}, {cout:1000, donnees:500, temps:120, elec:6}];
+// Autres sources de données (synthèse § 2) : parUnite = par unité ennemie détruite par le camp ; pompe et satellite =
+// par seconde, par pompe à pétrole tenue et par satellite en orbite.
+const SOURCES_DONNEES = {parUnite:2, pompe:0.1, satellite:0.25};
 // Une entité est-elle un bâtiment d'IA ? (fonction pure ; toujours fausse sans eux)
 function estCalcul(e){ return !!(e && e.def && e.def.calcul); }
 // Réglages des immeubles (lot 4) : places (occupants au plus), partPV (part de leurs PV du moment gardée par les
@@ -883,6 +891,8 @@ function creerBatiment(type, camp, c, r, fini){
   // Lanceur de satellites (décembre 2026) : sur le modèle de b.para. stock = satellites en orbite ; fab = satellites
   // commandés en préparation ; fabT = s restantes de celui en cours. Aucun tirage au hasard.
   if(D.satellite) b.sat = {stock:0, fab:0, fabT:0};
+  // Laboratoire d'IA (lot IA 2) : recherche en cours, null ou {gen, reste (s)}. Sur le bâtiment : perdue avec lui.
+  if(D.calcul && D.calcul.genre === 'laboratoire') b.recherche = null;
   // Immeuble (28 novembre 2026, lot 4) : occupants (unités retirées de ents, voir entrerImmeuble) et ruine.
   if(D.immeuble) Object.assign(b, {occupants:[], ruine:false});
   for(let rr=Math.max(0,r); rr<Math.min(LIGNES,r+t); rr++) for(let cc=Math.max(0,c); cc<Math.min(COLS,c+t); cc++) grille[rr*COLS+cc] = 3;
@@ -1045,17 +1055,32 @@ function productionCentrale(b){ const X = b.def.calcul; return X.production + (p
 // s'arrêtent ») : un centre n'est servi que si un laboratoire l'est (fini, vivant et alimenté) ; sinon il est à l'arrêt et
 // ne prend pas de courant. Le laboratoire passant en premier, un laboratoire présent mais sans courant laisse aussi les
 // centres à l'arrêt (ils demandent plus que lui).
-function repartirCourant(produit, consommateurs){
+// Modèle (lot IA 2) : acquise = génération acquise par le camp (0 à 3, absente : 0). Le modèle tourne dans le
+// laboratoire : juste après lui, il prend le courant de la plus haute génération acquise que le reste couvre
+// (generationServie) ; les centres n'ont que ce qui reste ensuite. Ainsi, quand le courant manque : les centres
+// s'arrêtent d'abord, puis le modèle redescend d'une génération à la fois, puis le laboratoire. Sans laboratoire
+// servi : aucun modèle en service (génération 0). La génération en service est rendue dans servis.generation.
+function repartirCourant(produit, consommateurs, acquise){
   const rang = k => k.genre === 'laboratoire' ? 0 : 1;
   const tries = consommateurs.slice().sort((a, b) => rang(a) - rang(b) || a.id - b.id);
   const servis = new Set();
-  let reste = produit, labo = false;
+  let reste = produit, labo = false, generation = 0;
   for(const k of tries){
     if(k.genre === 'centre' && !labo) continue;
-    if(k.besoin <= reste){ reste -= k.besoin; servis.add(k.id); if(k.genre === 'laboratoire') labo = true; }
+    if(k.besoin <= reste){ reste -= k.besoin; servis.add(k.id); if(k.genre === 'laboratoire' && !labo){ labo = true; generation = generationServie(reste, acquise); reste -= MODELES[generation].elec; } }
   }
+  servis.generation = generation;
   return servis;
 }
+// Plus haute génération acquise que ce courant couvre (fonction pure) : 0 si aucune.
+function generationServie(courant, acquise){
+  let g = generationValide(acquise) ? acquise : 0;
+  while(g > 0 && MODELES[g].elec > courant) g--;
+  return g;
+}
+function generationValide(g){ return Number.isInteger(g) && g >= 0 && g < MODELES.length; }
+// Génération acquise par un camp (lecture seule) : 0 sans le réglage ou si la valeur est illisible.
+function generationAcquise(camp){ const C = camps[camp]; return C && generationValide(C.generation) ? C.generation : 0; }
 // Bilan électrique d'un camp (lecture seule) : produit (centrales finies), demande (laboratoire et centres finis), servis
 // (id en service), debit (données par seconde), arrets (consommateurs finis à l'arrêt), labo (le camp a un laboratoire
 // fini, alimenté ou non), sansLabo (centres finis à l'arrêt parce que le camp n'a aucun laboratoire fini : ils ne
@@ -1071,7 +1096,8 @@ function bilanElectricite(camp){
     if(X.genre === 'centrale') produit += productionCentrale(b);
     else { demande += X.besoin; conso.push({id:b.id, genre:X.genre, besoin:X.besoin, donnees:X.donnees}); }
   }
-  const servis = repartirCourant(produit, conso);
+  const acquise = generationAcquise(camp);
+  const servis = repartirCourant(produit, conso, acquise);
   const labo = conso.some(k => k.genre === 'laboratoire');
   let debit = 0, arrets = 0, sansLabo = 0;
   for(const k of conso){
@@ -1079,7 +1105,73 @@ function bilanElectricite(camp){
     arrets++;
     if(k.genre === 'centre' && !labo){ sansLabo++; demande -= k.besoin; }
   }
-  return {produit, demande, servis, debit, arrets, labo, sansLabo};
+  // Lot IA 2 : le modèle demande le courant de la génération acquise tant que le camp a un laboratoire fini (sans
+  // laboratoire, aucun modèle ne tourne : rien de demandé). generation = génération en service ; acquise = acquise.
+  if(labo) demande += MODELES[acquise].elec;
+  return {produit, demande, servis, debit, arrets, labo, sansLabo, generation:servis.generation, acquise};
+}
+// Autres sources de données d'un camp (lecture seule, lot IA 2) : pompes à pétrole tenues, satellites en orbite (ceux
+// des lanceurs finis et debout), et le débit qu'ils donnent par seconde. Sans condition de laboratoire.
+function sourcesDonnees(camp){
+  let pompes = 0, satellites = 0;
+  for(let i = 0; i < ents.length; i++){
+    const b = ents[i];
+    if(b.est !== 'batiment' || b.mort || b.camp !== camp) continue;
+    if(b.def.extracteur) pompes++;
+    else if(b.sat && !b.enCours) satellites += b.sat.stock;
+  }
+  return {pompes, satellites, debit:pompes*SOURCES_DONNEES.pompe + satellites*SOURCES_DONNEES.satellite};
+}
+// Laboratoire fini et debout d'un camp, ou null (lecture seule ; un seul par camp).
+function laboratoireDe(camp){
+  for(let i = 0; i < ents.length; i++){ const b = ents[i]; if(b.est === 'batiment' && !b.mort && !b.enCours && b.camp === camp && b.def.calcul && b.def.calcul.genre === 'laboratoire') return b; }
+  return null;
+}
+// Raison pour laquelle ce laboratoire ne peut pas commander la génération suivante maintenant, ou null (fonction pure).
+const MOTIF_SANS_CALCUL = 'Les modèles ne se recherchent qu’avec le réglage « Bâtiments d’IA ».';
+const MOTIF_DONNEES = 'Données insuffisantes.';
+const MOTIF_RECHERCHE_EN_COURS = 'Une recherche est déjà en cours.';
+const MOTIF_MODELES_ACQUIS = 'Toutes les générations sont acquises.';
+function empechementRecherche(b){
+  if(!b || b.mort || !b.def || !b.def.calcul || b.def.calcul.genre !== 'laboratoire') return 'Ce bâtiment n’est pas un laboratoire d’IA.';
+  if(!calculActif()) return MOTIF_SANS_CALCUL;
+  if(b.enCours) return 'Le laboratoire est encore en construction.';
+  if(b.recherche) return MOTIF_RECHERCHE_EN_COURS;
+  const C = camps[b.camp], g = generationAcquise(b.camp) + 1;
+  if(g >= MODELES.length) return MOTIF_MODELES_ACQUIS;
+  if(!C || C.reserves < MODELES[g].cout) return MOTIF_RESERVES;
+  if(!(C.donnees >= MODELES[g].donnees)) return MOTIF_DONNEES;
+  return null;
+}
+// Commande de la génération suivante : réserves et données payées tout de suite, sans annulation ni remboursement
+// (comme commanderSatellite). Faux, rien de prélevé, si empechementRecherche refuse ; le motif est alors dit au camp.
+function commanderRecherche(b){
+  const motif = empechementRecherche(b);
+  if(motif){ if(b && b.camp) notifier(b.camp, motif, motif === MOTIF_RESERVES || motif === MOTIF_DONNEES ? 'alerte' : undefined); return false; }
+  const C = camps[b.camp], g = generationAcquise(b.camp) + 1, M = MODELES[g];
+  C.reserves -= M.cout; C.donnees -= M.donnees;
+  b.recherche = {gen:g, reste:M.temps};
+  return true;
+}
+// Avancement de la recherche d'un camp (appelé par majCalcul) : seulement laboratoire en service (servi en courant).
+// À la fin, la génération est acquise au camp pour toute la partie (elle survit au laboratoire).
+function avancerRecherche(camp, B, dt){
+  const b = laboratoireDe(camp);
+  if(!b || !b.recherche || !B.servis.has(b.id)) return;
+  b.recherche.reste -= dt;
+  if(b.recherche.reste > 1e-9) return;
+  const g = b.recherche.gen;
+  b.recherche = null;
+  if(g > generationAcquise(camp)) camps[camp].generation = g;
+  notifier(camp, 'Modèle de génération ' + g + ' acquis.', 'succes');
+}
+// Données gagnées pour une unité ennemie détruite (appelé par tuer, lot IA 2). Rien sans le réglage, rien pour un camp
+// sans stock de données (camp neutre, envahisseurs), rien pour un coéquipier ou soi-même.
+function crediterDestruction(c, auteur){
+  if(!calculActif() || !c || c.est !== 'unite' || !auteur || !auteur.camp || !CAMPS_JOUEURS.includes(auteur.camp)) return;
+  const C = camps[auteur.camp];
+  if(!C || typeof C.donnees !== 'number' || !hostile(auteur.camp, c.camp)) return;
+  C.donnees += SOURCES_DONNEES.parUnite;
 }
 // Un bâtiment d'IA consommateur est-il en service en ce moment ? (lecture seule)
 function enServiceCalcul(b){ return !!(b && b.def.calcul && b.def.calcul.genre !== 'centrale' && !b.enCours && !b.mort && bilanElectricite(b.camp).servis.has(b.id)); }
@@ -1088,6 +1180,8 @@ const MOTIF_CALCUL_EN_LIGNE = 'Cette partie utilise les bâtiments d’IA, qui n
 // Nombre de consommateurs à l'arrêt par camp au pas précédent (pour ne prévenir le camp qu'au changement). Hors de
 // l'état de la partie (pas sauvegardé) : après une reprise, l'avis peut revenir une fois.
 let arretsCalculVus = {};
+// De même pour la génération en service au pas précédent (lot IA 2) : le camp est prévenu quand son modèle redescend.
+let generationsVues = {};
 // Pas de jeu : les consommateurs en service produisent leurs données (stock du camp, camps[id].donnees). Option
 // décochée : ne fait rien. Aucun tirage au hasard.
 function majCalcul(dt){
@@ -1095,13 +1189,25 @@ function majCalcul(dt){
   for(const id of campsEnJeu()){
     const C = camps[id];
     if(typeof C.donnees !== 'number' || !isFinite(C.donnees) || C.donnees < 0) C.donnees = 0;
+    if(!generationValide(C.generation)) C.generation = 0;
     const B = bilanElectricite(id);
-    C.donnees += B.debit*dt;
+    C.donnees += (B.debit + sourcesDonnees(id).debit)*dt;
+    avancerRecherche(id, B, dt);
     const avant = arretsCalculVus[id] || 0;
     if(B.arrets > avant) notifier(id, texteArretCalcul(B), 'alerte');
     arretsCalculVus[id] = B.arrets;
+    // Modèle redescendu faute de courant (laboratoire fini, génération en service plus basse qu'au pas précédent).
+    const gv = generationsVues[id];
+    if(B.labo && gv !== undefined && B.generation < gv && B.generation < B.acquise) notifier(id, texteModeleReduit(B), 'alerte');
+    generationsVues[id] = B.labo ? B.generation : undefined;
   }
 }
+// Texte de l'alerte « modèle redescendu » (fonction pure du bilan).
+function texteModeleReduit(B){
+  return (B.generation > 0 ? 'Modèle redescendu en génération ' + B.generation : 'Modèle à l’arrêt') + ' : électricité insuffisante (génération ' + B.acquise + ' acquise). Construisez une centrale.';
+}
+// Nom court d'une génération (fonction pure) : « G2 », ou « aucun » pour 0.
+function nomGeneration(g){ return g > 0 ? 'G' + g : 'aucun'; }
 // Texte de l'alerte d'arrêt (fonction pure du bilan) : la cause dite en clair, faute de courant ou faute de laboratoire.
 function texteArretCalcul(B){
   const n = B.arrets, elec = n - B.sansLabo;
@@ -1126,8 +1232,18 @@ function ligneEtatCalcul(b, proprietaire){
   if(!proprietaire) return b.def.nom;
   const B = bilanElectricite(b.camp);
   if(X.genre === 'centrale'){ const p = productionCentrale(b); return 'Produit ' + p + (p > X.production ? ' (+' + X.bonusEau + ' grâce à l’eau)' : '') + ' · utilisés : ' + B.demande; }
+  if(X.genre === 'laboratoire') return ligneEtatLaboratoire(b, B);
   return B.servis.has(b.id) ? 'En service · ' + String(X.donnees).replace('.', ',') + ' donnée' + (X.donnees > 1 ? 's' : '') + ' par seconde'
     : X.genre === 'centre' && !B.labo ? 'À l’arrêt : pas de laboratoire' : 'À l’arrêt : électricité insuffisante';
+}
+// Ligne d'état du laboratoire (fonction pure du bâtiment et du bilan, lot IA 2), en une ligne : modèle en service
+// (« sur G3 » quand il est redescendu faute de courant), puis la recherche en cours. Le débit de données est dans
+// l'infobulle de la barre du haut.
+function ligneEtatLaboratoire(b, B){
+  const q = b.recherche, service = B.servis.has(b.id);
+  const rech = q ? ' · recherche G' + q.gen + ' : ' + Math.max(1, Math.ceil(q.reste - 1e-6)) + ' s' + (service ? '' : ' (en pause)') : '';
+  if(!service) return 'À l’arrêt : électricité insuffisante' + rech;
+  return 'En service · modèle : ' + (B.generation < B.acquise ? 'G' + B.generation + ' sur G' + B.acquise + ' (courant)' : nomGeneration(B.generation)) + rech;
 }
 function brouillardActif(){
   return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionBrouillard === true : brouillardEnLigne === true);
@@ -1259,6 +1375,7 @@ function souvenirDe(b){
   if(b.capture) s.capture = null;
   if(b.occupants) s.occupants = [];
   if(b.sat) s.sat = {stock:0, fab:0, fabT:0};   // un souvenir ne dit rien des satellites de l'adversaire
+  if(b.recherche) s.recherche = null;           // ni de sa recherche (lot IA 2)
   return s;
 }
 // Met à jour la mémoire de l'équipe de V : copie rafraîchie de chaque bâtiment adverse vu ; souvenir retiré quand le
@@ -2953,6 +3070,12 @@ function infliger(c, deg, auteur){
 // sansDecompte (1er décembre 2026, lot règles, règle 1) : mort d'une unité d'un camp éliminé ; elle n'entre ni dans les
 // « pertes » de son camp ni dans les « ennemis détruits » des autres. Absent (tous les autres appels) : comme avant.
 function tuer(c, auteur, sansDecompte){
+  // Bâtiments d'IA, lot IA 2 (réglage coché seulement) : laboratoire détruit, la recherche en cours est perdue (payée,
+  // non remboursée ; les générations acquises restent au camp) ; unité ennemie détruite : données pour le camp de l'auteur.
+  if(optionCalcul && c && !c.mort){
+    if(c.recherche) notifier(c.camp, 'Laboratoire détruit : recherche de la génération ' + c.recherche.gen + ' perdue.', 'alerte');
+    if(!sansDecompte) crediterDestruction(c, auteur);
+  }
   // Lanceur de satellites détruit (décembre 2026) : ses satellites sont perdus (ils ne tiennent que par lui) ; dit au camp.
   if(c && c.sat && !c.mort && c.sat.stock > 0) notifier(c.camp, 'Lanceur détruit : ' + (c.sat.stock > 1 ? c.sat.stock + ' satellites perdus.' : 'satellite perdu.'), 'alerte');
   // Immeuble (28 novembre 2026, lot 4) : jamais détruit ni retiré (la grille resterait libérée) ; il s'effondre en ruine.
@@ -7567,19 +7690,39 @@ let signaturePanneau = null;   // null : le panneau vide (aide de départ) est c
 // Fluidité : le DOM n'est touché que si la valeur change (une écriture identique force quand même
 // le navigateur à recalculer la page).
 function ecrireTexte(n, t){ if(n){ t = String(t); if(n.textContent !== t) n.textContent = t; } }
-// Bâtiments d'IA (9 décembre 2026) : électricité utilisée / produite et stock de données, près des réserves. Absent de
-// la barre quand l'option est décochée. En rouge : demande supérieure à la production (des bâtiments sont à l'arrêt).
+// Bâtiments d'IA (9 décembre 2026) : électricité utilisée / produite et stock de données (lot IA 2 : et modèle en
+// service), dans un cartouche sous la barre du haut, à droite. Absent quand l'option est décochée. En rouge : demande supérieure à la production (des bâtiments sont à l'arrêt).
 function majBarreCalcul(C){
   const z = el('hCalcul'); if(!z) return;
   const actif = calculActif();
   if(z.hidden === actif) z.hidden = !actif;
   if(!actif) return;
+  // (Lot IA 2 : cartouche sous la barre, à droite ; il passe sous le panneau de la défense antimissile quand il est là.)
+  const def = el('defense'), haut = def && def.getClientRects().length ? Math.round(def.getBoundingClientRect().bottom) + 6 : 50;
+  if(z._haut !== haut){ z._haut = haut; z.style.top = haut + 'px'; }
   const B = bilanElectricite(campJoueur), e = el('hElec');
   ecrireTexte(e, B.demande + ' / ' + B.produit);
-  if(e) e.classList.toggle('manque', B.arrets > 0);
-  if(e){ const t = 'Électricité des bâtiments d’IA : ' + B.demande + ' utilisée sur ' + B.produit + ' produite' + (B.arrets ? ' · ' + B.arrets + ' à l’arrêt' : '') + (B.sansLabo ? ' (dont ' + B.sansLabo + ' sans laboratoire)' : ''); if(e.title !== t) e.title = t; }
+  if(e) e.classList.toggle('manque', B.arrets > 0 || (B.labo && B.generation < B.acquise));
+  if(e){ const t = 'Électricité des bâtiments d’IA et du modèle : ' + B.demande + ' utilisée sur ' + B.produit + ' produite' + (B.arrets ? ' · ' + B.arrets + ' à l’arrêt' : '') + (B.sansLabo ? ' (dont ' + B.sansLabo + ' sans laboratoire)' : ''); if(e.title !== t) e.title = t; }
   ecrireTexte(el('hDon'), Math.floor(C.donnees || 0));
+  // Lot IA 2 : modèle en service (« G1 / G2 » en rouge quand il est redescendu faute de courant), sources de données.
+  const m = el('hGen'), S = sourcesDonnees(campJoueur);
+  ecrireTexte(m, texteModeleBarre(B));
+  if(m){ m.classList.toggle('manque', B.generation < B.acquise);
+    const t = B.acquise ? 'Modèle en service : ' + nomGeneration(B.generation) + ' · génération acquise : G' + B.acquise + (B.generation < B.acquise ? (B.labo ? ' (électricité insuffisante)' : ' (pas de laboratoire)') : '') : 'Aucun modèle : recherchez la génération 1 au laboratoire d’IA';
+    if(m.title !== t) m.title = t; }
+  const d = el('hDon');
+  if(d){ const t = texteDebitDonnees(B, S); if(d.title !== t) d.title = t; }
 }
+// Textes de la barre du haut (fonctions pures, lot IA 2).
+function texteModeleBarre(B){ return !B.acquise ? '—' : B.generation < B.acquise ? 'G' + B.generation + ' / G' + B.acquise : 'G' + B.acquise; }
+function texteDebitDonnees(B, S){
+  const f = v => String(Math.round(v*100)/100).replace('.', ',');
+  return 'Données : +' + f(B.debit + S.debit) + ' par seconde (bâtiments ' + f(B.debit) + ' · ' + S.pompes + ' pompe' + (S.pompes > 1 ? 's' : '') + ' ' + f(S.pompes*SOURCES_DONNEES.pompe)
+    + ' · ' + S.satellites + ' satellite' + (S.satellites > 1 ? 's' : '') + ' ' + f(S.satellites*SOURCES_DONNEES.satellite) + ') ; +' + SOURCES_DONNEES.parUnite + ' par unité ennemie détruite';
+}
+// Prix d'une génération, pour le bouton (fonction pure).
+function texteCoutModele(M){ return M.cout + ' réserves' + (M.donnees ? ' + ' + M.donnees + ' données' : ''); }
 function majBarre(){
   majChoixDifficulte();
   const C = camps[campJoueur];
@@ -7830,6 +7973,17 @@ function construirePanneau(){
         () => ordonner({type:'lancerSatellite', id}),
         b => { b.dataset.satFab = '1'; b.dataset.titre = b.title; });
     }
+    // Laboratoire d'IA terminé (lot IA 2) : un bouton pour la génération suivante, grisé avec sa raison
+    // (rafraichirPanneau). La génération acquise entre dans la signature du panneau (majPanneau) : le bouton suit.
+    if(e.def.calcul && e.def.calcul.genre === 'laboratoire' && calculActif()){
+      const g = Math.min(generationAcquise(e.camp) + 1, MODELES.length - 1), M = MODELES[g], id = e.id;
+      ajouter(`Rechercher la génération ${g}<span class="c">${texteCoutModele(M)}</span>`,
+        'Modèle de génération ' + g + ' : ' + M.temps + ' s de recherche, laboratoire en service ; payé à la commande, sans remboursement. ' +
+        'En service, il prend ' + M.elec + ' d’électricité ; si elle manque, les centres de données s’arrêtent d’abord, puis le modèle redescend d’une génération. ' +
+        'Laboratoire détruit : la recherche en cours est perdue, les générations acquises restent.',
+        () => ordonner({type:'rechercherModele', id}),
+        b => { b.dataset.rechFab = '1'; b.dataset.titre = b.title; });
+    }
   }
 }
 // Lignes de la fiche d'un bâtiment de défense antimissile (fonction pure). proprietaire : le camp qui regarde est
@@ -7985,6 +8139,13 @@ function rafraichirPanneau(){
       const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
       if(b.title !== titre) b.title = titre;
     }
+    // Laboratoire d'IA (lot IA 2) : « Rechercher la génération N », grisé avec sa raison.
+    if(b.dataset.rechFab && e && e.def.calcul){
+      const raison = empechementRecherche(e);
+      if(b.disabled !== !!raison) b.disabled = !!raison;
+      const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
+      if(b.title !== titre) b.title = titre;
+    }
     // Lanceur de satellites (décembre 2026) : « Lancer un satellite », grisé avec sa raison.
     if(b.dataset.satFab && e && estLanceur(e)){
       const raison = empechementSatellite(e);
@@ -8045,7 +8206,8 @@ function ligneCaptureExtracteur(e){
 function majPanneau(){
   // (Extracteur, 25 novembre 2026 : son camp entre dans la signature, la fiche est refaite quand il change de main.)
   // (Immeuble, 28 novembre 2026, lot 4 : son camp, le nombre d'occupants et la ruine aussi.)
-  const sig = selection.map(e => e.id + (e.enCours ? 'c' : '') + (e.def.extracteur ? e.camp : '') + (e.def.immeuble ? e.camp + e.occupants.length + (e.ruine ? 'r' : '') : '')).join(',');
+  const sig = selection.map(e => e.id + (e.enCours ? 'c' : '') + (e.def.extracteur ? e.camp : '') + (e.def.immeuble ? e.camp + e.occupants.length + (e.ruine ? 'r' : '') : '')
+    + (e.def.calcul && e.def.calcul.genre === 'laboratoire' ? 'g' + generationAcquise(e.camp) : '')).join(',');   // (laboratoire, lot IA 2 : le bouton nomme la génération suivante)
   if(sig !== signaturePanneau){ signaturePanneau = sig; construirePanneau(); }
   if(mode && mode.type === 'galerie' && !galerieViseeValide()) mode = null;   // galerie détruite pendant la visée
   const curseurMini = mode && mode.type === 'galerie' ? 'crosshair' : '';      // la minicarte vise aussi
@@ -8259,6 +8421,7 @@ function contenuInfobulle(it, raison){
     if(X.genre === 'centrale') lignes.push(['Électricité', '+' + X.production + ', et +' + X.bonusEau + ' à ' + CALCUL.eauCases + ' cases de l’eau au plus'], ['Limite', 'aucune']);
     else lignes.push(['Électricité', '−' + X.besoin + ' (en service)'], ['Données', String(X.donnees).replace('.', ',') + ' par seconde'],
       ['À l’arrêt', X.genre === 'centre' ? 'le premier si le courant manque' : 'après les centres de données'], ['Limite', X.limite + ' par camp']);
+    if(X.genre === 'laboratoire') lignes.push(['Modèles', 'générations 1 à 3, recherchées ici (−' + MODELES.slice(1).map(M => M.elec).join(', −') + ' d’électricité)']);
   } else lignes.push(['Cibles', ciblesTexte(D)]);
   if(D.forme === 'helico') lignes.push(['Limite', HELICOS_PAR_AEROPORT + ' par aéroport']);
   if(D.avion) lignes.push(['Limite', PLACES_AEROPORT.length + ' avions par aéroport']);
@@ -8793,7 +8956,9 @@ function ordonner(ordre){
 // =====================================================================
 const TYPES_ORDRES = ['droit', 'attaqueDeplacement', 'arret', 'ralliement', 'construire', 'produire', 'retirer',
   'pouvoir', 'pause', 'abandon', 'alliance', 'proposerTreve', 'fabriquerMissile', 'tirGalerie', 'fabriquerMunition', 'repondreInterception',
-  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite'];
+  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite', 'rechercherModele'];
+// Bâtiments d'IA, lot IA 2 : 'rechercherModele' {id (laboratoire)} ; HORS LIGNE seulement : pas de code réseau
+// (CODES_ORDRES), ordreVersReseau rend null ; refusé sans le réglage.
 // Lanceur de satellites (décembre 2026) : 'lancerSatellite' {id} ; code réseau 'satellite' ; refusé brouillard décoché.
 // Immeubles (28 novembre 2026, lot 4) : 'occuper' {ids (fantassins de combat), cibleId (immeuble)} et 'sortir'
 // {cibleId (immeuble à soi)} ; le clic droit de fantassins sur un immeuble occupable mène à 'occuper'
@@ -9031,6 +9196,16 @@ function validerOrdre(camp, o){
       const m = empechementSatellite(b);
       return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'satellite', 'alerte') : {bat:b};
     }
+    // Laboratoire d'IA (lot IA 2) : mêmes contrôles que le moteur (empechementRecherche), avant tout prélèvement.
+    case 'rechercherModele': {
+      if(!calculActif()) return non(MOTIF_SANS_CALCUL, 'calcul', 'alerte');
+      const l = entitesDeLOrdre(camp, [o.id], 'batiment');
+      if(typeof l === 'string') return non(l, 'entites');
+      const b = l[0];
+      if(!b.def.calcul || b.def.calcul.genre !== 'laboratoire') return non('Ce bâtiment n’est pas un laboratoire d’IA.', 'type', 'alerte');
+      const m = empechementRecherche(b);
+      return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'calcul', 'alerte') : {bat:b};
+    }
     case 'capturer': {
       const l = entitesDeLOrdre(camp, o.ids, 'unite');
       if(typeof l === 'string') return non(l, 'entites');
@@ -9138,6 +9313,7 @@ function appliquerOrdre(camp, o, v){
     case 'fabriquerMissileLourd': return commanderMissileLourd(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'galerie'};
     case 'fabriquerMunition': return commanderMunition(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'defense'};
     case 'lancerSatellite': return commanderSatellite(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'satellite'};
+    case 'rechercherModele': return commanderRecherche(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'calcul'};
     case 'repondreInterception': return repondreInterception(camp, o.oui, o.cle) ? fait() : {ok:false, motif:'Réponse refusée.', code:'etat'};
     case 'capturer': return fait(ordonnerCapture(v.entites, v.cible));
     case 'occuper': return fait(ordonnerOccupation(v.entites, v.cible));
@@ -11953,11 +12129,11 @@ function demarrer(facJ, config, options){
   camps.X = {id:'X', faction:'aliens', reserves:0, points:0, recharges:{}};   // envahisseurs (mode Surprises)
   // Bâtiments d'IA (9 décembre 2026) : stock de données de chaque camp de joueur, seulement l'option cochée (décochée,
   // les camps sont ceux d'avant, octet pour octet dans une sauvegarde).
-  arretsCalculVus = {};
+  arretsCalculVus = {}; generationsVues = {};
   // (Correction du 10 décembre 2026, revue de la v63 : l'hôte d'une partie en ligne passe ici AVANT de poser
   // modeReseau = 'hote' ; calculActif() y répondait donc « oui » si la case du menu était cochée, et le stock créé rendait
   // les sauvegardes de la partie en ligne illisibles. options.enLigne, posé par demarrerHote, l'interdit.)
-  if(calculActif() && !(options && options.enLigne === true)) for(const k of liste) camps[k.id].donnees = 0;
+  if(calculActif() && !(options && options.enLigne === true)) for(const k of liste){ camps[k.id].donnees = 0; camps[k.id].generation = 0; }   // (generation : lot IA 2)
   popMax = POP_PAR_CAMPS[liste.length] || 60;
   if(!CARTE.bases) avertirCarte('pas de bases d’escarmouche : emplacements par défaut.');
   const rep = empl.length >= liste.length ? repartirEmplacements(liste, empl) : null;
