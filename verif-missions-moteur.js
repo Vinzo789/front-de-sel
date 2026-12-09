@@ -10424,6 +10424,29 @@ function testerBatimentsIA(){
           const f1 = ligneEtatDefense(rad, false).etat; delete camps.I.brouille;
           verdict('fiche d’un radar de veille : « En service · radars du camp : 1 sur N » ; pendant un brouillage : « Brouillé · radars du camp : 0 sur N »',
             /^En service · radars du camp : 1 sur \d+$/.test(f0) && /^Brouillé · radars du camp : 0 sur \d+$/.test(f1), [f0, f1]); }
+        // --- 12.9 ter Défauts trouvés par les trois autres relectures (10 décembre 2026), corrigés ---
+        { const S = scene(2, null), lJ = S.lJ, r1 = pose('radar', 'I'), r2 = pose('radar', 'I'), cas = pose('caserne', 'I');
+          // a) Protection après une fin anticipée : vol lancé sur un radar (120 s : protégé 210 s), brouillage lancé sur
+          //    l'autre (60 s : 150 s) ; le brouillage ne raccourcit pas la protection du premier ; le brouillage fini puis le
+          //    vol arrêté par son plafond, les deux protections sont rabattues à 90 s après la fin réelle.
+          const rv = attP('J', lJ, 'vol', r1), p1 = r1.protege, rb = attP('J', lJ, 'brouillage', r2), p1b = r1.protege, p2 = r2.protege;
+          camps.I.brouille.reste = 0.04; avancer(0.1);
+          const sansBrouille = !camps.I.brouille, p2c = r2.protege, resteVol = val(camps.I.vol, 'reste');
+          camps.I.vol.pris = 480; const q = prelevementVol('I', 100), fini = !camps.I.vol;
+          verdict('protection après une fin anticipée : le brouillage ne raccourcit pas une protection plus longue (210 s gardés) ; le brouillage fini, la protection ne dépasse pas 90 s après la fin du vol encore en cours ; le vol arrêté par son plafond, tout est rabattu à 90 s',
+            rv.ok === true && rb.ok === true && p1 === 210 && p1b === 210 && p2 === 150 && sansBrouille && proche(p2c, 149.9) && p2c <= PROTECTION_ATTAQUE + resteVol + 1e-6 && q === 20 && fini
+            && r1.protege === PROTECTION_ATTAQUE && r2.protege === PROTECTION_ATTAQUE && !('protege' in cas), {rv, rb, p1, p1b, p2, sansBrouille, p2c, resteVol, q, fini, r1:r1.protege, r2:r2.protege}); }
+        { const S = scene(2, null), qI = qgDe('I'), pI = trouverEmplacement('caserne', {x:qI.x + 300, y:qI.y + 80}), imm = creerBatiment('immeuble', 'N', pI.c, pI.r, true);
+          // b) Sauvegarde : un occupant d'immeuble porteur d'un champ du lot est refusé pour sa raison (immeuble posé par
+          //    l'essai, un vrai fantassin y entre ; le champ est posé à la main sur l'occupant avant la sauvegarde).
+          const tf = Object.keys(UNITES).find(t => admisImmeuble({est:'unite', def:UNITES[t]})), occ = unite(tf, 'I', imm.x + 90, imm.y, false);
+          entrerImmeuble(occ, imm); avancer(0.5);
+          const lire = (champ, valeur) => { if(champ) occ[champ] = valeur; const t = JSON.stringify(Sauvegarde.capturer('occupant')); if(champ) delete occ[champ];
+            let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; } return e; };
+          const dedans = imm.occupants.length === 1 && imm.occupants[0] === occ && imm.camp === 'I' && !ents.includes(occ);
+          const e1 = lire('protege', 5), e2 = lire('arret', {reste:5, par:'J'}), e3 = lire('retournee', {reste:5, par:'J'}), e0 = lire(null);
+          verdict('sauvegarde : une protection, un arrêt ou une défense retournée posés sur l’occupant d’un immeuble sont refusés pour leur raison (« protection illisible », « effet d’attaque illisible ») ; la même partie sans ces champs se reprend',
+            dedans && /protection illisible/.test(e1 || '') && /effet d’attaque illisible/.test(e2 || '') && /effet d’attaque illisible/.test(e3 || '') && e0 === null, {dedans, e1, e2, e3, e0}); }
         // --- 12.10 Mutations du lot IA 3 ---
         // Une seule scène ; chaque contrôle remet lui-même l'état qu'il touche (il est joué trois fois par mutation).
         { const S = scene(3, 3), cas = pose('caserne', 'I'), loin = pose('usine', 'I'), pres = pose('radar', 'I'), G = pose('terrier', 'I');

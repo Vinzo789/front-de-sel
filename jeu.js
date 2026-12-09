@@ -1372,12 +1372,13 @@ function lancerAttaque(b, cle, cible){
     notifier(vis, 'Black-out lancé par ' + qui + ' : ' + cible.def.nom + ' à l’arrêt ' + s + ' s.', 'alerte');
     notifier(att, 'Black-out : ' + cible.def.nom + ' à l’arrêt ' + s + ' s' + fin, 'succes');
   } else if(cle === 'zone'){
-    const touches = {};
+    const touches = {}, gAtt = generationEnService(att), durees = {};
+    const dureeDe = c => c in durees ? durees[c] : (durees[c] = c === vis ? duree : A.duree*multiplicateurPareFeu(gAtt, generationEnService(c)));
     for(let i = 0; i < ents.length; i++){
       const e = ents[i];
       if(e !== cible && (Math.hypot(e.x - cible.x, e.y - cible.y) > A.rayon || empechementCibleAttaque(att, e, true))) continue;
       // (Le pare-feu se compte camp par camp : deux camps pris dans la même zone n'ont pas forcément la même durée.)
-      const d = e.camp === vis ? duree : A.duree*multiplicateurPareFeu(generationEnService(att), generationEnService(e.camp));
+      const d = dureeDe(e.camp);
       e.arret = {reste:d, par:att}; e.cible = null;
       (touches[e.camp] || (touches[e.camp] = {n:0, d})).n++;
     }
@@ -1396,7 +1397,7 @@ function lancerAttaque(b, cle, cible){
     notifier(att, 'Vol de ressources : ' + Math.round(A.part*100) + ' % du minerai déchargé par ' + nomAttaquant(vis) + ' pendant ' + s + ' s' + fin, 'succes');
   } else if(cle === 'brouillage'){
     camps[vis].brouille = {par:att, reste:duree};
-    for(let i = 0; i < ents.length; i++){ const e = ents[i]; if(e.est === 'batiment' && !e.mort && e.camp === vis && (estRadar(e) || estLanceur(e))) e.protege = duree + PROTECTION_ATTAQUE; }
+    for(let i = 0; i < ents.length; i++){ const e = ents[i]; if(e.est === 'batiment' && !e.mort && e.camp === vis && (estRadar(e) || estLanceur(e))) e.protege = Math.max(e.protege || 0, duree + PROTECTION_ATTAQUE); }
     notifier(vis, 'Brouillage lancé par ' + qui + ' : radars de veille et satellites aveugles ' + s + ' s.', 'alerte');
     notifier(att, 'Brouillage : radars et satellites du camp ' + nomCamp(vis) + ' aveugles ' + s + ' s' + fin, 'succes');
   }
@@ -1412,12 +1413,20 @@ function finEffetBatiment(b){
 // s'arrête, sinon le nouveau propriétaire hériterait d'un black-out lancé contre l'ancien (et parfois par lui-même).
 // Sans attaque lancée : n'écrit rien.
 function oublierEffetsModele(b){ if(b.arret || b.retournee) finEffetBatiment(b); }
+// Fin d'un vol ou d'un brouillage avant son terme (plafond, vol coupé, parade physique) : la protection posée au
+// lancement (durée prévue + PROTECTION_ATTAQUE) est rabattue à PROTECTION_ATTAQUE après la fin réelle (plus ce qui
+// reste de l'autre effet du camp, s'il court encore). Ne fait que baisser une valeur ; jamais appelée sans attaque.
+function rabattreProtections(camp){
+  const C = camps[camp]; if(!C) return;
+  const max = PROTECTION_ATTAQUE + Math.max(0, C.vol ? C.vol.reste : 0, C.brouille ? C.brouille.reste : 0);
+  for(let i = 0; i < ents.length; i++){ const e = ents[i]; if(e.est === 'batiment' && !e.mort && e.camp === camp && e.protege > max) e.protege = max; }
+}
 // Fin d'un vol : les deux camps sont prévenus du total pris.
 function finVol(camp, texte){
   const C = camps[camp], V = C && C.vol;
   if(!V) return;
-  delete C.vol;
-  notifier(camp, texte + ' : ' + V.pris + ' de minerai nous ont été pris.', V.pris > 0 ? 'alerte' : undefined);
+  delete C.vol; rabattreProtections(camp);
+  notifier(camp, V.pris > 0 ? texte + ' : ' + V.pris + ' de minerai pris à notre camp.' : texte + ' : rien ne nous a été pris.', V.pris > 0 ? 'alerte' : undefined);
   notifier(V.par, texte + ' : ' + V.pris + ' de minerai pris.', V.pris > 0 ? 'succes' : undefined);
 }
 // Part du minerai déchargé qui part chez le voleur (appelé au déchargement d'un collecteur du camp volé). Rend la
@@ -1472,9 +1481,9 @@ function lancerDefenseModele(b, cle, cible){
   const V = C.vol, voleur = camps[V.par];
   const rendu = voleur && generationEnService(camp) >= generationEnService(V.par) ? Math.max(0, Math.min(Math.floor(V.pris*D.rendu), Math.floor(voleur.reserves))) : 0;
   if(rendu > 0){ voleur.reserves -= rendu; C.reserves += rendu; }
-  delete C.vol;
-  notifier(camp, 'Vol coupé : ' + V.pris + ' de minerai pris' + (rendu > 0 ? ', ' + rendu + ' rendus.' : ', rien de rendu.'), 'succes');
-  notifier(V.par, 'Notre vol de ressources a été coupé' + (rendu > 0 ? ' : ' + rendu + ' de minerai rendus.' : '.'), 'alerte');
+  delete C.vol; rabattreProtections(camp);
+  notifier(camp, 'Vol coupé : ' + V.pris + ' de minerai pris' + (rendu > 0 ? ', ' + rendu + ' rendu' + (rendu > 1 ? 's' : '') + '.' : ', rien de rendu.'), 'succes');
+  notifier(V.par, 'Notre vol de ressources a été coupé' + (rendu > 0 ? ' : ' + rendu + ' de minerai rendu' + (rendu > 1 ? 's' : '') + '.' : '.'), 'alerte');
   return true;
 }
 // Pas de jeu (appelé par majCalcul, réglage coché) : recharges, durées des effets, protections. Parade physique : un
@@ -1494,7 +1503,7 @@ function majAttaques(dt){
     const coupe = hors(E.par);
     if(E.reste > 1e-9 && !coupe) continue;
     if(coupe) perdus[E.par] = true;
-    else if(b.retournee) notifier(b.camp, b.def.nom + ' : de nouveau sous notre contrôle.', 'succes');
+    if(b.retournee) notifier(b.camp, b.def.nom + ' : de nouveau sous notre contrôle.', 'succes');
     finEffetBatiment(b);
   }
   for(const id of campsEnJeu()){
@@ -1513,7 +1522,7 @@ function majAttaques(dt){
       C.brouille.reste -= dt;
       const coupe = hors(C.brouille.par);
       if(coupe) perdus[C.brouille.par] = true;
-      if(coupe || !(C.brouille.reste > 1e-9)){ delete C.brouille; notifier(id, 'Brouillage terminé : radars et satellites de nouveau en service.', 'succes'); }
+      if(coupe || !(C.brouille.reste > 1e-9)){ delete C.brouille; rabattreProtections(id); notifier(id, 'Brouillage terminé : radars et satellites de nouveau en service.', 'succes'); }
     }
   }
   for(const id in perdus) notifier(id, 'Plus aucun modèle en service : nos attaques en cours s’arrêtent.', 'alerte');
@@ -1552,7 +1561,7 @@ function aideAttaque(cle){
     : cle === 'vol' ? Math.round(A.part*100) + ' % du minerai déchargé par le camp visé vous revient pendant ' + A.duree + ' s, ' + A.plafond + ' au plus. Visez n’importe lequel de ses bâtiments.'
     : cle === 'brouillage' ? 'Radars de veille et satellites du camp visé aveugles ' + A.duree + ' s. Visez un radar de veille ou un lanceur de satellites.'
     : cle === 'controle' ? 'Retourne une tourelle, un bunker ou une batterie mixte ' + A.duree + ' s : elle tire sur son propre camp.'
-    : 'Met à l’arrêt ' + A.duree + ' s tous les bâtiments ennemis à ' + A.rayon + ' px au plus du bâtiment visé.';
+    : 'Met à l’arrêt ' + A.duree + ' s tous les bâtiments ennemis à ' + Math.round(A.rayon/TUILE) + ' cases au plus du bâtiment visé (de centre à centre).';
   return effet + ' Modèle de génération ' + A.gen + ' en service ; recharge ' + A.recharge + ' s.' + AIDE_ATTAQUES_COMMUNE;
 }
 function aideDefense(cle){
@@ -7832,7 +7841,10 @@ function dessinerCalque(){
   // Lot IA 3 : rayon du black-out de zone pendant la visée ; cercle en pointillés autour des bâtiments à l'arrêt
   // (jaune) ou retournés (rouge) que le joueur voit.
   if(mode && mode.type === 'modele' && mode.cle === 'zone'){
-    g.strokeStyle = '#ffd27a'; g.lineWidth = 2; g.setLineDash([8,6]); cercleSol(g, souris.mx, souris.my, ATTAQUES.zone.rayon, 48); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = '#ffd27a'; g.lineWidth = 2; g.setLineDash([8,6]);
+    // (L'effet se mesure depuis le centre du bâtiment cliqué : le cercle s'y accroche dès que le clic serait accepté ; même recherche que le clic.)
+    const L = entiteParId(mode.id), v = entiteSousEcran(souris.x, souris.y, true), ok = !!(v && v.est === 'batiment' && L && !empechementAttaque(L, 'zone', v));
+    cercleSol(g, ok ? v.x : souris.mx, ok ? v.y : souris.my, ATTAQUES.zone.rayon, 48); g.stroke(); g.setLineDash([]);
   }
   if(optionCalcul){
     for(const e of ents){
@@ -8489,7 +8501,7 @@ function rafraichirPanneau(){
     const f = el('ifile');
     if(f) ecrireTexte(f, e.file.length ? 'File : ' + e.file.map(t => UNITES[t].nom).join(', ') : 'File vide · clic droit sur la carte : point de ralliement');
     const d = el('idef');   // défense antimissile (19 novembre 2026) : n'existe que sur sa fiche
-    if(d) ecrireTexte(d, e.enCours || !e.def.defense ? '' : ligneEtatDefense(e, e.camp === campJoueur).chances);
+    if(d) ecrireTexte(d, e.enCours || !e.def.defense ? '' : e.arret && estBatterie(e) ? 'Aucune interception pendant l’arrêt.' : ligneEtatDefense(e, e.camp === campJoueur).chances);
     const ip = el('iproprio'), ir = el('irevenu');   // extracteur (25 novembre 2026) : n'existent que sur sa fiche
     if(ip) ecrireTexte(ip, ligneProprioExtracteur(e, campJoueur));
     if(ir) ecrireTexte(ir, ligneRevenuExtracteur(e, campJoueur));
@@ -8536,7 +8548,9 @@ function rafraichirPanneau(){
     // Attaques et défenses des modèles (lot IA 3) : grisées avec leur raison ; prix ou recharge restante.
     if(b.dataset.modele && e && e.def.calcul){
       const cle = b.dataset.modele, parade = !!b.dataset.defenseModele;
-      const raison = parade ? empechementDefenseModele(e, cle) : empechementAttaque(e, cle);
+      const raison = parade ? empechementDefenseModele(e, cle)
+        : cle === 'brouillage' && !galeriesActives() && !brouillardActif() ? 'Ni radar de veille ni lanceur de satellites dans cette partie (galeries de tir et brouillard de guerre décochés).'
+        : empechementAttaque(e, cle);
       const c = b.querySelector('.c'), t = etiquetteModele(e.camp, cle); if(c && c.textContent !== t) c.textContent = t;
       if(b.disabled !== !!raison) b.disabled = !!raison;
       const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
@@ -9898,7 +9912,7 @@ let survolT = 0;
 cv.addEventListener('mousemove', e => {
   if(!enJeu) return;
   const t = performance.now(); if(t - survolT < 80) return; survolT = t;
-  poserCurseur(cleCurseur(entiteSousEcran(e.clientX, e.clientY, !!(mode && mode.type === 'attaque'))));   // (attaque-déplacement : visée exacte, comme le clic)
+  poserCurseur(cleCurseur(entiteSousEcran(e.clientX, e.clientY, !!(mode && (mode.type === 'attaque' || mode.type === 'modele')))));   // (attaque-déplacement : visée exacte, comme le clic)
 });
 // Curseur de la vue selon ce qu'il survole (c : entité sous le curseur, ou null). Renvoie une clé de CURSEURS.
 // Ne lit que la sélection, le mode et les tables : s'essaie sans souris.
@@ -9983,6 +9997,7 @@ miniCv.addEventListener('mousedown', e => {
     else if(e.button === 2) mode = null;
     return;
   }
+  if(mode && mode.type === 'modele' && e.button === 2){ mode = null; return; }   // (lot IA 3 : le clic droit annule la visée, ici aussi)
   if(e.button === 0){ souris.miniBas = true; deplacerCameraMini(e); }
   else if(e.button === 2) ordreDroit((e.clientX - r.left)/ECH, (e.clientY - r.top)/ECH);
 });

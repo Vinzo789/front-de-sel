@@ -1975,8 +1975,8 @@ lot** (lot IA 6), mais il les subit.
 - **Menu** : le texte de la case « Bâtiments d’IA » annonce les attaques et les défenses.
 
 **Vérifié** (9 décembre 2026, navigateur intégré, serveur local sans cache, port 8768, pages neuves, `?v=65`) :
-- `testerBatimentsIA()` : **228 / 228** à Port-Calmes (106 avant ce lot), **227 / 227** sur la Couronne et sur les
-  Gorges (105 avant). **122 attentes ajoutées** (section 12), aucune attente existante touchée : chiffres de la
+- `testerBatimentsIA()` : **230 / 230** à Port-Calmes (106 avant ce lot), **229 / 229** sur la Couronne et sur les
+  Gorges (105 avant). **124 attentes ajoutées** (section 12), aucune attente existante touchée : chiffres de la
   table ; pare-feu en fonction pure puis en partie (cible sans laboratoire : 45, 60, 60 s ; neuf couples de
   générations) ; génération **en service** et non acquise, paiement, recharge ; chaque effet et sa fin (black-out
   par type de bâtiment, vol au déchargement et plafond, brouillage des radars et des satellites, défense retournée
@@ -1991,9 +1991,11 @@ lot** (lot IA 6), mais il les subit.
   son black-out, aura d’un bâtiment à l’arrêt). Une attente écrite pour l’ancien texte de la fiche a été réécrite
   mot pour mot sur le nouveau (« À l’arrêt (camp X) : 43 s »), pas assouplie.
 - **Relecture contradictoire par des agents indépendants** (lecture seule, chaque constat vérifié par un second
-  agent) : **un seul angle sur quatre est allé au bout** (les crochets dans le moteur existant et la
-  non-régression) ; les trois autres (règles, sauvegarde, ordres et affichage) se sont arrêtés faute de crédits
-  d’utilisation et **n’ont pas été relus par un tiers**. Quatre défauts confirmés, tous corrigés et rejoués :
+  agent), en deux fois : le 9 décembre, un seul angle sur quatre est allé au bout (les crochets dans le moteur
+  existant et la non-régression), les trois autres s’étant arrêtés faute de crédits d’utilisation ; le 10 décembre,
+  à la demande du propriétaire, les trois autres (règles, sauvegarde, ordres et affichage) ont été relancés et sont
+  allés au bout. **Les quatre angles sont donc relus.** Premier passage, quatre défauts confirmés, tous corrigés et
+  rejoués (commit `c829f88`) :
   1. un bâtiment qui change de camp pendant un black-out (pompe capturée ou rendue neutre, immeuble occupé, vidé ou
      effondré) le gardait : le nouveau propriétaire était bloqué et la sauvegarde faite à ce moment était refusée à
      la reprise. Maintenant l’effet s’arrête au changement de camp, le bâtiment est protégé 90 s
@@ -2005,11 +2007,44 @@ lot** (lot IA 6), mais il les subit.
      crédité au camp qui tirait. **Corrigé à la lecture, sans essai propre** (le duel de référence est inchangé) ;
   4. la fiche d’un radar de veille disait « En service · radars du camp : 0 sur 3 » pendant un brouillage : elle
      dit « Brouillé ».
+
+  Second passage (10 décembre), quinze constats confirmés, aucun réfuté, **un moyen et quatorze mineurs** ; douze
+  corrigés dans un second commit, trois laissés au propriétaire (choix 13 à 15) :
+  1. (moyen) le cercle de visée du black-out de zone suivait le curseur alors que l’effet se mesure depuis le
+     centre du bâtiment cliqué : il s’accroche maintenant au bâtiment que le clic prendrait, dès qu’il est accepté ;
+  2. un vol ou un brouillage fini avant son terme (plafond, vol coupé, parade physique) laissait le bâtiment
+     protégé jusqu’à 210 s : la protection est rabattue à 90 s après la fin réelle (`rabattreProtections`) ;
+  3. un brouillage pouvait raccourcir la protection plus longue d’un autre radar (posée par un vol) : il garde la
+     plus longue des deux ;
+  4. black-out de zone sur plusieurs camps : la durée d’un camp tiers était relue bâtiment par bâtiment et pouvait
+     changer en cours de route (son laboratoire venant d’être arrêté) : elle est lue une seule fois par camp. Ne
+     peut pas arriver dans ce lot (aucun ordinateur n’a de modèle) ; **corrigé à la lecture, sans essai propre** ;
+  5. défense reprise par la parade physique : son camp n’était pas prévenu ; il l’est comme à une fin normale ;
+  6. sauvegarde : un champ du lot posé sur l’**occupant d’un immeuble** passait le contrôle, puis rendait
+     illisibles les sauvegardes suivantes : les occupants passent maintenant par le même contrôle ;
+  7. clic droit sur la carte réduite pendant la visée : il posait un point de ralliement au laboratoire au lieu
+     d’annuler ; il annule ;
+  8. le survol pendant la visée cherchait le bâtiment avec une tolérance que le clic n’a pas (viseur rouge puis
+     clic refusé) : même recherche exacte pour les deux ;
+  9. bouton « Brouillage » actif alors que ni radar ni lanceur ne peut exister (galeries et brouillard décochés) :
+     grisé, avec sa raison ;
+  10. fiche d’une batterie Parasol ou Zénith à l’arrêt : elle annonçait encore ses chances ; elle dit « Aucune
+      interception pendant l’arrêt » (ne se voit que si le joueur est attaqué, donc au lot IA 6) ;
+  11. textes : accords à 0 et à 1 dans les messages de fin de vol (« rien ne nous a été pris », « 1 de minerai
+      rendu ») ; rayon du black-out de zone donné en cases (5) et non en pixels, dans l’infobulle et le guide ;
+  12. texte de la case du menu : il laissait croire que les défenses demandent un modèle en service.
+
+  Essais ajoutés pour ce second passage : protection après une fin anticipée (points 2 et 3) et occupant d’immeuble
+  refusé pour sa raison (point 6). Les points 7, 9, 11 et 12 sont vérifiés à l’écran par script (partie réelle
+  `?calcul=1`, 1280 × 800 : bouton « Brouillage » grisé avec sa raison, infobulle « 5 cases », fiche à 183 pour
+  183, clic droit sur la carte réduite qui annule la visée sans poser de point de ralliement, aucune erreur dans la
+  console). Les points 1, 4, 5, 8 et 10 sont **corrigés à la lecture, sans essai ni contrôle à l’écran**.
 - Réglage décoché : duel de référence **`e396da9d`** identique (germe 4242, 300 s) ; `testerSauvegarde()`
   **33 réussis** à Port-Calmes. Suites rejouées **sur le code final**, parce que leurs fonctions ont reçu une
   ligne : à Port-Calmes, satellites 29 / 29, brouillard 61 / 61, relecture du brouillard 21 / 21, fusée 11 / 11,
   collecteurs 12 / 12, galeries 75 / 75, défense antimissile 84 / 84, confort 69 / 69, pompes 2 / 2 ; sur la
-  Couronne de Varenne, pompes 29 / 29, immeubles 47 / 47, règles 28 / 28.
+  Couronne de Varenne, pompes 29 / 29, immeubles 47 / 47, règles 28 / 28. **Tout a été rejoué une seconde fois,
+  avec les mêmes résultats, après les corrections du 10 décembre** (duel `e396da9d` et sauvegarde 33 compris).
 - À l’écran, partie réelle à Port-Calmes (`?calcul=1&brouillard=1`, 1280 × 800, brouillard coché, scène montée par
   script : laboratoire, centrale, modèle G3, une usine adverse en vue) : **Black-out lancé à la souris** (bouton de
   la fiche du laboratoire, puis clic sur l’usine de l’ordinateur) : message « Black-out : Usine de blindés à
@@ -2091,6 +2126,17 @@ sans raccourci clavier.
     de contrôle », « Redémarrer », « Couper un vol ») ; textes des alertes ; seconde ligne rouge dans le cartouche
     plutôt qu’un indicateur dans la barre du haut ; alerte « à l’arrêt » du lot 1 adaptée pour ne pas compter les
     black-out comme un manque de courant.
+
+13. **Trêve du mode Surprises** (relevé par la relecture, **non tranché**) : quand les camps s’allient contre
+    l’envahisseur, les tirs en cours entre eux sont annulés, mais les attaques de modèle déjà lancées (black-out,
+    vol, brouillage, défense retournée) vont à leur terme. Les arrêter à la trêve demande une dizaine de lignes.
+14. **Nom du camp avec majuscule** dans les nouveaux messages (« le camp Bleu »), en minuscule dans les messages
+    plus anciens (« camp bleu ») : laissé tel quel ; uniformiser demande de toucher les essais, le guide et les
+    notes ensemble.
+15. **Brouillard** : en visée, cliquer l’emplacement d’un bâtiment gardé en mémoire répond « Visez un bâtiment
+    ennemi » s’il a été détruit et « Bâtiment hors de vue » s’il existe encore : le message renseigne donc un peu
+    sur ce qu’on ne voit pas. Laissé tel quel ; à traiter avec le curseur de survol, qui a le même travers depuis
+    le lot du brouillard.
 
 **À savoir pour les lots suivants** : dix-huit textes du moteur sont désormais repris mot pour mot par les
 mutations de la section 12 (dans `multiplicateurPareFeu`, `empechementCibleAttaque`, `empechementAttaque`,

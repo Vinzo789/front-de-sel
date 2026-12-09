@@ -276,7 +276,7 @@ const Sauvegarde = (() => {
       if(e.protege !== undefined && (e.est !== 'batiment' || typeof e.protege !== 'number' || !(e.protege > 0)
         || e.protege > Math.max(ATTAQUES.vol.duree, ATTAQUES.brouillage.duree)*PARE_FEU.deux + PROTECTION_ATTAQUE)) throw new Error('protection illisible');
     };
-    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(voirEnt); } }
+    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); }); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');
