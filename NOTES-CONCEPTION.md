@@ -1916,7 +1916,8 @@ Tous les chiffres sont des valeurs de départ, jamais mesurées en partie.
   par le minerai à 10 000 de la v60, jamais relevées depuis (voir la section v60).
 - Suites existantes rejouées après le commit du lot : `testerSauvegarde` 33 / 33 à Port-Calmes ; brouillard
   61 / 61, satellites 29 / 29, relecture du brouillard 21 / 21, fusée 11 / 11 ; `testerConfort` 69 / 69 en fenêtre
-  1280 × 800.
+  1280 × 800 ; `testerSauvegardeEnLigne('e')` (page `?echo&perte=0&verif`, réglage par défaut) 13 / 13 : la reprise
+  en ligne a été touchée (refus d’une partie avec bâtiments d’IA), elle marche toujours.
 - `testerSauvegarde` sur la Couronne : **33 / 34**. L’échec (« reprise identique : huit camps », « La partie est
   terminée » à 471 s) est **identique sur la version 60 d’origine** (extraite du dépôt dans un dossier à part et
   rejouée) : il ne vient pas de ce lot. Probablement le minerai à 10 000 de la v60, qui change le déroulement de
@@ -1924,14 +1925,25 @@ Tous les chiffres sont des valeurs de départ, jamais mesurées en partie.
 - À l’écran, partie réelle à Port-Calmes, fenêtre 1280 × 800 : la case du menu, les cinq onglets qui tiennent,
   l’onglet IA (laboratoire et centres grisés une fois leur limite atteinte), la barre (« 8 / 10 », données qui
   montent), la centrale détruite (« 8 / 0 » en rouge, alerte « 3 bâtiments d’IA à l’arrêt »), les fiches. Aucune
-  erreur dans la console. Les six maquettes côte à côte, Halden devant, Karsk derrière (captures dans les notes de
-  la session).
+  erreur dans la console. L’infobulle de la centrale (vignette 3D, durée, condition, électricité, limite). Les six
+  maquettes, une rangée par camp (captures dans les notes de la session ; le bleu au pied des tours est le bassin
+  d’eau, pas une couleur de camp).
 - **Défaut trouvé à l’écran et corrigé** : à 1280 × 800, la dernière ligne de la fiche de ces bâtiments était
-  coupée (le cadre fait une hauteur fixe). Descriptions et ligne d’état raccourcies ; les trois fiches, en service
-  et à l’arrêt, et la centrale près de l’eau, tiennent maintenant (mesuré : hauteur du contenu = hauteur du cadre).
+  coupée (le cadre fait une hauteur fixe). Descriptions et ligne d’état raccourcies. Mesuré ensuite (hauteur du
+  contenu = hauteur du cadre) : laboratoire et centres, en service et à l’arrêt, avec la nouvelle ligne glissée dans
+  la page ; puis, sur le code final rechargé, une centrale bâtie près d’une vraie case d’eau de Port-Calmes
+  (« Produit 13 (+3 grâce à l’eau) · utilisés : 8 », une ligne). La centrale sans eau (« Produit 10 · … », plus
+  courte) n’a pas été mesurée sur le code final.
+- **Panneau de l’ouvrier** : avec le réglage coché, il passe de trois à quatre rangées et défile ; à 1280 × 800, le
+  centre de données est sous le pli (il faut faire défiler la liste). Vu, pas corrigé.
+- **Deux retouches de ma propre suite pendant sa mise au point**, à connaître : (1) l’essai donne 9 000 de réserves
+  au joueur après le lancement, sinon les 1 000 de départ ne suffisaient pas à poser la scène (rien de plus
+  facile pour le code testé) ; (2) j’attendais le même nombre de sommets pour les maquettes Halden et Karsk, à tort
+  (le socle diffère d’un camp à l’autre, comme pour les autres bâtiments) : cette attente est remplacée par la
+  vérification de la vapeur sur les deux camps. Aucune attente d’une suite existante n’a été modifiée.
 
 **Non vérifié** : une partie jouée à la souris du début à la fin avec ces bâtiments ; d’autres tailles de fenêtre
-que 1280 × 800 ; les suites en ligne (aucun fichier réseau touché) ; les autres suites hors ligne non citées ;
+que 1280 × 800 ; les autres suites en ligne (`reseau.js` n’est pas touché) ; les autres suites hors ligne non citées ;
 le rendu en qualité Basse et Élevée ; les performances avec ces maquettes.
 
 **Limites** :
@@ -1947,7 +1959,7 @@ le rendu en qualité Basse et Élevée ; les performances avec ces maquettes.
 3. Les centres de données ne dépendent que de l’électricité, pas de la présence du laboratoire une fois construits
    (il faut le laboratoire pour les bâtir).
 4. Le centre le plus récent s’arrête en premier.
-5. Ces bâtiments apparaissent aussi dans le panneau de l’ouvrier, avec les autres.
+5. Ces bâtiments apparaissent aussi dans le panneau de l’ouvrier, avec les autres (ce qui le fait défiler).
 6. Textes de la fiche raccourcis pour tenir à 1280 × 800 (« utilisés : 8 » plutôt que « électricité du camp :
    8 utilisée sur 10 »).
 
