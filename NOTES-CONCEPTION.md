@@ -1895,8 +1895,13 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Vérifié** (9 décembre 2026) :
 - Les chiffres du guide relus dans `jeu.js` (`UNITES`, `BATIMENTS`, `FACTIONS`, `POUVOIRS`, `DIFFICULTES`,
   `CYCLE_GALERIE`, `EXTRACTEUR`, `IMMEUBLE`, `BROUILLARD`, `CALCUL`, `POP_PAR_CAMPS`, `TEXTE_COMMANDES`, aura, points de
-  commandement, électricité) et les réglages de `front-de-sel.html` ; le jeu en ligne d'après le salon (`jeu.js`,
-  cases de l'hôte) et `reseau.js`.
+  commandement, électricité, paiement à la commande, rangs vétéran / élite, durée de vol du missile lourd, cibles des
+  fantassins) et les réglages de `front-de-sel.html` ; le jeu en ligne d'après le salon (`jeu.js`, cases de l'hôte)
+  et `reseau.js`.
+- **Repris des notes, non relus dans le code** : règles détaillées des immeubles (réparation seulement occupé,
+  sortie à mi-PV, occupation par Difficile et Ultra), règles de la sauvegarde (emplacement automatique toutes les
+  5 minutes : constante lue dans `sauvegarde.js`, le reste non), 10 000 par champ de minerai, rayon de 320 px des
+  réparateurs sans ordre, délais de reconnexion en ligne, instant d'arrivée du vaisseau (4e à 7e minute).
 - Page `front-de-sel.html` rechargée en v62 : toutes les balises en `?v=62` (`VERSION_FICHIERS` = 62), bouton présent
   dans l'écran d'accueil, attribut `download`, adresse servie (200, 2 Mo), un clic ne quitte pas le menu, **aucune
   erreur dans la console**.
@@ -1904,9 +1909,13 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
   sommaire cassé ; tableau des bâtiments vu à l'écran.
 
 **Non vérifié** :
-- **L'arrivée du fichier** : le volet du navigateur intégré était masqué et rien n'est apparu dans le dossier
-  Téléchargements ; je ne peux pas dire si le volet enregistre les téléchargements. À essayer dans un vrai navigateur
-  (Chrome, Edge), en local et sur GitHub Pages.
+- **L'arrivée du fichier** : dans le navigateur intégré (volet masqué), un clic sur le bouton envoie bien la requête
+  `GET guide-du-jeu.html` (200) et la page reste sur le menu, ce qui est le comportement d'un téléchargement ; mais
+  rien n'est apparu dans le dossier Téléchargements, et je ne sais pas où ce volet range les fichiers. À essayer
+  dans un vrai navigateur (Chrome, Edge), en local et sur GitHub Pages.
+- Relecture après le premier commit : cinq phrases corrigées d'après le code (les mitraillettes tirent sur les
+  avions, seuls les bazookas ne les visent pas ; rangs vétéran / élite ; vol de 8 s du missile lourd ; légende des
+  images des bâtiments).
 - L'impression en PDF ; l'affichage sur téléphone ; une relecture complète par un joueur.
 - Les captures ne montrent pas une partie jouée à la souris.
 
