@@ -10436,6 +10436,12 @@ function testerBatimentsIA(){
           verdict('protection après une fin anticipée : le brouillage ne raccourcit pas une protection plus longue (210 s gardés) ; le brouillage fini, la protection ne dépasse pas 90 s après la fin du vol encore en cours ; le vol arrêté par son plafond, tout est rabattu à 90 s',
             rv.ok === true && rb.ok === true && p1 === 210 && p1b === 210 && p2 === 150 && sansBrouille && proche(p2c, 149.9) && p2c <= PROTECTION_ATTAQUE + resteVol + 1e-6 && q === 20 && fini
             && r1.protege === PROTECTION_ATTAQUE && r2.protege === PROTECTION_ATTAQUE && !('protege' in cas), {rv, rb, p1, p1b, p2, sansBrouille, p2c, resteVol, q, fini, r1:r1.protege, r2:r2.protege}); }
+        { const S = scene(2, null), lJ = S.lJ, us = pose('usine', 'I'), cas = pose('caserne', 'I');
+          // a bis) Un vol qui finit tôt ne raccourcit pas la protection d'un bâtiment encore à l'arrêt (black-out en cours).
+          const rb = attP('J', lJ, 'blackout', us), p0 = us.protege, a0 = val(us.arret, 'reste'), rv = attP('J', lJ, 'vol', cas), pc = cas.protege;
+          camps.I.vol.pris = 480; prelevementVol('I', 100);
+          verdict('protection après une fin anticipée : le vol arrêté par son plafond rabat à 90 s la protection du bâtiment visé par le vol, sans toucher un bâtiment encore à l’arrêt (toujours à l’arrêt, même durée, sa protection ne viendra qu’à la fin de l’arrêt)',
+            rb.ok === true && rv.ok === true && !camps.I.vol && !!us.arret && a0 === 60 && us.arret.reste === a0 && p0 === us.protege && !(us.protege < a0 + PROTECTION_ATTAQUE) && pc > PROTECTION_ATTAQUE && cas.protege === PROTECTION_ATTAQUE, {rb, rv, p0, a0, us:us.protege, pc, cas:cas.protege}); }
         { const S = scene(2, null), qI = qgDe('I'), pI = trouverEmplacement('caserne', {x:qI.x + 300, y:qI.y + 80}), imm = creerBatiment('immeuble', 'N', pI.c, pI.r, true);
           // b) Sauvegarde : un occupant d'immeuble porteur d'un champ du lot est refusé pour sa raison (immeuble posé par
           //    l'essai, un vrai fantassin y entre ; le champ est posé à la main sur l'occupant avant la sauvegarde).

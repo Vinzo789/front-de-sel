@@ -1418,8 +1418,11 @@ function oublierEffetsModele(b){ if(b.arret || b.retournee) finEffetBatiment(b);
 // reste de l'autre effet du camp, s'il court encore). Ne fait que baisser une valeur ; jamais appelée sans attaque.
 function rabattreProtections(camp){
   const C = camps[camp]; if(!C) return;
-  const max = PROTECTION_ATTAQUE + Math.max(0, C.vol ? C.vol.reste : 0, C.brouille ? C.brouille.reste : 0);
-  for(let i = 0; i < ents.length; i++){ const e = ents[i]; if(e.est === 'batiment' && !e.mort && e.camp === camp && e.protege > max) e.protege = max; }
+  const base = Math.max(0, C.vol ? C.vol.reste : 0, C.brouille ? C.brouille.reste : 0);
+  for(let i = 0; i < ents.length; i++){ const e = ents[i]; if(e.est !== 'batiment' || e.mort || e.camp !== camp) continue;
+    // (un bâtiment encore à l'arrêt ou retourné garde la protection de son propre effet)
+    const max = PROTECTION_ATTAQUE + Math.max(base, e.arret ? e.arret.reste : 0, e.retournee ? e.retournee.reste : 0);
+    if(e.protege > max) e.protege = max; }
 }
 // Fin d'un vol : les deux camps sont prévenus du total pris.
 function finVol(camp, texte){

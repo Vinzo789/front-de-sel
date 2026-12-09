@@ -1975,8 +1975,8 @@ lot** (lot IA 6), mais il les subit.
 - **Menu** : le texte de la case « Bâtiments d’IA » annonce les attaques et les défenses.
 
 **Vérifié** (9 décembre 2026, navigateur intégré, serveur local sans cache, port 8768, pages neuves, `?v=65`) :
-- `testerBatimentsIA()` : **230 / 230** à Port-Calmes (106 avant ce lot), **229 / 229** sur la Couronne et sur les
-  Gorges (105 avant). **124 attentes ajoutées** (section 12), aucune attente existante touchée : chiffres de la
+- `testerBatimentsIA()` : **231 / 231** à Port-Calmes (106 avant ce lot), **230 / 230** sur la Couronne et sur les
+  Gorges (105 avant). **125 attentes ajoutées** (section 12), aucune attente existante touchée : chiffres de la
   table ; pare-feu en fonction pure puis en partie (cible sans laboratoire : 45, 60, 60 s ; neuf couples de
   générations) ; génération **en service** et non acquise, paiement, recharge ; chaque effet et sa fin (black-out
   par type de bâtiment, vol au déchargement et plafond, brouillage des radars et des satellites, défense retournée
@@ -2009,7 +2009,8 @@ lot** (lot IA 6), mais il les subit.
      dit « Brouillé ».
 
   Second passage (10 décembre), quinze constats confirmés, aucun réfuté, **un moyen et quatorze mineurs** ; douze
-  corrigés dans un second commit, trois laissés au propriétaire (choix 13 à 15) :
+  corrigés dans un second commit (`bb4e0ca` ; deux constats de texte sont regroupés au point 11), trois laissés au
+  propriétaire (choix 13 à 15) :
   1. (moyen) le cercle de visée du black-out de zone suivait le curseur alors que l’effet se mesure depuis le
      centre du bâtiment cliqué : il s’accroche maintenant au bâtiment que le clic prendrait, dès qu’il est accepté ;
   2. un vol ou un brouillage fini avant son terme (plafond, vol coupé, parade physique) laissait le bâtiment
@@ -2025,7 +2026,9 @@ lot** (lot IA 6), mais il les subit.
   7. clic droit sur la carte réduite pendant la visée : il posait un point de ralliement au laboratoire au lieu
      d’annuler ; il annule ;
   8. le survol pendant la visée cherchait le bâtiment avec une tolérance que le clic n’a pas (viseur rouge puis
-     clic refusé) : même recherche exacte pour les deux ;
+     clic refusé) : même recherche exacte pour les deux. **Ajout de ma part, hors des quinze constats, à valider** :
+     il fallait la même recherche pour que le cercle du point 1 et le viseur désignent le même bâtiment ; la ligne
+     touchée est celle du survol, hors du bloc du lot ;
   9. bouton « Brouillage » actif alors que ni radar ni lanceur ne peut exister (galeries et brouillard décochés) :
      grisé, avec sa raison ;
   10. fiche d’une batterie Parasol ou Zénith à l’arrêt : elle annonçait encore ses chances ; elle dit « Aucune
@@ -2034,11 +2037,14 @@ lot** (lot IA 6), mais il les subit.
       rendu ») ; rayon du black-out de zone donné en cases (5) et non en pixels, dans l’infobulle et le guide ;
   12. texte de la case du menu : il laissait croire que les défenses demandent un modèle en service.
 
-  Essais ajoutés pour ce second passage : protection après une fin anticipée (points 2 et 3) et occupant d’immeuble
-  refusé pour sa raison (point 6). Les points 7, 9, 11 et 12 sont vérifiés à l’écran par script (partie réelle
+  Essais ajoutés pour ce second passage : protection après une fin anticipée (points 2 et 3), bâtiment encore à
+  l’arrêt laissé intact par cette règle (troisième commit : la règle regarde aussi l’effet propre du bâtiment, par
+  précaution ; aujourd’hui un bâtiment à l’arrêt ne porte pas encore de protection) et occupant d’immeuble refusé
+  pour sa raison (point 6). Les points 7, 9, 12 et, du point 11, la seule infobulle sont vérifiés à l’écran par script (partie réelle
   `?calcul=1`, 1280 × 800 : bouton « Brouillage » grisé avec sa raison, infobulle « 5 cases », fiche à 183 pour
   183, clic droit sur la carte réduite qui annule la visée sans poser de point de ralliement, aucune erreur dans la
-  console). Les points 1, 4, 5, 8 et 10 sont **corrigés à la lecture, sans essai ni contrôle à l’écran**.
+  console). Les points 1, 4, 5, 8, 10 et les accords du point 11 sont **corrigés à la lecture, sans essai ni contrôle
+  à l’écran** (pour le point 1, seul contrôle : le cercle et le clic lisent bien les mêmes coordonnées de souris).
 - Réglage décoché : duel de référence **`e396da9d`** identique (germe 4242, 300 s) ; `testerSauvegarde()`
   **33 réussis** à Port-Calmes. Suites rejouées **sur le code final**, parce que leurs fonctions ont reçu une
   ligne : à Port-Calmes, satellites 29 / 29, brouillard 61 / 61, relecture du brouillard 21 / 21, fusée 11 / 11,
