@@ -1919,11 +1919,43 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 - L'impression en PDF ; l'affichage sur téléphone ; une relecture complète par un joueur.
 - Les captures ne montrent pas une partie jouée à la souris.
 
-**Règle « centres de données sans laboratoire »** : la session qui l'a demandée annonçait qu'un changement en cours
-arrêterait les centres sans laboratoire. Au moment du commit, `jeu.js` (dernier commit `747ec38`, aucune modification
-en attente) ne le fait pas : `repartirCourant` et `bilanElectricite` ne regardent que l'électricité, comme le dit le
-choix n° 3 du « Lot IA 1 ». Le guide dit donc ce que fait le code, et annonce le changement. **Quand il sera fait** :
-changer `REGLE_LABO` et relancer `fabrique_guide.py`.
+**Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
+ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
+
+### Règle du laboratoire des bâtiments d’IA (9 décembre 2026, `?v=63`)
+
+Décision du propriétaire, mot pour mot : « La règle « sans laboratoire, les centres de données s'arrêtent » […]
+Ajoute cette règle ». Elle remplace le choix n° 3 du « Lot IA 1 ».
+
+- **Règle** (`repartirCourant`, `jeu.js`) : un centre de données n’est servi que si un laboratoire l’est (fini, vivant,
+  alimenté). Le laboratoire passant en premier dans la répartition, un laboratoire présent mais sans courant laisse
+  aussi les centres à l’arrêt. Un centre arrêté ne prend pas de courant.
+- **Cause dite en clair** (`bilanElectricite` : nouveaux champs `labo`, `sansLabo`) : si le camp n’a **aucun
+  laboratoire fini**, les centres sont « sans laboratoire » : fiche « À l’arrêt : pas de laboratoire », alerte « … plus
+  de laboratoire d’IA en service. Reconstruisez-le. », et ils ne comptent plus dans l’électricité utilisée (barre :
+  « 0 / 10 » en rouge ; infobulle « dont 2 sans laboratoire »). Si un laboratoire existe mais manque de courant, la
+  cause dite reste l’électricité. Alerte des deux causes à la fois : « électricité insuffisante et plus de laboratoire
+  d’IA en service » (`texteArretCalcul`). **Choix faits sans le propriétaire, à valider** : ces textes, et le fait de
+  retirer les centres sans laboratoire de l’électricité utilisée.
+- **Description** du centre de données (infobulle, fiche) : « … avec 3 d’électricité, laboratoire en service. S’arrête
+  en premier si le courant manque, et sans laboratoire. »
+- Sauvegarde : rien de nouveau à enregistrer (l’état se recalcule à chaque instant). Jeu en ligne : non concerné.
+- `?v=63` partout ; guide refait (`REGLE_LABO`, ligne du tableau des centres).
+
+**Vérifié** (serveur local sans cache, pages neuves) : `testerBatimentsIA` **50 / 50** à Port-Calmes, **49 / 49** sur
+les Gorges et sur la Couronne (cinq attentes ajoutées : règle en fonction pure, laboratoire détruit avec du courant —
+centres à l’arrêt, plus rien de demandé, fiche, une seule alerte qui accuse le laboratoire —, laboratoire reconstruit —
+tout repart à 2,5 par seconde —, textes d’alerte, mutation « règle retirée » détectée). Une attente existante a été
+**adaptée, pas assouplie** : la mutation « données produites à l’arrêt » visait l’ancien texte de `bilanElectricite`,
+elle vise le nouveau. Le premier passage a trouvé un vrai défaut, corrigé : toutes les centrales détruites,
+l’alerte accusait le laboratoire alors qu’il existait. Duel de référence `e396da9d` (réglage décoché) identique ;
+`testerSauvegarde` 33 réussis à Port-Calmes. À l’écran (1280 × 800, partie réelle, scène montée) : laboratoire détruit,
+alerte « 2 bâtiments d’IA à l’arrêt : plus de laboratoire d’IA en service. Reconstruisez-le. », barre « 0 / 10 » en
+rouge, fiche « À l’arrêt : pas de laboratoire » ; aucune erreur dans la console.
+
+**Non vérifié / à savoir** : la fiche du centre dépasse son cadre de 3 px (186 pour 183) dans ce volet, **avec
+l’ancienne description aussi** : la dernière ligne reste lisible, rien n’a été changé pour cela. Pas d’autres suites
+rejouées (galeries, brouillard, confort, en ligne) : seuls `jeu.js` (bâtiments d’IA) et la suite d’essais ont changé.
 
 **Écarts relevés entre le code et les textes** (le guide suit le code ; rien n'a été corrigé ici) :
 1. Menu d'accueil : « Cinq cartes, de Port-Calmes au Val des Brunelles » ; il y en a sept (`cartes.js`).
@@ -2039,8 +2071,9 @@ le rendu en qualité Basse et Élevée ; les performances avec ces maquettes.
 **Choix faits sans le propriétaire, à valider** :
 1. « Près de l’eau » = une case d’eau à 3 cases ou moins, en carré (diagonales comprises).
 2. Pas de touche pour l’onglet IA : F5 recharge la page dans le navigateur.
-3. Les centres de données ne dépendent que de l’électricité, pas de la présence du laboratoire une fois construits
-   (il faut le laboratoire pour les bâtir).
+3. ~~Les centres de données ne dépendent que de l’électricité, pas de la présence du laboratoire une fois construits.~~
+   **Remplacé le 9 décembre 2026 (v63) par la décision du propriétaire** : sans laboratoire, les centres s’arrêtent
+   (voir « Règle du laboratoire » plus haut).
 4. Le centre le plus récent s’arrête en premier.
 5. Ces bâtiments ne sont pas dans le panneau de l’ouvrier, seulement dans l’onglet « IA » (demande du
    propriétaire le 9 décembre 2026 de corriger le panneau ; retirer ces boutons est mon choix, à valider).

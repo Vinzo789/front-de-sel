@@ -47,7 +47,7 @@ nav.sommaire li{margin:2px 0}
 <main>
 
 <h1>ORDRE AND COMMAND<small>IA RISE</small></h1>
-<p class="doux">Guide illustré du jeu · version des fichiers 62 · rédigé le 9 décembre 2026</p>
+<p class="doux">Guide illustré du jeu · version des fichiers 63 · rédigé le 9 décembre 2026</p>
 
 <div class="encadre">
 <b>Comment lire ce guide.</b> Il décrit ce que le jeu fait réellement : les chiffres viennent du programme du jeu
@@ -410,7 +410,7 @@ le laboratoire et un centre de données. En haut : « Électricité 5 / 5 » et 
 <tr><th>Bâtiment</th><th>Électricité</th><th>Données</th><th>Limite</th></tr>
 <tr><td>Centrale</td><td>produit <b>5</b>, ou <b>8</b> si une case d'eau (mer, rivière, lac) est à 3 cases ou moins</td><td>—</td><td>aucune</td></tr>
 <tr><td>Laboratoire d'IA</td><td>consomme 2</td><td>0,5 par seconde</td><td>1 par camp</td></tr>
-<tr><td>Centre de données</td><td>consomme 3</td><td>1 par seconde</td><td>2 par camp</td></tr>
+<tr><td>Centre de données</td><td>consomme 3</td><td>1 par seconde, seulement si un laboratoire tourne</td><td>2 par camp</td></tr>
 </table>
 <ul>
 <li>Tout faire tourner demande 8 (2 + 3 + 3) : <b>deux centrales loin de l'eau</b>, ou <b>une seule près de l'eau</b>.
@@ -419,7 +419,7 @@ Bien placer sa centrale économise donc un bâtiment.</li>
 <li>Quand l'électricité manque, <b>les centres de données s'arrêtent d'abord</b> (le plus récent en premier), puis le
 laboratoire. Une alerte prévient à chaque nouvel arrêt ; la fiche dit « À l'arrêt : électricité insuffisante » et
 l'indicateur du haut passe en rouge.</li>
-<li>Il faut un laboratoire pour <b>construire</b> un centre de données. Dans la version actuelle, un centre déjà construit continue de tourner si le laboratoire est détruit : seule l'électricité compte. (Un changement est en préparation pour qu'il s'arrête sans laboratoire ; ce guide sera alors mis à jour.)</li>
+<li><b>Sans laboratoire, les centres de données s'arrêtent</b>, même avec assez d'électricité : la fiche dit « À l'arrêt : pas de laboratoire » et une alerte prévient. Ils repartent dès qu'un laboratoire est reconstruit. Il faut aussi un laboratoire pour construire un centre.</li>
 <li>Les données s'accumulent mais <b>ne servent encore à rien</b> ; l'ordinateur ne construit pas ces bâtiments.
 D'autres lots sont prévus, sans date.</li>
 </ul>

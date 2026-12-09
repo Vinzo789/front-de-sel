@@ -371,7 +371,7 @@ Object.defineProperty(BATIMENTS, 'laboratoire', {enumerable:false, value:{nom:'L
   desc:'Données : 0,5 par seconde avec 2 d’électricité. Ouvre les centres de données. Un par camp.'}});
 Object.defineProperty(BATIMENTS, 'centreDonnees', {enumerable:false, value:{nom:'Centre de données', taille:2, pv:900, cout:500, temps:25, requiert:'laboratoire',
   calcul:{genre:'centre', limite:2, besoin:3, donnees:1},
-  desc:'Données : 1 par seconde avec 3 d’électricité. S’arrête en premier si le courant manque. Deux par camp.'}});
+  desc:'Données : 1 par seconde avec 3 d’électricité, laboratoire en service. S’arrête en premier si le courant manque, et sans laboratoire. Deux par camp.'}});
 // Types de l'onglet « IA » de la barre de construction, dans cet ordre.
 const TYPES_CALCUL = ['centrale', 'laboratoire', 'centreDonnees'];
 // Réglages : eauCases = « près de l'eau » : une case d'eau (grille 1 : mer, rivière, lac) à cette distance au plus du
@@ -1041,17 +1041,26 @@ function productionCentrale(b){ const X = b.def.calcul; return X.production + (p
 // Rend l'ensemble des id servis. Priorité : le laboratoire d'abord, puis les centres de données du plus ancien (plus
 // petit numéro) au plus récent ; un consommateur que le reste ne couvre pas est à l'arrêt. Ainsi, quand le courant
 // manque, les centres s'arrêtent d'abord (le plus récent en premier), puis le laboratoire.
+// Règle du laboratoire (9 décembre 2026, demande du propriétaire : « sans laboratoire, les centres de données
+// s'arrêtent ») : un centre n'est servi que si un laboratoire l'est (fini, vivant et alimenté) ; sinon il est à l'arrêt et
+// ne prend pas de courant. Le laboratoire passant en premier, un laboratoire présent mais sans courant laisse aussi les
+// centres à l'arrêt (ils demandent plus que lui).
 function repartirCourant(produit, consommateurs){
   const rang = k => k.genre === 'laboratoire' ? 0 : 1;
   const tries = consommateurs.slice().sort((a, b) => rang(a) - rang(b) || a.id - b.id);
   const servis = new Set();
-  let reste = produit;
-  for(const k of tries) if(k.besoin <= reste){ reste -= k.besoin; servis.add(k.id); }
+  let reste = produit, labo = false;
+  for(const k of tries){
+    if(k.genre === 'centre' && !labo) continue;
+    if(k.besoin <= reste){ reste -= k.besoin; servis.add(k.id); if(k.genre === 'laboratoire') labo = true; }
+  }
   return servis;
 }
 // Bilan électrique d'un camp (lecture seule) : produit (centrales finies), demande (laboratoire et centres finis), servis
-// (id en service), debit (données par seconde), arrets (consommateurs finis à l'arrêt), centres / labos (en service).
-// Un bâtiment en chantier ne produit ni ne consomme.
+// (id en service), debit (données par seconde), arrets (consommateurs finis à l'arrêt), labo (le camp a un laboratoire
+// fini, alimenté ou non), sansLabo (centres finis à l'arrêt parce que le camp n'a aucun laboratoire fini : ils ne
+// demandent pas de courant et ne comptent pas dans demande ; un laboratoire présent mais sans courant arrête aussi les
+// centres, la cause dite est alors l'électricité). Un bâtiment en chantier ne produit ni ne consomme.
 function bilanElectricite(camp){
   let produit = 0, demande = 0;
   const conso = [];
@@ -1063,9 +1072,14 @@ function bilanElectricite(camp){
     else { demande += X.besoin; conso.push({id:b.id, genre:X.genre, besoin:X.besoin, donnees:X.donnees}); }
   }
   const servis = repartirCourant(produit, conso);
-  let debit = 0, arrets = 0;
-  for(const k of conso){ if(servis.has(k.id)) debit += k.donnees; else arrets++; }
-  return {produit, demande, servis, debit, arrets};
+  const labo = conso.some(k => k.genre === 'laboratoire');
+  let debit = 0, arrets = 0, sansLabo = 0;
+  for(const k of conso){
+    if(servis.has(k.id)){ debit += k.donnees; continue; }
+    arrets++;
+    if(k.genre === 'centre' && !labo){ sansLabo++; demande -= k.besoin; }
+  }
+  return {produit, demande, servis, debit, arrets, labo, sansLabo};
 }
 // Un bâtiment d'IA consommateur est-il en service en ce moment ? (lecture seule)
 function enServiceCalcul(b){ return !!(b && b.def.calcul && b.def.calcul.genre !== 'centrale' && !b.enCours && !b.mort && bilanElectricite(b.camp).servis.has(b.id)); }
@@ -1084,10 +1098,17 @@ function majCalcul(dt){
     const B = bilanElectricite(id);
     C.donnees += B.debit*dt;
     const avant = arretsCalculVus[id] || 0;
-    if(B.arrets > avant) notifier(id, B.arrets > 1 ? B.arrets + ' bâtiments d’IA à l’arrêt : électricité insuffisante. Construisez une centrale.'
-      : 'Un bâtiment d’IA est à l’arrêt : électricité insuffisante. Construisez une centrale.', 'alerte');
+    if(B.arrets > avant) notifier(id, texteArretCalcul(B), 'alerte');
     arretsCalculVus[id] = B.arrets;
   }
+}
+// Texte de l'alerte d'arrêt (fonction pure du bilan) : la cause dite en clair, faute de courant ou faute de laboratoire.
+function texteArretCalcul(B){
+  const n = B.arrets, elec = n - B.sansLabo;
+  const debut = n > 1 ? n + ' bâtiments d’IA à l’arrêt : ' : 'Un bâtiment d’IA est à l’arrêt : ';
+  if(!B.sansLabo) return debut + 'électricité insuffisante. Construisez une centrale.';
+  if(!elec) return debut + 'plus de laboratoire d’IA en service. Reconstruisez-le.';
+  return debut + 'électricité insuffisante et plus de laboratoire d’IA en service.';
 }
 // Règle « un laboratoire, deux centres de données par camp, chantiers compris » (lecture seule) : raison, ou null.
 const MOTIFS_LIMITE_CALCUL = {laboratoire:'Un seul laboratoire d’IA par camp.', centre:'Deux centres de données au plus par camp.'};
@@ -1106,7 +1127,7 @@ function ligneEtatCalcul(b, proprietaire){
   const B = bilanElectricite(b.camp);
   if(X.genre === 'centrale'){ const p = productionCentrale(b); return 'Produit ' + p + (p > X.production ? ' (+' + X.bonusEau + ' grâce à l’eau)' : '') + ' · utilisés : ' + B.demande; }
   return B.servis.has(b.id) ? 'En service · ' + String(X.donnees).replace('.', ',') + ' donnée' + (X.donnees > 1 ? 's' : '') + ' par seconde'
-    : 'À l’arrêt : électricité insuffisante';
+    : X.genre === 'centre' && !B.labo ? 'À l’arrêt : pas de laboratoire' : 'À l’arrêt : électricité insuffisante';
 }
 function brouillardActif(){
   return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionBrouillard === true : brouillardEnLigne === true);
@@ -7556,7 +7577,7 @@ function majBarreCalcul(C){
   const B = bilanElectricite(campJoueur), e = el('hElec');
   ecrireTexte(e, B.demande + ' / ' + B.produit);
   if(e) e.classList.toggle('manque', B.arrets > 0);
-  if(e){ const t = 'Électricité des bâtiments d’IA : ' + B.demande + ' utilisée sur ' + B.produit + ' produite' + (B.arrets ? ' · ' + B.arrets + ' à l’arrêt' : ''); if(e.title !== t) e.title = t; }
+  if(e){ const t = 'Électricité des bâtiments d’IA : ' + B.demande + ' utilisée sur ' + B.produit + ' produite' + (B.arrets ? ' · ' + B.arrets + ' à l’arrêt' : '') + (B.sansLabo ? ' (dont ' + B.sansLabo + ' sans laboratoire)' : ''); if(e.title !== t) e.title = t; }
   ecrireTexte(el('hDon'), Math.floor(C.donnees || 0));
 }
 function majBarre(){

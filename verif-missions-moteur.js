@@ -9483,6 +9483,9 @@ function testerBatimentsIA(){
     return sec === 5 && pres === 8 && loin === 5; };
   const ctrlOrdre = () => { const K = [{id:9, genre:'centre', besoin:3}, {id:3, genre:'laboratoire', besoin:2}, {id:7, genre:'centre', besoin:3}], s = (p) => [...repartirCourant(p, K)].sort((a, b) => a - b).join(',');
     return s(8) === '3,7,9' && s(13) === '3,7,9' && s(5) === '3,7' && s(4) === '3' && s(3) === '3' && s(2) === '3' && s(1) === '' && s(0) === ''; };
+  // Règle du laboratoire (9 décembre 2026) : sans laboratoire servi, aucun centre ne tourne, même avec du courant.
+  const ctrlLabo = () => { const C2 = [{id:7, genre:'centre', besoin:3}, {id:9, genre:'centre', besoin:3}], s = (p, K) => [...repartirCourant(p, K)].sort((a, b) => a - b).join(',');
+    return s(13, C2) === '' && s(100, C2.slice(0, 1)) === '' && s(13, C2.concat([{id:3, genre:'laboratoire', besoin:2}])) === '3,7,9' && s(1, C2.concat([{id:3, genre:'laboratoire', besoin:2}])) === ''; };
   const ctrlArret = () => { lancer(duel); camps.J.reserves = 9000; poserFini('usine', 'J'); const c = poserFini('centrale', 'J'); poserFini('laboratoire', 'J'); poserFini('centreDonnees', 'J');
     tuer(c, null); const d0 = camps.J.donnees; avancer(3); return camps.J.donnees === d0 && bilanElectricite('J').debit === 0; };
   try {
@@ -9598,7 +9601,25 @@ function testerBatimentsIA(){
           !!c2 && Bp.produit === 5 && Bp.servis.has(l1.id) && Bp.servis.has(vieux) && !Bp.servis.has(jeune) && Bp.arrets === 1 && Bp.debit === 1.5 && Math.abs(d1 - d0 - 6) < 1e-6, {Bp, d0, d1});
         const c3 = poserFini('centrale', 'J');
         const B2 = bilanElectricite('J'); const d2 = camps.J.donnees; avancer(2);
-        verdict('deuxième centrale : tout repart (2,5 par seconde)', B2.produit === 5 + productionCentrale(c3) && B2.arrets === 0 && Math.abs(camps.J.donnees - d2 - 5) < 1e-6 && /En service/.test(ligneEtatCalcul(cs[1], true)), B2); }
+        verdict('deuxième centrale : tout repart (2,5 par seconde)', B2.produit === 5 + productionCentrale(c3) && B2.arrets === 0 && Math.abs(camps.J.donnees - d2 - 5) < 1e-6 && /En service/.test(ligneEtatCalcul(cs[1], true)), B2);
+        // ---------- 6 bis. Règle du laboratoire (9 décembre 2026) ----------
+        verdict('règle du laboratoire (fonction pure) : deux centres seuls, même avec 13 ou 100 d’électricité, ne tournent pas ; avec le laboratoire, tous ; laboratoire sans courant, rien', ctrlLabo() === true);
+        const vusL = []; window.notifier = (camp, texte, genre) => { vusL.push([camp, texte, genre]); return originaux.notifier(camp, texte, genre); };
+        try {
+          tuer(l1, null);
+          const B3 = bilanElectricite('J'), d3 = camps.J.donnees; avancer(3);
+          const avisL = vusL.filter(v => v[0] === 'J' && /laboratoire/.test(v[1]));
+          verdict('laboratoire détruit : les deux centres s’arrêtent malgré le courant, ne demandent plus rien, plus aucune donnée, fiche « pas de laboratoire », le camp prévenu une fois (cause : le laboratoire)',
+            B3.labo === false && B3.sansLabo === 2 && B3.arrets === 2 && B3.debit === 0 && B3.demande === 0 && B3.produit >= 10 && camps.J.donnees === d3
+            && ligneEtatCalcul(cs[0], true) === 'À l’arrêt : pas de laboratoire' && ligneEtatCalcul(cs[1], true) === 'À l’arrêt : pas de laboratoire'
+            && avisL.length === 1 && avisL[0][2] === 'alerte' && !/électricité/.test(avisL[0][1]), {B3, d3, d:camps.J.donnees, avis:avisL, vus:vusL});
+          const l2 = poserFini('laboratoire', 'J'); const B4 = bilanElectricite('J'), d4 = camps.J.donnees; avancer(2);
+          verdict('laboratoire reconstruit : tout repart (2,5 données par seconde)', B4.labo === true && B4.sansLabo === 0 && B4.arrets === 0 && B4.debit === 2.5 && B4.demande === 8
+            && Math.abs(camps.J.donnees - d4 - 5) < 1e-6 && /En service/.test(ligneEtatCalcul(cs[0], true)) && /En service/.test(ligneEtatCalcul(l2, true)), B4);
+          verdict('texte d’alerte : chaque cause dite en clair (courant, laboratoire, les deux)',
+            /électricité insuffisante\. Construisez/.test(texteArretCalcul({arrets:1, sansLabo:0})) && /^2 bâtiments.*plus de laboratoire.*Reconstruisez/.test(texteArretCalcul({arrets:2, sansLabo:2}))
+            && /électricité insuffisante et plus de laboratoire/.test(texteArretCalcul({arrets:3, sansLabo:2})));
+        } finally { window.notifier = originaux.notifier; } }
       // ---------- 7. Sauvegarde et reprise ----------
       camps.J.donnees = 123.25;
       const sv = Sauvegarde.capturer('ia'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat), emp = empreinteEtat().empreinte, tAv = temps, BAv = JSON.stringify(bilanElectricite('J'), (k, v) => v instanceof Set ? [...v] : v);
@@ -9629,7 +9650,8 @@ function testerBatimentsIA(){
         verdict('mutation « ' + nom + ' » : le contrôle échoue, témoin intact avant et après', temoinAvant === true && pendant === false && temoinApres === true, {temoinAvant, pendant, temoinApres}); };
       mut('bonus de l’eau retiré', 'productionCentrale', b => b.def.calcul.production, ctrlEau);
       mut('ordre des coupures inversé', 'repartirCourant', [["k.genre === 'laboratoire' ? 0 : 1", "k.genre === 'laboratoire' ? 1 : 0"]], ctrlOrdre);
-      mut('données produites à l’arrêt', 'bilanElectricite', [['if(servis.has(k.id)) debit += k.donnees; else arrets++;', 'debit += k.donnees; if(!servis.has(k.id)) arrets++;']], ctrlArret); }
+      mut('règle du laboratoire retirée', 'repartirCourant', [["if(k.genre === 'centre' && !labo) continue;", ""]], ctrlLabo);
+      mut('données produites à l’arrêt', 'bilanElectricite', [['if(servis.has(k.id)){ debit += k.donnees; continue; }', 'debit += k.donnees; if(servis.has(k.id)) continue;']], ctrlArret); }
     // ---------- 9. L'ordinateur ne les construit pas ----------
     { optionCalcul = true;
       const r = avecGraine(4242, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}], 300);
