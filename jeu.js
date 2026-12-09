@@ -364,8 +364,8 @@ function estLanceur(e){ return !!(e && e.def && e.def.satellite); }
 // chantiers compris). Tous ces chiffres sont des valeurs de départ, non mesurées.
 // L'ordinateur ne les construit pas (ses plans sont fixes) : lot ultérieur.
 Object.defineProperty(BATIMENTS, 'centrale', {enumerable:false, value:{nom:'Centrale', taille:3, pv:1400, cout:600, temps:35, requiert:'usine',
-  calcul:{genre:'centrale', production:10, bonusEau:3},
-  desc:'Électricité des bâtiments d’IA : 10, ou 13 près de l’eau. Ne sert qu’au laboratoire et aux centres.'}});
+  calcul:{genre:'centrale', production:5, bonusEau:3},
+  desc:'Électricité des bâtiments d’IA : 5, ou 8 près de l’eau. Il en faut deux pour tout faire tourner loin de l’eau.'}});
 Object.defineProperty(BATIMENTS, 'laboratoire', {enumerable:false, value:{nom:'Laboratoire d’IA', taille:3, pv:1200, cout:700, temps:35, requiert:'centrale',
   calcul:{genre:'laboratoire', limite:1, besoin:2, donnees:0.5},
   desc:'Données : 0,5 par seconde avec 2 d’électricité. Ouvre les centres de données. Un par camp.'}});

@@ -9480,7 +9480,7 @@ function testerBatimentsIA(){
   const ctrlEau = () => { const p = emplacementSec(); if(!p) return null; const fausse = {def:Ce, c:p[0], r:p[1]};
     const sec = productionCentrale(fausse); poserEau((p[1] + 1)*COLS + p[0] + 3 + 2); const pres = productionCentrale(fausse); rendreGrille();
     poserEau((p[1] + 1)*COLS + p[0] + 3 + 3); const loin = productionCentrale(fausse); rendreGrille();
-    return sec === 10 && pres === 13 && loin === 10; };
+    return sec === 5 && pres === 8 && loin === 5; };
   const ctrlOrdre = () => { const K = [{id:9, genre:'centre', besoin:3}, {id:3, genre:'laboratoire', besoin:2}, {id:7, genre:'centre', besoin:3}], s = (p) => [...repartirCourant(p, K)].sort((a, b) => a - b).join(',');
     return s(8) === '3,7,9' && s(13) === '3,7,9' && s(5) === '3,7' && s(4) === '3' && s(3) === '3' && s(2) === '3' && s(1) === '' && s(0) === ''; };
   const ctrlArret = () => { lancer(duel); camps.J.reserves = 9000; poserFini('usine', 'J'); const c = poserFini('centrale', 'J'); poserFini('laboratoire', 'J'); poserFini('centreDonnees', 'J');
@@ -9507,8 +9507,8 @@ function testerBatimentsIA(){
     // ---------- 2. Option cochée : chiffres, listes, onglet ----------
     optionCalcul = true;
     lancer(duel);
-    verdict('chiffres du cahier : centrale 600, 35 s, 1 400 PV, après l’usine ; laboratoire 700, 35 s, 1 200 PV, après la centrale, 1 par camp ; centre de données 500, 25 s, 900 PV, après le laboratoire, 2 par camp ; électricité +10 (+3 près de l’eau), −2, −3 ; données 0,5 et 1 par seconde',
-      Ce.cout === 600 && Ce.temps === 35 && Ce.pv === 1400 && Ce.requiert === 'usine' && !Ce.calcul.limite && Ce.calcul.production === 10 && Ce.calcul.bonusEau === 3
+    verdict('chiffres du cahier : centrale 600, 35 s, 1 400 PV, après l’usine ; laboratoire 700, 35 s, 1 200 PV, après la centrale, 1 par camp ; centre de données 500, 25 s, 900 PV, après le laboratoire, 2 par camp ; électricité +5 (+3 près de l’eau, décision du propriétaire du 9 décembre 2026 : deux centrales loin de l’eau), −2, −3 ; données 0,5 et 1 par seconde',
+      Ce.cout === 600 && Ce.temps === 35 && Ce.pv === 1400 && Ce.requiert === 'usine' && !Ce.calcul.limite && Ce.calcul.production === 5 && Ce.calcul.bonusEau === 3
       && La.cout === 700 && La.temps === 35 && La.pv === 1200 && La.requiert === 'centrale' && La.calcul.limite === 1 && La.calcul.besoin === 2 && La.calcul.donnees === 0.5
       && Cd.cout === 500 && Cd.temps === 25 && Cd.pv === 900 && Cd.requiert === 'laboratoire' && Cd.calcul.limite === 2 && Cd.calcul.besoin === 3 && Cd.calcul.donnees === 1);
     { const lh = batimentsConstructibles(FACTIONS.halden), lk = batimentsConstructibles(FACTIONS.karsk);
@@ -9551,19 +9551,26 @@ function testerBatimentsIA(){
       const pc = productionCentrale(c1), B0 = bilanElectricite('J');
       verdict('centres en chantier : ni consommation ni données ; le laboratoire fini consomme 2', B0.produit === pc && B0.demande === 2 && B0.servis.size === 1 && B0.debit === 0.5 && cs.length === 2 && cs.every(b => b.enCours), B0);
       cs.forEach(fini);
+      // Une seule centrale : 5 loin de l'eau ne couvre pas 8 (laboratoire et plus ancien centre seulement) ; 8 près
+      // de l'eau couvre tout. L'emplacement choisi par l'ordre dépend de la carte : les deux cas sont prévus.
+      const B1a = bilanElectricite('J'), vieuxCs = Math.min(cs[0].id, cs[1].id);
+      verdict('une seule centrale (' + pc + ') : ' + (pc >= 8 ? 'près de l’eau, elle suffit (8 utilisés sur 8)' : 'loin de l’eau, elle ne suffit pas : laboratoire et plus ancien centre en service, le plus récent à l’arrêt'),
+        pc === 5 || pc === 8 ? (pc === 8 ? B1a.servis.size === 3 && B1a.arrets === 0 && B1a.debit === 2.5
+          : B1a.servis.has(l1.id) && B1a.servis.has(vieuxCs) && B1a.servis.size === 2 && B1a.arrets === 1 && B1a.debit === 1.5) : false, B1a);
+      const c1b = poserFini('centrale', 'J'), pc2 = pc + productionCentrale(c1b);
       const B1 = bilanElectricite('J');
-      verdict('laboratoire et deux centres finis : 8 utilisés sur ' + pc + ', tous en service, 2,5 données par seconde', B1.demande === 8 && B1.produit === pc && B1.servis.size === 3 && B1.arrets === 0 && B1.debit === 2.5, B1);
-      verdict('électricité près de l’eau : +10, +13 avec une case d’eau à 3 cases, +10 à 4 cases (eau posée pour l’essai)', ctrlEau() === true);
-      { // Sur la carte elle-même : un emplacement près de l'eau, s'il y en a, donne 13 ; un autre, 10.
+      verdict('deuxième centrale : laboratoire et deux centres, 8 utilisés sur ' + pc2 + ', tous en service, 2,5 données par seconde', B1.demande === 8 && B1.produit === pc2 && B1.servis.size === 3 && B1.arrets === 0 && B1.debit === 2.5, B1);
+      verdict('électricité près de l’eau : +5, +8 avec une case d’eau à 3 cases, +5 à 4 cases (eau posée pour l’essai)', ctrlEau() === true);
+      { // Sur la carte elle-même : un emplacement près de l'eau, s'il y en a, donne 8 ; un autre, 5.
         let pres = null, sec = null;
         for(let r = 0; r < LIGNES - 3 && !(pres && sec); r++) for(let c = 0; c < COLS - 3 && !(pres && sec); c++){
           if(!emplacementValide('centrale', c, r, false)) continue;
           if(presEau(c, r, 3)){ if(!pres) pres = [c, r]; } else if(!sec) sec = [c, r]; }
         const nbEau = grille.reduce((n, v) => n + (v === 1 ? 1 : 0), 0);
-        if(nbEau) verdict('carte avec eau (' + CARTE.id + ') : une centrale posée près de l’eau donne 13, une autre 10', !!pres && !!sec && productionCentrale({def:Ce, c:pres[0], r:pres[1]}) === 13 && productionCentrale({def:Ce, c:sec[0], r:sec[1]}) === 10, {pres, sec});
-        else verdict('carte sans eau (' + CARTE.id + ') : aucune centrale ne reçoit le bonus, aucune n’en a besoin', !pres && !!sec && productionCentrale({def:Ce, c:sec[0], r:sec[1]}) === 10, {pres, sec});
+        if(nbEau) verdict('carte avec eau (' + CARTE.id + ') : une centrale posée près de l’eau donne 8, une autre 5', !!pres && !!sec && productionCentrale({def:Ce, c:pres[0], r:pres[1]}) === 8 && productionCentrale({def:Ce, c:sec[0], r:sec[1]}) === 5, {pres, sec});
+        else verdict('carte sans eau (' + CARTE.id + ') : aucune centrale ne reçoit le bonus (5 partout)', !pres && !!sec && productionCentrale({def:Ce, c:sec[0], r:sec[1]}) === 5, {pres, sec});
         if(pres){ const b = fini(construireBatiment('J', 'centrale', pres[0], pres[1], [])); const B = bilanElectricite('J');
-          verdict('une vraie centrale construite près de l’eau ajoute 13 au camp', B.produit === pc + 13, B); tuer(b, null); } }
+          verdict('une vraie centrale construite près de l’eau ajoute 8 au camp', B.produit === pc2 + 8, B); tuer(b, null); } }
       // ---------- 5. Données ----------
       { const d0 = camps.J.donnees, dI = camps.I.donnees; avancer(10);
         verdict('données : +25 en 10 s (0,5 du laboratoire, 1 par centre)', Math.abs(camps.J.donnees - d0 - 25) < 1e-6, [d0, camps.J.donnees]);
@@ -9573,7 +9580,7 @@ function testerBatimentsIA(){
       verdict('ordre des coupures (fonction pure) : à 5, le laboratoire et le plus ancien centre ; à 4, 3 et 2, le laboratoire seul ; à 1 et 0, rien ; à 8 et plus, tous', ctrlOrdre() === true);
       { const vus = []; window.notifier = (camp, texte, genre) => { vus.push([camp, texte, genre]); return originaux.notifier(camp, texte, genre); };
         try {
-          tuer(c1, null);
+          tuer(c1, null); tuer(c1b, null);
           const d0 = camps.J.donnees, B = bilanElectricite('J');
           avancer(5);
           const avis = vus.filter(v => v[0] === 'J' && /électricité insuffisante/.test(v[1]));
@@ -9582,18 +9589,16 @@ function testerBatimentsIA(){
             {B, d0, d:camps.J.donnees, avis});
           verdict('fiche d’un autre camp : le nom seulement', ligneEtatCalcul(cs[0], false) === Cd.nom);
         } finally { window.notifier = originaux.notifier; }
-        // Manque partiel : impossible avec les chiffres du jeu (une centrale, 10, couvre toute la demande, 8). La règle est
-        // donc vue avec une production d'essai de 5 (productionCentrale remplacée le temps de l'essai).
-        const c2 = poserFini('centrale', 'J');
-        window.productionCentrale = () => 5;
-        let Bp, d0, d1;
-        try { Bp = bilanElectricite('J'); d0 = camps.J.donnees; avancer(4); d1 = camps.J.donnees; }
-        finally { window.productionCentrale = originaux.productionCentrale; }
+        // Manque partiel avec les vrais chiffres (9 décembre 2026, centrale à 5) : une centrale loin de l'eau (5) pour 8
+        // demandés. Emplacement sans eau à moins de 6 cases, pour que le cas ne dépende pas de la carte.
+        const pSec = emplacementSec(); const c2 = pSec ? fini(construireBatiment('J', 'centrale', pSec[0], pSec[1], [])) : null;
+        const Bp = bilanElectricite('J'), d0 = camps.J.donnees; avancer(4); const d1 = camps.J.donnees;
         const vieux = Math.min(cs[0].id, cs[1].id), jeune = Math.max(cs[0].id, cs[1].id);
-        verdict('manque partiel (production d’essai 5) : le laboratoire et le plus ancien centre tournent, le plus récent s’arrête ; 1,5 donnée par seconde',
-          Bp.servis.has(l1.id) && Bp.servis.has(vieux) && !Bp.servis.has(jeune) && Bp.arrets === 1 && Bp.debit === 1.5 && Math.abs(d1 - d0 - 6) < 1e-6, {Bp, d0, d1});
+        verdict('manque partiel (une centrale loin de l’eau, 5 pour 8) : le laboratoire et le plus ancien centre tournent, le plus récent s’arrête ; 1,5 donnée par seconde',
+          !!c2 && Bp.produit === 5 && Bp.servis.has(l1.id) && Bp.servis.has(vieux) && !Bp.servis.has(jeune) && Bp.arrets === 1 && Bp.debit === 1.5 && Math.abs(d1 - d0 - 6) < 1e-6, {Bp, d0, d1});
+        const c3 = poserFini('centrale', 'J');
         const B2 = bilanElectricite('J'); const d2 = camps.J.donnees; avancer(2);
-        verdict('nouvelle centrale : tout repart (2,5 par seconde)', B2.produit === productionCentrale(c2) && B2.arrets === 0 && Math.abs(camps.J.donnees - d2 - 5) < 1e-6 && /En service/.test(ligneEtatCalcul(cs[1], true)), B2); }
+        verdict('deuxième centrale : tout repart (2,5 par seconde)', B2.produit === 5 + productionCentrale(c3) && B2.arrets === 0 && Math.abs(camps.J.donnees - d2 - 5) < 1e-6 && /En service/.test(ligneEtatCalcul(cs[1], true)), B2); }
       // ---------- 7. Sauvegarde et reprise ----------
       camps.J.donnees = 123.25;
       const sv = Sauvegarde.capturer('ia'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat), emp = empreinteEtat().empreinte, tAv = temps, BAv = JSON.stringify(bilanElectricite('J'), (k, v) => v instanceof Set ? [...v] : v);

@@ -1875,8 +1875,10 @@ Tous les chiffres sont des valeurs de départ, jamais mesurées en partie.
 
 - **Trois bâtiments**, pour Halden et Karsk, dans un cinquième onglet « IA » de la barre de construction, visible
   seulement quand la case est cochée :
-  - **Centrale** : 600, 35 s, 1 400 PV, après l’usine de blindés, sans limite. Produit 10 d’électricité, 13 si une
-    case d’eau est à 3 cases ou moins de son emprise (carré, diagonales comprises).
+  - **Centrale** : 600, 35 s, 1 400 PV, après l’usine de blindés, sans limite. Produit 5 d’électricité, 8 si une
+    case d’eau est à 3 cases ou moins de son emprise (carré, diagonales comprises). Décision du propriétaire
+    (9 décembre 2026, au lieu de 10 et 13) : loin de l’eau, il faut deux centrales pour tout faire tourner (5 < 8) ;
+    près de l’eau, une seule suffit tout juste (8 = 8). Bien placer sa centrale économise un bâtiment.
   - **Laboratoire d’IA** : 700, 35 s, 1 200 PV, après une centrale, un par camp. Consomme 2, produit 0,5 donnée
     par seconde.
   - **Centre de données** : 500, 25 s, 900 PV, après le laboratoire, deux par camp. Consomme 3, produit 1 donnée
@@ -1945,6 +1947,15 @@ Tous les chiffres sont des valeurs de départ, jamais mesurées en partie.
   facile pour le code testé) ; (2) j’attendais le même nombre de sommets pour les maquettes Halden et Karsk, à tort
   (le socle diffère d’un camp à l’autre, comme pour les autres bâtiments) : cette attente est remplacée par la
   vérification de la vapeur sur les deux camps. Aucune attente d’une suite existante n’a été modifiée.
+- **Centrale à 5 (décision du propriétaire, même jour)** : `testerBatimentsIA` suit la nouvelle règle, ce n’est pas
+  un assouplissement. Attentes passées de 10 / 13 à 5 / 8 ; le parc complet est alimenté par deux centrales ; une
+  seule centrale est vérifiée dans les deux cas (5 : laboratoire et plus ancien centre seulement ; 8 : tout) ; la
+  pénurie partielle se vérifie maintenant avec les vrais chiffres (centrale posée loin de toute eau), sans la
+  production d’essai d’avant ; la centrale détruite devient « les deux centrales détruites ». Résultats : 45 / 45 à
+  Port-Calmes, 44 / 44 sur les Gorges et sur la Couronne ; duel `e396da9d` (réglage décoché). À l’écran, partie
+  sur la Couronne en 1280 × 800 : une centrale, barre « 8 / 5 », un centre à l’arrêt ; deux centrales, « 8 / 10 » ;
+  les fiches tiennent (183 / 183). Le texte de la fiche près de l’eau (« Produit 8 (+3 grâce à l’eau) ») est plus
+  court que celui mesuré plus haut ; non remesuré.
 
 **Non vérifié** : une partie jouée à la souris du début à la fin avec ces bâtiments ; d’autres tailles de fenêtre
 que 1280 × 800 ; les autres suites en ligne (`reseau.js` n’est pas touché) ; les autres suites hors ligne non citées ;
@@ -1953,9 +1964,8 @@ le rendu en qualité Basse et Élevée ; les performances avec ces maquettes.
 **Limites** :
 - Pas d’aspect 3D « à l’arrêt » : l’arrêt se voit dans la fiche, la barre et l’alerte, pas sur le bâtiment.
 - L’alerte n’est pas sauvegardée : après une reprise, un bâtiment déjà arrêté n’est pas annoncé de nouveau.
-- La pénurie partielle (une partie seulement des bâtiments à l’arrêt) n’arrive pas avec les vrais chiffres
-  (une centrale donne 10, tout le parc consomme 8) : l’essai la produit avec une centrale réduite à 5.
 - L’ordinateur ne construit pas ces bâtiments ; les données ne servent à rien.
+- **Publication de la v61** : pas encore. Réponse du propriétaire le 9 décembre 2026, mot pour mot : « après  vérification fable 2 ».
 
 **Choix faits sans le propriétaire, à valider** :
 1. « Près de l’eau » = une case d’eau à 3 cases ou moins, en carré (diagonales comprises).
