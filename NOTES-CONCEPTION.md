@@ -1951,6 +1951,8 @@ valeurs de départ de la synthèse, jamais mesurées en partie.
 - **Données, nouvelles sources** (`SOURCES_DONNEES`, `sourcesDonnees`, `crediterDestruction` appelé par `tuer`) :
   +2 par unité ennemie détruite par le camp, +0,1 par seconde par pompe à pétrole tenue, +0,25 par seconde par
   satellite en orbite. Les données servent enfin : elles paient G2 et G3.
+- **Menu** : le texte de la case « Bâtiments d’IA » disait « les données […] ne servent encore à rien » ; il dit
+  maintenant qu’elles paient les modèles et qu’un modèle ne donne encore aucun avantage en jeu.
 - **Affichage** : fiche du laboratoire en une phrase (« En service · modèle : G2 sur G3 (courant) · recherche G3 :
   120 s ») ; indicateur « Modèle » (« G3 », ou « G2 / G3 » en rouge = G2 en service, G3 acquise) ; infobulle du
   nombre « Données » avec le détail du débit ; ligne « Modèles » dans l’infobulle du laboratoire.
@@ -1972,12 +1974,15 @@ valeurs de départ de la synthèse, jamais mesurées en partie.
   délégués sont les lots suivants.
 
 **Vérifié** (9 décembre 2026, navigateur intégré, serveur local sans cache, port 8768, pages neuves, `?v=64`) :
-- `testerBatimentsIA()` : **102 / 102** à Port-Calmes (52 avant ce lot), **101 / 101** sur la Couronne et sur les
-  Gorges (une attente de moins : pas d’eau assez proche). Cinquante attentes ajoutées
+- `testerBatimentsIA()` : **106 / 106** à Port-Calmes (52 avant ce lot), **105 / 105** sur la Couronne et sur les
+  Gorges (une attente de moins : pas d’eau assez proche). Cinquante-quatre attentes ajoutées
   (section 11) : chiffres ; règle du courant en fonction pure (25 cas) ; commande, paiement et refus (réserves,
   données, recherche en cours, chantier, autre camp, mauvais bâtiment) ; 44 s puis 45 s ; laboratoire détruit puis
-  reconstruit ; pause sans courant ; sauvegarde puis reprise identique avec une recherche en cours ; onze
-  sauvegardes abîmées refusées ; douze paliers de courant en partie ; alertes de redescente (une fois) et remontée
+  reconstruit ; pause sans courant ; sauvegarde puis reprise identique avec une recherche en cours ; treize
+  sauvegardes abîmées refusées, **chacune pour sa raison** (« génération illisible », « recherche illisible »,
+  « sans le réglage » : la première version de ces essais acceptait n’importe quel refus, et quatre d’entre eux
+  passaient grâce au contrôle voisin ; corrigé après relecture), plus une génération glissée dans une partie sans
+  le réglage ; douze paliers de courant en partie ; alertes de redescente (une fois) et remontée
   sans alerte ; sources de données (unité ennemie, tir ami, sans auteur, hors décompte, bâtiment, pompe à soi et
   pompe adverse, satellites) ; jamais en ligne ; réglage décoché ; **huit mutations** qui font chacune échouer leur
   contrôle (modèle qui ne redescend plus, modèle sans courant, recherche qui avance à l’arrêt, données non
@@ -1998,6 +2003,8 @@ valeurs de départ de la synthèse, jamais mesurées en partie.
   modèle : G2 sur G3 (courant) ». La fiche tient dans tous les cas mesurés (contenu 183, cadre 183 ; les phrases
   les plus longues passent sur deux lignes, bas à 775 sur 800). Barre du haut : « Quitter » à 1 268, visible.
   Infobulle du laboratoire dans l’onglet IA : la ligne « Modèles » tient. Aucune erreur dans la console.
+- Guide refait, relu dans le navigateur (§ 13 : les deux nouveaux tableaux, aucun repère oublié, aucune image
+  manquante).
 
 **Non vérifié** : une partie jouée à la souris du début à la fin ; la fenêtre « Sauvegarder » de l’écran avec une
 recherche en cours (la sauvegarde est vérifiée par la suite d’essais, pas par les boutons) ; une pompe tenue et un

@@ -9779,21 +9779,40 @@ function testerBatimentsIA(){
             !err && optionCalcul === true && temps === tAv && camps.J.generation === 2 && camps.I.generation === 0 && !!l2 && l2.recherche && l2.recherche.gen === 3 && l2.recherche.reste === 110 && camps.J.donnees === 77.5
             && bilanElectricite('J').generation === 2 && JSON.stringify(Sauvegarde.capturer('ia2').etat) === etat, err);
           l = l2; C = camps.J; S = {l, cs:ents.filter(e => e.camp === 'J' && e.type === 'centreDonnees' && !e.mort)};
-          const refus = (nom, t) => { const avant = photoEtat(), g = camps.J.generation, q = JSON.stringify(l.recherche); let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; }
-            verdict('sauvegarde refusée, rien de changé : ' + nom, !!e && /illisible/.test(e) && photoEtat() === avant && camps.J.generation === g && JSON.stringify(l.recherche) === q, e); };
+          // (motif : la raison attendue, pour que chaque refus prouve SON contrôle et pas celui d'à côté.)
+          const refus = (nom, t, motif) => { const avant = photoEtat(), g = camps.J.generation, q = JSON.stringify(l.recherche); let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; }
+            verdict('sauvegarde refusée pour la bonne raison, rien de changé : ' + nom, !!e && motif.test(e) && photoEtat() === avant && camps.J.generation === g && JSON.stringify(l.recherche) === q, e); };
           const gJ = '"generation":2', qJ = '"recherche":{"gen":3,"reste":110}';
           verdict('témoin des refus : la génération du joueur et sa recherche n’apparaissent qu’une fois dans le texte', texte.split(gJ).length === 2 && texte.split(qJ).length === 2);
-          refus('génération acquise démesurée (7)', texte.replace(gJ, '"generation":7'));
-          refus('génération acquise négative', texte.replace(gJ, '"generation":-1'));
-          refus('génération acquise non entière', texte.replace(gJ, '"generation":1.5'));
-          refus('génération acquise illisible', texte.replace(gJ, '"generation":"deux"'));
-          refus('recherche d’une génération qui ne suit pas celle du camp', texte.replace(qJ, '"recherche":{"gen":2,"reste":50}'));
-          refus('recherche d’une génération qui n’existe pas', texte.replace(gJ, '"generation":3').replace(qJ, '"recherche":{"gen":4,"reste":50}'));
-          refus('durée de recherche négative', texte.replace(qJ, '"recherche":{"gen":3,"reste":-5}'));
-          refus('durée de recherche démesurée', texte.replace(qJ, '"recherche":{"gen":3,"reste":100000}'));
-          refus('durée de recherche illisible', texte.replace(qJ, '"recherche":{"gen":3,"reste":"longtemps"}'));
-          refus('recherche illisible', texte.replace(qJ, '"recherche":7'));
-          refus('génération sans le réglage dans le résumé', texte.replace('"batimentsIA":true', '"batimentsIAx":true'));
+          // Génération du camp : essayée sur un texte SANS recherche en cours, sinon c'est le contrôle de la recherche
+          // (« ne suit pas celle du camp ») qui refuserait à sa place.
+          const sansQ = texte.replace(qJ, '"recherche":null'), mG = /génération illisible/, mQ = /recherche illisible/;
+          { let e = null; const avant = photoEtat(); try { Sauvegarde.restaurer(JSON.parse(sansQ)); } catch(x){ e = x.message; }
+            verdict('témoin : la même sauvegarde sans recherche en cours est acceptée (génération 2, laboratoire sans recherche)', e === null && camps.J.generation === 2 && ents.find(x => x.id === idL).recherche === null, e);
+            Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; l = ents.find(x => x.id === idL); C = camps.J; S = {l, cs:ents.filter(x => x.camp === 'J' && x.type === 'centreDonnees' && !x.mort)}; }
+          refus('génération acquise démesurée (7)', sansQ.replace(gJ, '"generation":7'), mG);
+          refus('génération acquise négative', sansQ.replace(gJ, '"generation":-1'), mG);
+          refus('génération acquise non entière', sansQ.replace(gJ, '"generation":1.5'), mG);
+          refus('génération acquise illisible', sansQ.replace(gJ, '"generation":"deux"'), mG);
+          refus('génération acquise sans stock de données', sansQ.replace('"donnees":77.5,', '').replace(',"donnees":77.5', ''), mG);
+          refus('recherche d’une génération qui ne suit pas celle du camp', texte.replace(qJ, '"recherche":{"gen":2,"reste":50}'), mQ);
+          refus('recherche d’une génération qui n’existe pas', texte.replace(gJ, '"generation":3').replace(qJ, '"recherche":{"gen":4,"reste":50}'), mQ);
+          refus('durée de recherche négative', texte.replace(qJ, '"recherche":{"gen":3,"reste":-5}'), mQ);
+          refus('durée de recherche nulle', texte.replace(qJ, '"recherche":{"gen":3,"reste":0}'), mQ);
+          refus('durée de recherche démesurée', texte.replace(qJ, '"recherche":{"gen":3,"reste":100000}'), mQ);
+          refus('durée de recherche illisible', texte.replace(qJ, '"recherche":{"gen":3,"reste":"longtemps"}'), mQ);
+          refus('recherche illisible', texte.replace(qJ, '"recherche":7'), mQ);
+          refus('partie avec bâtiments d’IA sans le réglage dans le résumé', texte.replace('"batimentsIA":true', '"batimentsIAx":true'), /sans le réglage/);
+          // Génération seule sans le réglage : partie décochée (aucun bâtiment d'IA, aucun stock), une génération glissée.
+          { optionCalcul = false; lancer(duel); const tS = JSON.stringify(Sauvegarde.capturer('sans')), cle = '"reserves":';
+            const k = tS.indexOf('"etat":'), glisser = x => tS.slice(0, k) + tS.slice(k).replace(cle, x + cle);   // (dans l'état, pas dans le résumé, qui porte aussi « reserves »)
+            const tG = glisser('"generation":0,'), tGD = glisser('"generation":0,"donnees":0,'); let e0 = null, e1 = null, e2 = null;
+            try { Sauvegarde.restaurer(JSON.parse(tS)); } catch(x){ e0 = x.message; }
+            try { Sauvegarde.restaurer(JSON.parse(tG)); } catch(x){ e1 = x.message; }
+            try { Sauvegarde.restaurer(JSON.parse(tGD)); } catch(x){ e2 = x.message; }
+            verdict('partie sans le réglage : la sauvegarde intacte est acceptée ; une génération glissée dans un camp est refusée (seule : « génération illisible » ; avec un stock : « sans le réglage »)',
+              tG !== tS && e0 === null && mG.test(e1 || '') && /sans le réglage/.test(e2 || ''), [e0, e1, e2]);
+            optionCalcul = false; reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; l = ents.find(x => x.id === idL); C = camps.J; S = {l, cs:ents.filter(x => x.camp === 'J' && x.type === 'centreDonnees' && !x.mort)}; }
           avancer(110.1);
           verdict('la partie reprise continue : la recherche aboutit, génération 3 acquise ; plus rien à rechercher (commande refusée, rien de prélevé)',
             C.generation === 3 && l.recherche === null && (() => { const res = C.reserves, r = rech('J', l.id); return r.ok === false && r.motif === MOTIF_MODELES_ACQUIS && C.reserves === res; })(), [C.generation, l.recherche]); }
