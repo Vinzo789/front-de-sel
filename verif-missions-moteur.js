@@ -9435,6 +9435,33 @@ function testerCollecteurs(){
       const attend = c.attenteDepot === true;
       q1.enCours = false; for(let i = 0; i < 600 && c.charge > 0; i++) miseAJour(0.05);
       verdict('dépôt indisponible en route : le collecteur attend sans erreur, puis livre quand le dépôt revient', avait && attend && c.charge === 0, {avait, attend, charge:c.charge}); }
+    // 6. Unités du joueur arrêtées sur le passage (11 décembre 2026) : dix chars posés à 20 s entre le QG et le champ le
+    //    plus proche. Avant la correction, un ou deux collecteurs pleins restaient figés devant le QG jusqu'à la fin de la
+    //    partie (100 de minerai livré en 4 min, contre 1 850 sans les chars). La même scène sans la règle
+    //    BLOCAGE_COLLECTE (durée infinie) doit montrer le défaut, sinon l'essai ne prouve rien.
+    const barrage = (sansRegle) => {
+      const duree0 = BLOCAGE_COLLECTE.duree;
+      try {
+        lancer(); REGLES_COLLECTE.places = true; if(sansRegle) BLOCAGE_COLLECTE.duree = Infinity;
+        const q = ents.find(e => e.camp === 'J' && e.type === 'qg'), n = noeudProche(q);
+        for(let i = 0; i < 400; i++) miseAJour(0.05);
+        for(let k = 0; k < 10; k++){ const f = 0.25 + 0.5*k/9;
+          const u = creerUnite('bastion', 'J', q.x + (n.x - q.x)*f + ((k%3) - 1)*22, q.y + (n.y - q.y)*f + (k%2 ? 14 : -14)); u.angle = u.angleT = 0; }
+        const r0 = camps.J.reserves, suivi = new Map(); let figes = 0;
+        for(let s = 0; s < 220*20; s++){
+          miseAJour(0.05);
+          if(s % 20) continue;
+          for(const c of cols()){
+            const h = suivi.get(c.id) || []; h.push([c.x, c.y, c.charge || 0]); if(h.length > 21) h.shift(); suivi.set(c.id, h);
+            if(h.length === 21 && !h.signale && (c.charge || 0) > 0 && h.every(p => Math.hypot(p[0] - c.x, p[1] - c.y) < 6 && p[2] === h[0][2])){ h.signale = true; figes++; }
+          }
+        }
+        return {livre:Math.round(camps.J.reserves - r0), figes};
+      } finally { BLOCAGE_COLLECTE.duree = duree0; }
+    };
+    { const avec = barrage(false), sans = barrage(true); M.barrage = {avec, sans};
+      verdict('chars du joueur sur le passage : aucun collecteur plein figé 20 s, et plus de 1 000 de minerai livré en 220 s', avec.figes === 0 && avec.livre > 1000, avec);
+      verdict('chars du joueur sur le passage : la même scène sans la règle montre le défaut (un collecteur figé, et au moins 30 % de minerai en moins ; mesure du 11 décembre : 850 contre 1 550)', sans.figes > 0 && sans.livre <= avec.livre*0.7, {sans, avec}); }
   } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
   REGLES_COLLECTE.places = true;
   return {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok), mesures:M};

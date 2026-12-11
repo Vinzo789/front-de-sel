@@ -3923,3 +3923,28 @@ du propriétaire (touche F8) ; le coût des vignettes produites en pause sur ce
 portable. Pendant les essais, `r3d-scene.js`, en cours de modification par un
 autre agent, affichait l'avertissement « U_SOLEIL_SOL is not defined » au
 préchauffage : à revérifier une fois ce fichier terminé.
+
+## Collecteurs bloqués devant le dépôt (11 décembre 2026, v67, non publié)
+
+Le propriétaire signalait des collecteurs « qui restent immobiles » et « se bousculent ».
+
+- **Sans intervention du joueur, aucun blocage** : 21 parties automatiques (7 cartes ; joueur passif, deux ordinateurs
+  Difficile, deux ordinateurs Ultra ; 900 s).
+- **Reproduit** avec des unités du joueur arrêtées sur le quai ou sur le passage (Port-Calmes, 240 s) : avec dix
+  chars sur le trajet QG → champ, 100 de minerai livré au lieu de 1 850, deux collecteurs figés pleins pour toute la
+  partie. Cause : au retour, le collecteur ne décharge qu'à 6 px de son quai, ou à 34 px du mur depuis 2,5 s ; les
+  chars l'arrêtaient à 36-37 px, et il ne cherchait ni autre quai ni autre façon de décharger.
+- **Correction** (`BLOCAGE_COLLECTE`, `majCollecteur`) : s'il ne se rapproche plus de son quai pendant 5 s alors
+  qu'il est à moins de 48 px du mur du dépôt, il décharge sur place. Avec les mêmes dix chars : 1 300 livrés, aucun
+  collecteur figé. *Choix fait sans le propriétaire, à valider* : 5 s et 48 px.
+- **Pas corrigé** : les unités du joueur ne s'écartent toujours pas du passage d'un collecteur ; un collecteur
+  bloqué loin du dépôt (en pleine route) n'est pas concerné par cette règle. Aucun cas de ce genre n'a été mesuré.
+- **Essai** : section 6 de `testerCollecteurs` (14 / 14), avec la même scène sans la règle, qui doit montrer le
+  défaut (mesuré : 850 livrés et un collecteur figé, contre 1 550 et aucun).
+- **Parties de référence** : duel `e396da9d` inchangé ; n° 0 `e2edc1b6`, n° 1 `1538109b`, n° 3 `a717905d`
+  inchangées. **Deux changent**, parce que la règle débloque aussi des collecteurs d'ordinateurs : n° 2 (galeries,
+  graine 31) devient `f9b37220` (un collecteur de J retenu à 37 px du QG par une dépanneuse ennemie, à 855 s) ;
+  n° 4 (Couronne, huit camps) devient `2b52421f`. Vérifié : avec la règle neutralisée (`duree: Infinity`),
+  la n° 4 redonne exactement `b1f94d92`.
+- `testerSauvegarde` : 33 réussis. Les deux champs ajoutés à l'ordre de récolte (`bd`, `bt`) sont facultatifs : une
+  sauvegarde plus ancienne se charge et les crée au premier pas.

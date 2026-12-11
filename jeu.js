@@ -2884,6 +2884,9 @@ function champPour(u){
 // Aucun tirage au sort : à égalité, l'ordre des places décide. REGLES_COLLECTE.places = false rend l'ancienne
 // conduite (essais de comparaison seulement).
 const REGLES_COLLECTE = {places:true, arrivee:6, patience:2.5, vue:80, couloir:36, halte:38};
+// Collecteur bloqué au retour (11 décembre 2026) : secondes sans se rapprocher de son quai, et distance au mur du dépôt
+// (px) en deçà de laquelle il décharge alors sur place. 5 s : plus que les haltes de politesse entre collecteurs (3 s).
+const BLOCAGE_COLLECTE = {duree:5, portee:48};
 function ordreRecolte(n){ return {type:'recolter', noeud:n, ox:(Math.random()-.5)*44, oy:(Math.random()-.5)*44, retour:false, decharge:0,
   pl:0, pt:0, sur:false, qd:0, qx:0, qy:0, qt:0}; }
 // Places autour d'un champ : six sur un premier anneau (42 px du centre, dans l'ancienne zone de chargement),
@@ -3018,14 +3021,22 @@ function majCollecteur(u, dt){
         const L = quaisDepot(d);
         const i = choisirPlace(u, L, k => ents.some(c => c !== u && c.est === 'unite' && c.def.collecteur && !c.mort && c.ordre
           && c.ordre.type === 'recolter' && c.ordre.retour && c.ordre.qd === d.id && c.ordre.qx === L[k].x && c.ordre.qy === L[k].y));
-        o.qd = d.id; o.qt = 0; o.pt = 0; o.sur = false;
+        o.qd = d.id; o.qt = 0; o.pt = 0; o.sur = false; o.bd = Infinity; o.bt = 0;
         if(i >= 0){ o.qx = L[i].x; o.qy = L[i].y; } else { o.qx = d.x; o.qy = d.y; }
       }
       const pres = distBord(u, d) <= COLLECTE_DEPOT;
       if(pres) o.qt += dt;
-      // Arrivé : sur son quai ; ou déjà en train de décharger ; ou près du dépôt depuis trop longtemps (quai inaccessible).
-      const arrive = Math.hypot(o.qx - u.x, o.qy - u.y) <= REGLES_COLLECTE.arrivee
-        || (pres && (o.decharge > 0 || o.qt >= REGLES_COLLECTE.patience));
+      // Bloqué près du dépôt (11 décembre 2026) : des unités du joueur arrêtées sur le quai le retenaient juste hors de
+      // portée (36 px du mur pour 34), pour toute la partie. Sans progrès vers son quai pendant BLOCAGE_COLLECTE.duree
+      // alors qu'il est à moins de BLOCAGE_COLLECTE.portee du mur, il décharge là où il est. o.bd : sa meilleure
+      // distance au quai ; o.bt : secondes sans s'en rapprocher d'un pixel. (Anciennes sauvegardes : champs absents.)
+      const dq = Math.hypot(o.qx - u.x, o.qy - u.y);
+      if(!(dq < (o.bd === undefined ? Infinity : o.bd) - 1)) o.bt = (o.bt || 0) + dt; else { o.bd = dq; o.bt = 0; }
+      const bloque = o.bt >= BLOCAGE_COLLECTE.duree && distBord(u, d) <= BLOCAGE_COLLECTE.portee;
+      // Arrivé : sur son quai ; ou déjà en train de décharger ; ou près du dépôt depuis trop longtemps (quai inaccessible) ;
+      // ou bloqué près du dépôt.
+      const arrive = dq <= REGLES_COLLECTE.arrivee
+        || (pres && (o.decharge > 0 || o.qt >= REGLES_COLLECTE.patience)) || bloque;
       if(!arrive){
         // En quittant le champ, il en fait le tour plutôt que de couper à travers les places des autres.
         const k = o.noeud && dist(u, o.noeud) < 100 ? contournerChamp(u, o.noeud, o.qx, o.qy) : null;
