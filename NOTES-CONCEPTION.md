@@ -1979,8 +1979,8 @@ l’inverse), dans `verif-missions-moteur.js` :
   mutations** (section non appliquée, bâtiments absents de la section, case du salon ignorée par la porte, ordre non
   contrôlé par l’invité, réglage perdu en route, dérive de l’ordinateur non gelée, bâtiment d’IA reçu sans le
   réglage, section écrite sans le réglage, camp inconnu accepté) : chacune fait échouer son contrôle, qui repasse
-  ensuite. Tout l’essai tourne **case du menu décochée** (`?calcul=1` coche aussi celle du menu ; un vrai hôte n’a
-  que celle du salon). L’essai couvre : la case et la chaîne hôte → invité ; un **vrai salon** de `reseau.js` dans la
+  ensuite. L’essai tourne **case du menu décochée** de son début jusqu’à la reprise (`?calcul=1` coche aussi celle du
+  menu ; un vrai hôte n’a que celle du salon ; `restaurer` la remet ensuite d’après la sauvegarde). L’essai couvre : la case et la chaîne hôte → invité ; un **vrai salon** de `reseau.js` dans la
   page (écran de l’hôte rendu avec la case cochée et son texte, l’invité lit « calcul » ; case décochée, il reçoit des
   réglages sans « calcul ») ; le codec (section complète relue à l’identique,
   absente sans le réglage, tronquée refusée) ; l’invité construit une centrale, reçoit le laboratoire, recherche G1,
@@ -1999,10 +1999,29 @@ l’inverse), dans `verif-missions-moteur.js` :
   dans une seule page (mode d’essai `?echo`, et l’écran de l’hôte rendu par l’essai).
 - L’écran : volet du navigateur masqué, rien vu à l’œil (fiche du laboratoire de l’invité, croix de la carte réduite
   chez l’invité) ; la case du salon n’est vérifiée que dans le code HTML rendu.
-- Relecture indépendante par Fable 5.2 : voir plus bas si elle a été faite.
 - Le poids de la section IA n’a pas été mesuré en partie : au plus 48 repères de 6 octets par camp qui a la lecture de
   la carte, 10 fois par seconde.
 - Les bâtiments d’IA en ligne sur la grande carte à huit camps.
+
+**Relecture indépendante par Fable 5.2** (11 décembre 2026, lecture du code seule, sur `957ff08..4900db9`) :
+- **Défaut corrigé** : `majDelegues` sautait les camps de l’ordinateur et les éliminés **avant** d’effacer les repères
+  périmés de la lecture de la carte. En ligne, un camp de joueur confié à l’ordinateur (absence de 2 minutes, reprise
+  avec un joueur en moins) ou éliminé sans fin de partie gardait ses repères, et la sauvegarde faite plus de 60 s après
+  était refusée à la reprise (« lecture de la carte illisible »). Inatteignable hors ligne avant ce lot. La purge passe
+  maintenant avant le saut. Essai ajouté (`testerBatimentsIA` § 15, 2 verdicts, dont une mutation qui remet l’ancien
+  ordre et fait échouer le contrôle) : **382 / 382** à Port-Calmes, duel `30e17252`, `testerSauvegarde` 33 / 33,
+  `testerBatimentsIAEnLigne` 42 / 42.
+- **Question au propriétaire** (choix de règle) : une partie en ligne reprise **hors ligne** confie à l’ordinateur des
+  camps qui ont un modèle ; leur dérive monte (le gel ne vaut qu’en ligne) et l’ordinateur ne pose jamais de
+  garde-fou : incidents à répétition pour ces camps jusqu’au lot IA 6.
+- **Limites des essais relevées** (non corrigées, dites ici) : en mode `?echo`, `calculEnLigne` est commune aux deux
+  mondes, donc le verdict « réglage transmis chez l’invité » ne peut pas échouer (la chaîne réelle est couverte par les
+  appels directs à `reglagesSalon` / `reglagesDuDebut` / `appliquerReglagesInvite` et par le vrai salon de l’essai) ;
+  la reprise en `?echo` ne reproduit pas l’ordre de `demarrerHote` (couvert par `testerBatimentsIA` § 9 bis) ; la
+  section forgée n’est essayée qu’en objet et par une troncature d’un octet ; jamais avec des pertes de paquets ; le
+  verdict « octets d’avant » compare le drapeau et la longueur, pas chaque octet.
+- Commentaires périmés corrigés (`sauvegarde.js`, `jeu.js`, `reseau.js`). Relevé aussi : après un salon de reprise
+  fermé, la case du salon garde la valeur de la sauvegarde pour le salon suivant (visible, comme pour les galeries).
 
 **Choix faits sans le propriétaire, à valider** :
 1. Durées reçues bornées à 600 s chez l’invité (la plus longue du jeu : 240 s de recharge).

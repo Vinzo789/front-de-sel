@@ -1197,7 +1197,8 @@ let arretsCalculVus = {};
 let generationsVues = {};
 // Pas de jeu : les consommateurs en service produisent leurs données (stock du camp, camps[id].donnees). Option
 // décochée : ne fait rien. Aucun tirage au hasard, sauf au déclenchement d'un incident du modèle (lot IA 4 :
-// declencherIncident, deux tirages Math.random ; à rendre déterministe pour le jeu en ligne, lot IA 7).
+// declencherIncident, deux tirages Math.random ; en ligne, seul l'hôte les tire et l'invité reçoit le résultat par
+// les instantanés : rien à rendre déterministe, lot IA 7).
 function majCalcul(dt){
   if(!calculActif()) return;
   majAttaques(dt);   // lot IA 3 : recharges, durées des effets, protections (n'écrit rien sans attaque lancée)
@@ -1997,10 +1998,13 @@ function majDelegues(dt){
   for(const id of campsEnJeu()){
     if(!deleguesDe(id)) continue;
     const C = camps[id];
-    if(C.ia || C.elimine) continue;
     // Repères de plus de DELEGUE.repere s effacés même quand la lecture de la carte ne tourne pas (incident, courant,
     // laboratoire à l'arrêt) : la minicarte ne garde rien de périmé, et la sauvegarde reste lisible.
+    // (Lot IA 7, relecture de Fable 5.2 du 11 décembre 2026 : purge AVANT de sauter les camps de l'ordinateur et les
+    // éliminés. En ligne, un camp de joueur confié à l'ordinateur ou éliminé gardait ses repères, et la sauvegarde faite
+    // plus de 60 s après était refusée à la reprise, « lecture de la carte illisible ».)
     if(C.carte && C.carte.reperes.length) C.carte.reperes = C.carte.reperes.filter(r => temps - r.t <= DELEGUE.repere);
+    if(C.ia || C.elimine) continue;
     const actifs = CLES_DELEGUES.filter(k => delegueActif(id, k));
     if(!actifs.length) continue;
     reflechirDelegues(id, actifs, dt);
@@ -13914,7 +13918,7 @@ function sectionIAPourReseau(){
 // Chez l'invité : section IA reçue (forme lue par reseau.js) appliquée à son monde, avec l'instantané qui la porte.
 // Tout est contrôlé ici (défaut S1) : camps de joueurs connus, nombres bornés, recherche et garde-fou seulement sur un
 // laboratoire. Un camp ou un bâtiment absent de la section n'a plus rien de ce lot (l'hôte les met tous à chaque fois).
-const DUREE_IA_MAX = 600;   // s : borne de vraisemblance des décomptes reçus (le plus long, une protection, dure 90 s après un effet)
+const DUREE_IA_MAX = 600;   // s : borne de vraisemblance des décomptes reçus (le plus long du jeu : 240 s de recharge, black-out de zone)
 function appliquerIAInvite(ia){
   const campOk = c => CAMPS_JOUEURS.includes(c) && aCle(camps, c), duree = v => bornerNb(v, 0, DUREE_IA_MAX, 0);
   const vus = new Set();

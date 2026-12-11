@@ -400,7 +400,7 @@ const Sauvegarde = (() => {
     const motif = probleme(sv);
     if(motif) throw new Error(motif);
     let r;
-    // Bâtiments d'IA (9 décembre 2026) : jamais en ligne (ni codec, ni case dans le salon).
+    // Bâtiments d'IA (9 décembre 2026) : jamais en ligne à l'origine ; en ligne depuis le lot IA 7 (case du salon).
     // (opts.enLigne, 10 décembre 2026 : l'hôte reprend avant de poser modeReseau, voir demarrerHote.)
     // (11 décembre 2026, lot IA 7, décision du propriétaire : plus refusée en ligne ; la case « Bâtiments d'IA » du salon
     // prend la valeur de la sauvegarde, plus bas. MOTIF_CALCUL_EN_LIGNE ne sert plus.)

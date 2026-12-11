@@ -11671,6 +11671,24 @@ function testerBatimentsIA(){
       function ctrlRepere(){ const S = sceneCarte(); avancer(0.6); const r = {x:S.us.x, y:S.us.y, n:2, t:temps - 5}; S.C.carte.reperes.push(r); avancer(0.6); return !S.C.carte.reperes.includes(r); }
       function ctrlDecocher(){ const S = sceneDefense(['defense'], 1), L = S.L[0]; ordreDelegue(L, 'defense', 'defense', {type:'aller', x:L.x + 100, y:L.y});
         const r = coch(S.lJ, 'defense', false); return r.ok === true && !L.delegue && !('delegues' in S.C); } }
+    // ---------- 15. Lot IA 7, relecture de Fable 5.2 : repères d'un camp passé à l'ordinateur ou éliminé ----------
+    // En ligne, un camp de joueur peut passer à l'ordinateur (absence, reprise) ou être éliminé sans que la partie
+    // finisse : ses repères doivent quand même s'effacer, sinon la sauvegarde est refusée à la reprise.
+    { const ctrl = () => {
+        optionCalcul = true; lancer(duel);
+        const poser = id => { const C = camps[id]; C.donnees = 0; C.delegues = {carte:true}; C.carte = {alerteT:0, suivi:{}, reperes:[{x:500, y:500, n:2, t:temps}]}; };
+        poser('I'); poser('J'); camps.J.elimine = true;   // I : tenu par l'ordinateur ; J : éliminé (la partie n'est pas jouée ici)
+        for(let i = 0; i < 70*20; i++) majDelegues(0.05), temps += 0.05;
+        const vides = camps.I.carte.reperes.length === 0 && camps.J.carte.reperes.length === 0;
+        camps.J.elimine = false;
+        let e = null; try { Sauvegarde.restaurer(JSON.parse(JSON.stringify(Sauvegarde.capturer('reperes')))); } catch(x){ e = x.message; }
+        return vides && e === null; };
+      verdict('lot IA 7 : repères d’un camp tenu par l’ordinateur ou éliminé effacés après 60 s ; la sauvegarde se reprend', ctrl() === true);
+      const orig = window.majDelegues; let pendant = 'non lancé';
+      try { window.majDelegues = fonctionModifiee('majDelegues', [['    if(C.carte && C.carte.reperes.length) C.carte.reperes = C.carte.reperes.filter(r => temps - r.t <= DELEGUE.repere);\n    if(C.ia || C.elimine) continue;',
+        '    if(C.ia || C.elimine) continue;\n    if(C.carte && C.carte.reperes.length) C.carte.reperes = C.carte.reperes.filter(r => temps - r.t <= DELEGUE.repere);']]); pendant = ctrl(); }
+      catch(x){ pendant = 'erreur : ' + x.message; } finally { window.majDelegues = orig; }
+      verdict('lot IA 7, mutation « purge après le saut de l’ordinateur » : le contrôle échoue sur le code muté, repasse ensuite', pendant === false && ctrl() === true, pendant); }
     // ---------- 10. Modèles 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.infoModele === 'function'){
       const infos = {}; let err = null;

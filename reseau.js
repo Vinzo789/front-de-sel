@@ -1144,7 +1144,7 @@ function ecrireBatiment(w, q, nouveau, tq){
   if(q.im){ w.u8(q.im.t); for(const [id, t, f] of q.im.o){ w.u16(id); w.u8(t); w.u8(f); } }
 }
 
-// Section IA (11 décembre 2026, lot IA 7 : bâtiments d'IA en ligne). Annoncée par le bit 4 (BIT_IA) de l'octet de
+// Section IA (11 décembre 2026, lot IA 7 : bâtiments d'IA en ligne). Annoncée par le bit de valeur 16 (BIT_IA) de l'octet de
 // drapeaux de l'en-tête, écrite APRÈS les effets, ENTIÈRE dans chaque instantané (complet ou différences : elle ne dépend
 // d'aucune base). Sans réglage, jeu.js ne donne pas etat.ia : bit à 0, aucun octet, instantanés d'avant.
 // Format (entiers petit-boutistes ; durées en dixièmes de seconde sur u16, bornées à 6 553,5 s) :
@@ -1226,7 +1226,7 @@ function encoderQ(etat, q, baseQ, n){
   w.u8(PROTO); w.u8(baseQ ? 0 : 1); w.u16(n); w.u32(Math.round(temps*1000)); w.u16(baseQ ? baseQ.n : n);
   // Drapeaux : bits 0-1 troncature des projectiles et effets, bit 2 hôte en pause (etat.pause === true), bit 3 positions
   // à l'échelle large (26 novembre 2026, voir qPos).
-  // (11 décembre 2026, lot IA 7 : bit 4 = section IA en fin d'instantané, voir ecrireSectionIA ; absente : octets d'avant.)
+  // (11 décembre 2026, lot IA 7 : bit de valeur 16 = section IA en fin d'instantané, voir ecrireSectionIA ; absente : octets d'avant.)
   w.u8(camps.length); w.u8((proj.length > 255 ? 1 : 0) | (eff.length > 255 ? 2 : 0) | (etat.pause === true ? 4 : 0) | (echPos === ECHELLE_POS_LARGE ? BIT_POS_LARGE : 0) | (etat.ia ? BIT_IA : 0));
   w.u16(0); w.u16(0); w.u16(0); w.u8(nP); w.u8(nE);   // effectifs complétés plus bas
   // Camps
