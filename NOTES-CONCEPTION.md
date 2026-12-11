@@ -1922,6 +1922,141 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
+### Lot IA 4 : dérive des modèles et garde-fous (11 décembre 2026, `?v=66`, jamais publiée)
+
+Quatrième lot des « bâtiments d’IA » (synthèse § 3), sur l’accord du propriétaire (« On peut lancer le lot suivant,
+sans publier »). Toujours **hors ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. **Pas la
+« version forte »** (le modèle qui devient un camp). Tous les chiffres sont ceux de la synthèse, **jamais mesurés ni
+équilibrés en jouant**. L’ordinateur n’a toujours pas de laboratoire : il n’a donc pas de dérive (lot IA 6).
+
+- **Jauge de dérive**, de 0 à 100 par camp (`DERIVE`, `ajouterDerive`, `majDerive`, appelée par `majCalcul`). Elle
+  monte avec le modèle **en service** (G2 : +2 par minute, G3 : +5 ; G1 : rien ; `deriveParSeconde`) et à chaque
+  attaque lancée (champ `derive` de `ATTAQUES` : black-out +5, vol +8, brouillage +5, prise de contrôle +12, black-out
+  de zone +12 ; une ligne dans `lancerAttaque`). Les défenses ne comptent pas. Elle ne redescend jamais d’elle-même.
+- **Garde-fous** (`GARDE_FOUS`, `empechementGardeFou`, `commanderGardeFou`, `avancerGardeFou`, ordre `gardeFou`) : trois
+  niveaux, dans l’ordre, 200 + 50 données, 350 + 100, 500 + 150, 40 s chacun au laboratoire **en service**, payés à la
+  commande sans remboursement. Le laboratoire est **occupé** : pas de recherche de modèle pendant un garde-fou, ni
+  l’inverse. Laboratoire détruit : le garde-fou en cours est perdu (alerte), les niveaux posés restent au camp.
+  Chaque niveau retire 25 % des hausses (`facteurDerive` : ×0,75, ×0,5, ×0,25), celles du modèle comme celles des
+  attaques.
+- **Avertissements** à 60 et 85 (`seuilsFranchis`, `texteAvertissementDerive`) : une alerte au camp seulement, au
+  moment où la jauge franchit le seuil en montant (rien à garder en mémoire, donc rien à sauvegarder).
+- **Incident à 100** (`declencherIncident`) : 40 s. Le laboratoire et deux autres bâtiments du camp tirés au hasard
+  (`candidatsIncident`, `choisirIncident`) sont **à l’arrêt**, avec exactement les effets d’un black-out (même champ
+  `arret`, marqué `incident:true`, `par` = le camp lui-même). Plus aucun modèle en service : la parade physique
+  existante arrête toutes les attaques en cours du camp, et `empechementAttaque` refuse toute nouvelle attaque
+  (« Incident du modèle : attaques coupées encore N s. », même si le laboratoire est reconstruit entre-temps). Tous
+  les camps sont prévenus. La jauge reste figée à 100 pendant l’incident, puis passe à 50 (`DERIVE.retour`).
+  « Délégués coupés » : il n’y a pas encore de délégués (lot IA 5) ; `incidentEnCours(camp)` est prête pour eux.
+- **Crochets dans le code du lot 3** (lignes ajoutées autour des textes verrouillés par les mutations de la section
+  12, aucun de ces textes changé) : `majAttaques` ne soumet pas un arrêt d’incident à la parade physique (sinon il
+  serait levé au pas suivant, puisque le camp n’a plus de modèle) ; « Redémarrer » refuse un bâtiment arrêté par un
+  incident (`MOTIF_INCIDENT_REDEMARRER`) et ne le compte pas pour l’état du bouton ; fiche « À l’arrêt (incident du
+  modèle) : N s » (`ligneEtatAttaque`) ; cartouche « incident du modèle (N s) · … » (`texteEffetsSubis`) ; pas
+  d’alerte « le laboratoire d’IA subit un black-out » pendant un incident ; infobulle du modèle « (laboratoire à
+  l’arrêt : incident du modèle) ».
+- **Corrigé en passant** (limite notée au lot 3, « à corriger au lot IA 6 », devenue atteignable dès maintenant par
+  l’incident) : la fiche d’un centre de données dont le laboratoire est à l’arrêt (black-out ou incident) dit « À
+  l’arrêt : laboratoire à l’arrêt » au lieu de « électricité insuffisante ».
+- **État** (créé seulement quand il sert ; une partie sans dérive se sauvegarde comme au lot 3) : sur le camp
+  `derive` (créée à la première hausse), `gardeFous` (niveau acquis, 1 à 3), `incident` (secondes restantes) ; sur le
+  laboratoire `gardeFou` {niveau, reste} ; sur les bâtiments arrêtés `arret` {reste, par, incident:true}.
+- **Sauvegarde** (`sauvegarde.js`) : tout est sauvegardé et repris ; chaque valeur est bornée, avec un message propre
+  à chaque contrôle (« dérive illisible », « garde-fou illisible », « incident illisible », « effet d’attaque
+  illisible » pour un arrêt d’incident mal formé). Un garde-fou en cours n’est accepté que sur un laboratoire, pour le
+  niveau qui suit, jamais avec une recherche ; un incident seulement jauge à 100 ; un arrêt d’incident seulement par
+  son propre camp, 40 s au plus, pendant l’incident de ce camp. Sans le réglage : refusés (« sans le réglage »).
+- **Ordre** `gardeFou` {id du laboratoire} : `TYPES_ORDRES`, `validerOrdre`, `executerOrdre` ; **pas de code réseau**
+  (`CODES_ORDRES` et `reseau.js` non touchés), refusé sans le réglage, donc en ligne.
+- **Affichage** : neuvième bouton « Garde-fou N » dans la fiche du laboratoire (trois rangées de trois, juste après
+  la recherche ; grisé avec sa raison ; le niveau acquis entre dans la signature du panneau) ; la ligne d’état du
+  laboratoire dit « · garde-fou 2 : 24 s » (« (en pause) » sans courant) ; indicateur « Dérive » dans le cartouche
+  sous la barre (nombre arrondi vers le bas, orange de 60 à 85, rouge au-delà, « incident » pendant l’incident ;
+  infobulle avec la hausse par minute après garde-fous) ; infobulle de chaque attaque : « dérive du modèle +N (moins
+  avec les garde-fous) ». Couleur orange `#f0913a` ajoutée à la feuille de style.
+- **Menu** : le texte de la case « Bâtiments d’IA » annonce la dérive, les garde-fous et l’incident (« Quatre premiers
+  lots »).
+- **Hasard** : le seul tirage du lot est le choix des deux bâtiments de l’incident (deux `Math.random`), jamais fait
+  réglage décoché. `choisirIncident` est une fonction pure qui reçoit ses tirages (les essais les fixent).
+  **Pour le jeu en ligne (lot IA 7)**, ce tirage devra être rendu identique chez l’hôte et l’invité (ou fait par
+  l’hôte seul).
+
+**Vérifié** (11 décembre 2026, navigateur intégré, serveur local sans cache du port 8768, pages neuves, `?v=66`) :
+- Avant d’écrire les essais, la suite **inchangée** a été rejouée sur le moteur modifié : **231 / 231** à
+  Port-Calmes (aucune scène de la section 12 n’atteint 60, rien n’a eu besoin d’être neutralisé).
+- `testerBatimentsIA()` : **299 / 299** à Port-Calmes (231 avant ce lot), **298 / 298** sur la Couronne de Varenne et
+  sur les Gorges de Varsèche (230 avant). **68 attentes ajoutées** (section 13), **aucune attente existante
+  modifiée** : chiffres ; fonctions pures (part gardée, hausse par seconde, seuils, choix de l’incident avec tirages
+  hors bornes) ; hausse due au modèle en service (rien en G1 ; +1 en 30 s en G2 ; +1 en 12 s en G3 ; rien faute de
+  courant ; rien laboratoire à l’arrêt ; rien pour l’ordinateur) ; hausse par attaque (5, 8, 12 ; 2,5 et 1,25 avec
+  deux et trois garde-fous ; rien pour une attaque refusée ni une défense) ; avertissements (une fois, au camp, en
+  montant, les deux d’un coup dans l’ordre, aussi par la hausse du modèle) ; incident (laboratoire et deux bâtiments,
+  jamais le QG, jauge figée, alertes des deux camps, attaque en cours arrêtée, attaque refusée sans rien prélever,
+  Redémarrer refusé, fiche, cartouche, fin, retour à 50 puis remontée, aucune protection posée) ; candidats (ni QG,
+  ni laboratoire, ni galerie fermée, ni chantier, ni bâtiment déjà arrêté ; un bâtiment protégé, oui) ; un seul
+  candidat ; laboratoire déjà arrêté par un black-out ; attaque qui porte à 100 ; garde-fous (paiement, refus sans
+  rien prélever, laboratoire occupé dans les deux sens, pause sans courant, fiche, fin et alerte, niveaux 2 et 3,
+  « trois garde-fous posés », laboratoire détruit, frein de la hausse du modèle) ; sauvegarde puis reprise identique
+  (avec et sans incident), témoin des plus grandes valeurs, **29 sauvegardes abîmées refusées chacune pour sa
+  raison** ; partie sans le réglage ; rien d’écrit sans dérive ; jamais en ligne ; textes de la barre, de
+  l’infobulle, des fiches et des boutons ; **14 mutations** qui font chacune échouer leur contrôle (garde-fous sans
+  effet, attaque sans dérive, modèle sans dérive, génération acquise au lieu d’en service, pas d’incident à 100, jauge
+  non ramenée à 50, QG arrêté par l’incident, incident levé par la parade physique, attaques permises pendant
+  l’incident, Redémarrer qui lève l’incident, garde-fou qui avance laboratoire à l’arrêt, données du garde-fou non
+  prélevées, garde-fou pendant une recherche, seuil atteint sans avertir).
+- Réglage décoché : duel de référence **`e396da9d`** identique (germe 4242, 300 s ; rejoué à part, et aussi par la
+  section 9 avec le réglage coché) ; `testerSauvegarde()` **33 réussis**, 0 échec, à Port-Calmes.
+- À l’écran, partie réelle à Port-Calmes (`?calcul=1`, 1280 × 800, scène montée par script : deux centrales,
+  laboratoire, G3, dérive 72,4, un garde-fou posé et le deuxième en cours) : fiche du laboratoire à **neuf boutons
+  sur trois rangées, contenu 183 pour un cadre de 183** ; fiche « En service · modèle : G3 · garde-fou 2 : 24 s »
+  (sur deux lignes, contenu 183 pour 183) ; cartouche « Dérive 72 » en orange, infobulle juste. Dérive portée à 100 :
+  cartouche « incident » en rouge, seconde ligne « incident du modèle (40 s) · 3 bâtiments à l’arrêt » (cartouche
+  de 874 à 1 270 px, dans l’écran), fiche « À l’arrêt (incident du modèle) : 40 s », boutons d’attaque grisés avec
+  « Incident du modèle : attaques coupées encore 40 s. ». **Clic de souris** sur « Garde-fou 2 » : 350 réserves et
+  100 données prélevées, fiche « … · garde-fou 2 : 40 s ». Aucune erreur dans la console.
+- Guide refait en version 66 et relu dans le navigateur (§ 13 : colonne « Dérive » du tableau des attaques, nouvelle
+  partie « Dérive des modèles et garde-fous », aucun repère `{{…}}` oublié, aucune image manquante).
+
+**Non vérifié** : une partie jouée à la souris du début à la fin ; un incident arrivé « naturellement » en jouant
+(seulement par la suite d’essais et par script) ; l’allure de l’orange et du rouge du cartouche regardée de près
+(capture réduite) ; d’autres tailles de fenêtre que 1280 × 800 (en particulier 1280 × 720, où `#actions` est plus
+bas) ; la fenêtre « Sauvegarder » de l’écran avec un garde-fou ou un incident en cours (la sauvegarde est vérifiée
+par la suite) ; les autres suites (galeries, défense, brouillard, satellites, confort, règles, immeubles, pompes, en
+ligne : seules des fonctions du réglage « Bâtiments d’IA » ont changé, et `tuer` seulement réglage coché) ; les
+cinq autres empreintes de référence de la v60 ; **l’équilibrage** (aucun chiffre n’a été joué) ; **la relecture
+par Fable 5.2 n’a pas été faite** (à lancer si le propriétaire le souhaite).
+
+**Limites** : l’ordinateur n’a ni laboratoire ni dérive (lot IA 6) ; les captures du guide datent de la v63 (pas de
+« Dérive » dans le cartouche des images) ; un bâtiment arrêté par un incident est refusé à une attaque ennemie avec
+le message habituel « Ce bâtiment subit déjà une attaque. » (texte verrouillé par une mutation du lot 3, laissé tel
+quel) ; les sauvegardes v65 s’affichent « ancienne version » (règle habituelle).
+
+**Choix faits sans le propriétaire, à valider** :
+1. **Hausse due au modèle selon la génération EN SERVICE** (comme les attaques du lot 3), pas la génération acquise :
+   un modèle redescendu faute de courant, ou un laboratoire à l’arrêt, ne fait plus dériver.
+2. **Les réductions des garde-fous s’additionnent** (−25 %, −50 %, −75 %) ; l’autre lecture (multipliées : ×0,75,
+   ×0,56, ×0,42) est à une ligne près (`facteurDerive`).
+3. **Garde-fous** : ni modèle ni courant exigés pour les commander (ils n’avancent qu’avec le laboratoire en
+   service) ; « laboratoire occupé » compris comme « pas de recherche de modèle en même temps » (les attaques et les
+   défenses restent possibles pendant un garde-fou).
+4. **Avertissements** : au camp seulement (l’adversaire n’apprend que l’incident).
+5. **Une attaque qui porte la jauge à 100 part quand même** ; l’incident se déclenche au pas suivant (un vingtième
+   de seconde) et l’arrête aussitôt (parade physique).
+6. **Pendant l’incident** : jauge figée à 100, puis 50 à la fin (et non 50 dès le début) ; les défenses restent
+   permises (sauf Redémarrer sur un bâtiment de l’incident) ; **pas de protection de 90 s** après l’incident (ce
+   n’est pas une attaque).
+7. **Bâtiments de l’incident** : n’importe quel bâtiment fini du camp sauf le QG, le laboratoire (arrêté à part), une
+   galerie fermée, une ruine et un bâtiment déjà à l’arrêt ou retourné ; un bâtiment protégé contre les attaques peut
+   être tiré. S’il y en a moins de deux, l’incident en arrête moins. Un laboratoire déjà à l’arrêt par un black-out
+   le reste (l’arrêt de l’adversaire n’est pas remplacé).
+8. **Messages** : « Dérive du modèle à 60 : posez un garde-fou au laboratoire d’IA. » ; « … à 85 : incident à 100
+   (…). Posez un garde-fou ou attaquez moins. » ; « Incident du modèle (dérive 100) : laboratoire d’IA et Usine de
+   blindés, Caserne à l’arrêt 40 s, attaques coupées. Dérive ramenée à 50 ensuite. » ; aux autres camps : « Incident
+   chez le camp Bleu : son modèle d’IA a dérivé, son laboratoire et 2 bâtiments à l’arrêt 40 s. » (les autres camps
+   n’apprennent pas lesquels).
+9. **Affichage** : indicateur « Dérive » dans le cartouche (plutôt qu’une barre de jauge) ; orange à partir de 60,
+   rouge à partir de 85 ; bouton « Garde-fou N » placé juste après la recherche.
+
 ### Lot IA 3 : attaques et défenses des modèles (9 décembre 2026, `?v=65`, publiée le 10 décembre 2026)
 
 Troisième lot des « bâtiments d’IA » (synthèse § 4). Toujours **hors ligne**, derrière le réglage « Bâtiments

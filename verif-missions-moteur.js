@@ -9460,6 +9460,11 @@ window.testerCollecteurs = testerCollecteurs;
 //  longue : les durées sont posées à la main. La section a son propre try / finally : une erreur y devient un verdict en
 //  échec, sans empêcher la section 10 ; elle remet option, brouillard, galeries, mode réseau, mode de visée, notifier,
 //  productionCentrale et règle des quais comme elle les a trouvés.
+//  Lot IA 4 (11 décembre 2026, version 66), section 13 : dérive des modèles et garde-fous. Chiffres, fonctions pures,
+//  hausse due au modèle EN SERVICE et à chaque attaque, garde-fous (paiement, laboratoire occupé, pause, perte, niveaux),
+//  avertissements à 60 et 85, incident à 100 (bâtiments touchés, jamais le QG, attaques coupées, Redémarrer refusé,
+//  fin et retour à 50), sauvegarde, reprise et refus un par un, jamais en ligne ni sans le réglage, textes, quatorze
+//  mutations. Même organisation que la section 12 (son propre try / finally).
 function testerBatimentsIA(){
   const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
   window.enregistrerVictoire = () => {};
@@ -10536,6 +10541,281 @@ function testerBatimentsIA(){
         const ok = p.camp === 'J' && !p.arret && p.protege === PROTECTION_ATTAQUE; libre(p); p.camp = 'I'; return ok; }
       function ctrlAura(){ const M = M12; libre(M.rel); const a = dansAura(M.uAura); M.rel.arret = {reste:5, par:'J'}; const b = dansAura(M.uAura); libre(M.rel); return a === true && b === false; }
       function ctrlBrouille(){ const n0 = radarsActifs('I'); camps.I.brouille = {par:'J', reste:5}; const n1 = radarsActifs('I'); delete camps.I.brouille; return n0 === 1 && n1 === 0; } }
+    // ---------- 13. Lot IA 4 (11 décembre 2026, version 66) : dérive des modèles et garde-fous ----------
+    // Scènes posées à la main, comme la section 12 (électricité fixée par l'essai, générations et valeurs posées) ; tout
+    // le reste est le code du jeu. Section à part : son propre try / finally, qui remet option, brouillard, galeries, mode
+    // réseau, notifier, productionCentrale et les fonctions mutées comme elle les a trouvés.
+    { const a13 = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, notifier:window.notifier, prodC:window.productionCentrale};
+      const o13 = {};
+      for(const k of ['facteurDerive', 'seuilsFranchis', 'candidatsIncident', 'majDerive', 'avancerGardeFou', 'commanderGardeFou', 'empechementGardeFou', 'lancerAttaque', 'majAttaques', 'empechementAttaque', 'empechementDefenseModele']) o13[k] = window[k];
+      optionCalcul = true; optionBrouillard = false;
+      const prod = {J:20, I:20}, vus = []; let ecoute = false, M13 = null;
+      const ecouter = f => { vus.length = 0; ecoute = true; try { return f(); } finally { ecoute = false; } };
+      const dits = (camp, motif, genre) => vus.filter(v => v[0] === camp && motif.test(v[1]) && (genre === undefined || v[2] === genre));
+      const val = (o, k) => o ? o[k] : undefined;
+      const proche = (a, b, eps) => typeof a === 'number' && Math.abs(a - b) < (eps || 1e-6);
+      const pose = (type, camp) => { camps[camp].reserves = 9000; const b = poserFini(type, camp); camps[camp].reserves = 9000; return b; };
+      // Scène : duel, une centrale et un laboratoire au joueur (génération acquise gJ) ; de même à l'ordinateur si gI
+      // n'est pas null.
+      const scene = (gJ, gI) => { prod.J = 20; prod.I = 20; lancer(duel); camps.J.reserves = 9000; camps.I.reserves = 9000;
+        pose('centrale', 'J'); const lJ = pose('laboratoire', 'J'); camps.J.generation = gJ; let lI = null;
+        if(gI !== null){ pose('centrale', 'I'); lI = pose('laboratoire', 'I'); camps.I.generation = gI; }
+        return {lJ, lI}; };
+      const pret = camp => { delete camps[camp].rechargesModele; camps[camp].reserves = 9000; };
+      const att = (camp, lab, cle, cible) => { pret(camp); return executerOrdre(camp, {type:'attaqueModele', id:lab.id, cle, cibleId:cible ? cible.id : undefined}); };
+      const gf = (camp, lab) => executerOrdre(camp, {type:'gardeFou', id:lab.id});
+      const libre = b => { delete b.arret; delete b.retournee; delete b.protege; return b; };
+      const tousLibres = () => { for(const e of ents) if(e.est === 'batiment') libre(e); for(const id of campsEnJeu()){ delete camps[id].vol; delete camps[id].brouille; } };
+      const calme = camp => { const C = camps[camp]; delete C.derive; delete C.gardeFous; delete C.incident; tousLibres(); pret(camp); };
+      window.productionCentrale = b => prod[b.camp] !== undefined ? prod[b.camp] : 20;
+      window.notifier = (camp, texte, genre) => { if(ecoute) vus.push([camp, texte, genre]); return a13.notifier(camp, texte, genre); };
+      try {
+        // --- 13.1 Chiffres ---
+        verdict('lot IA 4, chiffres du cahier (synthèse § 3) : dérive de 0 à 100 ; G2 +2 et G3 +5 par minute, G1 rien ; +5 / +8 / +5 / +12 / +12 par attaque (black-out, vol, brouillage, prise de contrôle, zone) ; garde-fous 200 + 50, 350 + 100, 500 + 150, 40 s chacun, −25 % des hausses par niveau ; avertissements à 60 et 85 ; incident de 40 s, deux bâtiments, puis jauge à 50',
+          DERIVE.max === 100 && DERIVE.parMinute.join() === '0,0,2,5' && DERIVE.avertissements.join() === '60,85' && DERIVE.retour === 50
+          && ['blackout', 'vol', 'brouillage', 'controle', 'zone'].map(k => ATTAQUES[k].derive).join() === '5,8,5,12,12'
+          && GARDE_FOUS.length === 4 && GARDE_FOUS.slice(1).map(g => g.cout + '/' + g.donnees + '/' + g.temps).join() === '200/50/40,350/100/40,500/150/40'
+          && REDUCTION_GARDE_FOU === 0.25 && INCIDENT.duree === 40 && INCIDENT.batiments === 2, [DERIVE, GARDE_FOUS, INCIDENT]);
+        // --- 13.2 Fonctions pures ---
+        { const a = {id:1}, b = {id:2}, c = {id:3}, L = [a, b, c], ch = (T, n, l) => choisirIncident(l || L, T, n).map(x => x.id).join();
+          const r = {f:[0, 1, 2, 3].map(facteurDerive).join(), h:hausseDerive(12, 2), s:[[59, 60], [59.9, 86], [60, 84], [85, 100], [70, 50], [84.99, 85]].map(p => seuilsFranchis(p[0], p[1]).join('+')).join('|'),
+            c:[ch([0, 0.99], 2), ch([0.5, 0.5], 2), ch([0.999999, 0], 2), ch([0.5, 0.5], 2, [a]), ch([0.1], 2, []), ch([1, -3], 2), ch(['x', NaN], 2)].join(' ')};
+          verdict('lot IA 4, fonctions pures : part des hausses gardée 1 / 0,75 / 0,5 / 0,25 selon les garde-fous ; 12 avec deux garde-fous : 6 ; G3 5 par minute, G2 2, G1 et sans modèle 0 ; seuils franchis en montant seulement ; choix de l’incident : un bâtiment par tirage, jamais deux fois le même, moins s’il en manque, tirages hors bornes ramenés dans la liste, liste d’origine intacte',
+            r.f === '1,0.75,0.5,0.25' && r.h === 6 && proche(deriveParSeconde(3)*60, 5) && proche(deriveParSeconde(2)*60, 2) && deriveParSeconde(1) === 0 && deriveParSeconde(0) === 0
+            && r.s === '60|60+85||||85' && r.c === '1,3 2,3 3,1 1  3,1 1,2' && L.length === 3, r); }
+        // --- 13.3 Hausse due au modèle EN SERVICE ---
+        { const S = scene(1, 1), lJ = S.lJ, C = camps.J;
+          avancer(30); const g1 = 'derive' in C;
+          C.generation = 2; avancer(30); const d2 = deriveDe('J');
+          C.generation = 3; avancer(12); const d3 = deriveDe('J') - d2;
+          prod.J = 3; avancer(12); const gS = generationEnService('J'), dS = deriveDe('J') - d2 - d3; prod.J = 20;
+          lJ.arret = {reste:20, par:'I'}; avancer(12); const gB = generationEnService('J'), dB = deriveDe('J') - d2 - d3 - dS; delete lJ.arret;
+          verdict('lot IA 4, la dérive monte avec le modèle EN SERVICE : rien en G1 (aucun champ créé en 30 s) ; +1 en 30 s en G2 ; +1 en 12 s en G3 ; G3 acquise mais G1 en service faute de courant : rien ; laboratoire à l’arrêt (black-out de l’ordinateur) : rien ; l’ordinateur, G1 en service : rien',
+            !g1 && proche(d2, 1) && proche(d3, 1) && gS === 1 && proche(dS, 0) && gB === 0 && proche(dB, 0) && !('derive' in camps.I), {g1, d2, d3, gS, dS, gB, dB, I:camps.I.derive}); }
+        // --- 13.4 Hausse à chaque attaque, réduite par les garde-fous ---
+        { const S = scene(3, null), lJ = S.lJ, C = camps.J, cas = pose('caserne', 'I'), us = pose('usine', 'I'), bk = pose('bunker', 'I');
+          const r1 = att('J', lJ, 'blackout', cas), d1 = deriveDe('J'), r2 = att('J', lJ, 'vol', us), d2 = deriveDe('J'), r3 = att('J', lJ, 'controle', bk), d3 = deriveDe('J');
+          tousLibres(); C.gardeFous = 2; const r4 = att('J', lJ, 'blackout', cas), d4 = deriveDe('J');
+          tousLibres(); C.gardeFous = 3; const r5 = att('J', lJ, 'blackout', cas), d5 = deriveDe('J');
+          tousLibres(); delete C.rechargesModele; C.reserves = 0; const r6 = executerOrdre('J', {type:'attaqueModele', id:lJ.id, cle:'blackout', cibleId:cas.id}), d6 = deriveDe('J');
+          const r7 = executerOrdre('J', {type:'defenseModele', id:lJ.id, cle:'redemarrer', cibleId:cas.id}), d7 = deriveDe('J');
+          verdict('lot IA 4, chaque attaque lancée fait monter la dérive de l’attaquant : black-out +5, vol +8, prise de contrôle +12 (25) ; avec deux garde-fous un black-out ne compte que 2,5, avec trois 1,25 ; une attaque refusée (réserves) et une défense ne comptent pas ; la cible n’a pas de dérive',
+            [r1, r2, r3, r4, r5].every(r => r.ok === true) && d1 === 5 && d2 === 13 && d3 === 25 && d4 === 27.5 && d5 === 28.75 && r6.ok === false && d6 === 28.75 && r7.ok === false && d7 === 28.75 && !('derive' in camps.I),
+            {r1, r2, r3, r4, r5, d1, d2, d3, d4, d5, r6, d6, d7}); }
+        // --- 13.5 Avertissements à 60 et 85 ---
+        { const S = scene(1, null), lJ = S.lJ, C = camps.J, cas = pose('caserne', 'I');
+          const essai = d0 => { tousLibres(); C.derive = d0; return ecouter(() => { att('J', lJ, 'blackout', cas); return vus.filter(v => /^Dérive du modèle à/.test(v[1])).map(v => v[0] + ':' + v[1].slice(19, 21) + ':' + v[2]).join(' '); }); };
+          const e = [essai(55), essai(60), essai(80), essai(84.5), essai(95)];
+          C.derive = 56; const e5 = ecouter(() => { ajouterDerive('J', 30); return vus.map(v => v[1].slice(19, 21)).join(' '); });
+          C.generation = 3; C.derive = 59.99; tousLibres(); const e6 = ecouter(() => { avancer(0.5); return vus.filter(v => /^Dérive du modèle à/.test(v[1])).map(v => v[1].slice(19, 21)).join(' '); });
+          verdict('lot IA 4, avertissements : au camp seulement, en alerte, une fois en franchissant 60 puis 85 en montant (55 → 60 : « 60 » ; 60 → 65 : rien ; 80 → 85 et 84,5 → 89,5 : « 85 » ; 95 → 100 : rien ; 56 → 86 d’un coup : les deux dans l’ordre ; la hausse du modèle en service avertit aussi) ; textes',
+            e.join('|') === 'J:60:alerte||J:85:alerte|J:85:alerte|' && e5 === '60 85' && e6 === '60'
+            && texteAvertissementDerive(60) === 'Dérive du modèle à 60 : posez un garde-fou au laboratoire d’IA.'
+            && texteAvertissementDerive(85) === 'Dérive du modèle à 85 : incident à 100 (laboratoire et 2 bâtiments à l’arrêt 40 s). Posez un garde-fou ou attaquez moins.', {e, e5, e6}); }
+        // --- 13.6 Incident à 100 : déclenchement, pendant, fin ---
+        { const S = scene(3, 1), lJ = S.lJ, C = camps.J, us = pose('usine', 'J'), cas = pose('caserne', 'J'), qJ = qgDe('J'), cI = pose('caserne', 'I');
+          const rA = att('J', lJ, 'blackout', cI), posee = !!cI.arret;
+          C.derive = 99.99;
+          ecouter(() => avancer(0.5));
+          const stop = ents.filter(e => e.est === 'batiment' && !e.mort && e.camp === 'J' && e.arret && e.arret.incident), autres = stop.filter(e => e !== lJ);
+          const D1 = {inc:C.incident, derive:C.derive, gen:generationEnService('J'), cI:!!cI.arret, aJ:dits('J', /^Incident du modèle \(dérive 100\) : laboratoire d’IA et .+ à l’arrêt 40 s, attaques coupées\. Dérive ramenée à 50 ensuite\.$/, 'alerte').length,
+            aI:dits('I', /^Incident chez le camp .+ : son modèle d’IA a dérivé, son laboratoire et 2 bâtiments à l’arrêt 40 s\.$/).length, parade:dits('J', /Plus aucun modèle en service/).length, ia:dits('J', /bâtiments? d’IA/).length};
+          verdict('lot IA 4, dérive à 100 (G3 en service) : incident de 40 s ; le laboratoire et deux autres bâtiments du camp à l’arrêt, jamais le QG ; la jauge reste à 100 ; le camp est prévenu en alerte, l’ordinateur aussi ; l’attaque en cours du camp s’arrête (plus aucun modèle en service), sans autre alerte d’arrêt',
+            rA.ok === true && posee && D1.inc > 39.4 && D1.inc < 40 && D1.derive === 100 && lJ.arret && lJ.arret.incident === true && lJ.arret.par === 'J' && autres.length === 2 && !qJ.arret
+            && D1.gen === 0 && !D1.cI && D1.aJ === 1 && D1.aI === 1 && D1.parade === 1 && D1.ia === 0, {D1, autres:autres.map(b => b.type), vus:vus.slice()});
+          const rB = att('J', lJ, 'blackout', cI), resB = C.reserves; avancer(2); const fige = C.derive;
+          pret('J'); const rR = executerOrdre('J', {type:'defenseModele', id:lJ.id, cle:'redemarrer', cibleId:autres[0].id}), resR = C.reserves, bouton = empechementDefenseModele(lJ, 'redemarrer');
+          const fiche = ligneEtatAttaque(lJ), sub = texteEffetsSubis('J'), barre = texteDeriveBarre('J');
+          verdict('lot IA 4, pendant l’incident : attaque refusée (« Incident du modèle : attaques coupées encore N s. »), rien de prélevé ; jauge figée à 100 ; Redémarrer refusé sur un bâtiment de l’incident, rien de prélevé, et le bouton dit qu’il n’y a rien à redémarrer ; fiche « À l’arrêt (incident du modèle) : N s », cartouche « incident du modèle (N s) · 3 bâtiments à l’arrêt », jauge « incident »',
+            rB.ok === false && /^Incident du modèle : attaques coupées encore \d+ s\.$/.test(rB.motif) && resB === 9000 && fige === 100 && rR.ok === false && rR.motif === MOTIF_INCIDENT_REDEMARRER && resR === 9000 && !!autres[0].arret
+            && bouton === MOTIF_RIEN_A_REDEMARRER && /^À l’arrêt \(incident du modèle\) : 3\d s$/.test(fiche) && /^incident du modèle \(3\d s\) · 3 bâtiments à l’arrêt$/.test(sub) && barre === 'incident', {rB, resB, fige, rR, bouton, fiche, sub, barre});
+          for(const e of stop) e.arret.reste = 0.04; C.incident = 0.04;
+          ecouter(() => avancer(0.1));
+          verdict('lot IA 4, fin de l’incident : jauge ramenée à 50 (puis elle remonte), les bâtiments repartent d’eux-mêmes sans protection, le modèle est de nouveau en service, le camp est prévenu',
+            !('incident' in C) && C.derive > 50 && C.derive < 50.01 && stop.every(e => !e.arret && !('protege' in e)) && generationEnService('J') === 3 && dits('J', /^Incident du modèle terminé : dérive ramenée à 50\.$/, 'succes').length === 1,
+            {inc:C.incident, derive:C.derive, stop:stop.map(e => [e.type, e.arret, e.protege])}); }
+        // --- 13.7 Bâtiments candidats, moins de deux, attaque qui porte à 100 ---
+        { const S = scene(3, null), lJ = S.lJ, ce = dernier('J', 'centrale'), G = pose('terrier', 'J'), ar = pose('usine', 'J'), pr = pose('caserne', 'J');
+          const p = caseLibre('caserne', 'J'); camps.J.reserves = 9000; const ch = construireBatiment('J', 'caserne', p[0], p[1], []);
+          ar.arret = {reste:20, par:'I'}; pr.protege = 50;
+          const L = candidatsIncident('J');
+          verdict('lot IA 4, bâtiments que l’incident peut arrêter : ni le QG, ni le laboratoire (arrêté à part), ni une galerie fermée, ni un chantier, ni un bâtiment déjà à l’arrêt ; un bâtiment protégé contre les attaques, oui',
+            galerieFermee(G) && ch.enCours && L.includes(ce) && L.includes(pr) && !L.includes(G) && !L.includes(ch) && !L.includes(ar) && !L.includes(qgDe('J')) && !L.includes(lJ), L.map(b => b.type)); }
+        { const S = scene(3, 1), lJ = S.lJ, ce = dernier('J', 'centrale');
+          lJ.arret = {reste:20, par:'I'};
+          const pris = ecouter(() => declencherIncident('J', [0.7, 0.7]));
+          verdict('lot IA 4, incident avec un seul autre bâtiment possible (la centrale) : il est seul arrêté avec le laboratoire, l’alerte le nomme et l’ordinateur lit « 1 bâtiment » ; un laboratoire déjà arrêté par un black-out le reste (l’arrêt de l’ordinateur n’est pas remplacé)',
+            pris.length === 1 && pris[0] === ce && ce.arret.incident === true && lJ.arret.par === 'I' && !lJ.arret.incident && dits('J', new RegExp('laboratoire d’IA et ' + ce.def.nom + ' à l’arrêt')).length === 1
+            && dits('I', /son laboratoire et 1 bâtiment à l’arrêt 40 s\.$/).length === 1, {pris:pris.map(b => b.type), lab:lJ.arret, vus:vus.slice()}); }
+        { const S = scene(3, null), C = camps.J, cas = pose('caserne', 'I'); C.derive = 95;
+          const r = att('J', S.lJ, 'blackout', cas), posee = !!cas.arret, d = C.derive, res = C.reserves; avancer(0.1);
+          verdict('lot IA 4, une attaque qui porte la dérive à 100 part quand même (prix payé, effet posé, jauge à 100 et pas au-delà) ; l’incident se déclenche au pas suivant et l’attaque s’arrête avec lui',
+            r.ok === true && posee && d === 100 && res === 9000 - ATTAQUES.blackout.cout && C.incident > 39.8 && !cas.arret, {r, posee, d, res, inc:C.incident}); }
+        // --- 13.8 Garde-fous ---
+        { const S = scene(1, null), lJ = S.lJ, C = camps.J;
+          C.reserves = 199; C.donnees = 1000; const r1 = gf('J', lJ); C.reserves = 1000; C.donnees = 49; const r2 = gf('J', lJ); const rien = !lJ.gardeFou && C.reserves === 1000 && C.donnees === 49;
+          C.donnees = 1000; const r3 = gf('J', lJ), q = JSON.stringify(lJ.gardeFou), a3 = C.reserves + '/' + C.donnees;
+          verdict('lot IA 4, garde-fou 1 : refusé avec 199 de réserves ou 49 données, rien de prélevé ; avec assez, 200 réserves et 50 données prélevées tout de suite, 40 s au laboratoire',
+            r1.ok === false && r1.motif === MOTIF_RESERVES && r2.ok === false && r2.motif === MOTIF_DONNEES && rien && r3.ok === true && q === '{"niveau":1,"reste":40}' && a3 === '800/950', {r1, r2, r3, q, a3});
+          const rR = executerOrdre('J', {type:'rechercherModele', id:lJ.id}), rG = gf('J', lJ), occ = !lJ.recherche && C.reserves === 800;
+          avancer(1); const r39 = lJ.gardeFou.reste, f1 = ligneEtatCalcul(lJ, true);
+          prod.J = 1; avancer(1); const r39b = lJ.gardeFou.reste, f2 = ligneEtatCalcul(lJ, true); prod.J = 20;
+          verdict('lot IA 4, laboratoire occupé : pas de recherche pendant un garde-fou, ni de second garde-fou ; le garde-fou n’avance que laboratoire en service (39 s après une seconde, encore 39 s après une seconde sans courant) ; fiche « … · garde-fou 1 : 39 s », « (en pause) » sans courant',
+            rR.ok === false && rR.motif === MOTIF_LABO_OCCUPE_GARDE_FOU && rG.ok === false && rG.motif === MOTIF_LABO_OCCUPE_GARDE_FOU && occ && proche(r39, 39) && proche(r39b, 39)
+            && f1 === 'En service · modèle : G1 · garde-fou 1 : 39 s' && f2 === 'À l’arrêt : électricité insuffisante · garde-fou 1 : 39 s (en pause)', {rR, rG, r39, r39b, f1, f2});
+          lJ.gardeFou.reste = 0.04; ecouter(() => avancer(0.1));
+          const fin = {n:C.gardeFous, encore:'gardeFou' in lJ, dit:dits('J', /^Garde-fou 1 posé : hausses de la dérive réduites de 25 %\.$/, 'succes').length};
+          const rR2 = executerOrdre('J', {type:'rechercherModele', id:lJ.id}), rG2 = gf('J', lJ); lJ.recherche = null;
+          verdict('lot IA 4, garde-fou 1 posé : niveau acquis au camp, le laboratoire est libre, le camp est prévenu ; une recherche lancée ensuite occupe à son tour le laboratoire (garde-fou refusé)',
+            fin.n === 1 && !fin.encore && fin.dit === 1 && rR2.ok === true && rG2.ok === false && rG2.motif === MOTIF_LABO_OCCUPE_RECHERCHE, {fin, rR2, rG2});
+          C.reserves = 9000; C.donnees = 1000; const r4 = gf('J', lJ), a4 = C.reserves + '/' + C.donnees, n4 = val(lJ.gardeFou, 'niveau'); lJ.gardeFou.reste = 0.04; avancer(0.1);
+          C.reserves = 9000; C.donnees = 1000; const r5 = gf('J', lJ), a5 = C.reserves + '/' + C.donnees, n5 = val(lJ.gardeFou, 'niveau'); lJ.gardeFou.reste = 0.04; avancer(0.1);
+          const r6 = gf('J', lJ);
+          verdict('lot IA 4, garde-fous 2 et 3 : 350 + 100 puis 500 + 150, dans l’ordre ; après le troisième : « Les trois garde-fous sont posés. »',
+            r4.ok === true && a4 === '8650/900' && n4 === 2 && r5.ok === true && a5 === '8500/850' && n5 === 3 && C.gardeFous === 3 && r6.ok === false && r6.motif === MOTIF_GARDE_FOUS_POSES, {r4, a4, n4, r5, a5, n5, r6}); }
+        { const S = scene(1, null), C = camps.J; C.gardeFous = 1; C.reserves = 9000; C.donnees = 1000;
+          const r = gf('J', S.lJ); ecouter(() => tuer(S.lJ, null));
+          const dit = dits('J', /^Laboratoire détruit : garde-fou 2 perdu\.$/, 'alerte').length, lN = pose('laboratoire', 'J'), r2 = gf('J', lN);
+          verdict('lot IA 4, laboratoire détruit pendant un garde-fou : il est perdu (alerte), payé et non rendu ; le niveau déjà posé reste ; un nouveau laboratoire repart au même niveau',
+            r.ok === true && dit === 1 && C.gardeFous === 1 && r2.ok === true && val(lN.gardeFou, 'niveau') === 2, {r, dit, n:C.gardeFous, r2}); }
+        { const S = scene(3, null), C = camps.J; C.gardeFous = 2; avancer(12); const d2 = deriveDe('J'); calme('J'); C.gardeFous = 3; avancer(12); const d3 = deriveDe('J');
+          verdict('lot IA 4, les garde-fous freinent aussi la hausse du modèle en service : G3 pendant 12 s, +0,5 avec deux garde-fous, +0,25 avec trois', proche(d2, 0.5) && proche(d3, 0.25), {d2, d3}); }
+        // --- 13.9 Sauvegarde et reprise, refus ---
+        { const S = scene(2, null), lJ = S.lJ, us = pose('usine', 'J'), C = camps.J; avancer(1);
+          C.derive = 42.5; C.gardeFous = 1; lJ.gardeFou = {niveau:2, reste:33.5};
+          const sv = Sauvegarde.capturer('ia4'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat), ids = {lJ:lJ.id, us:us.id};
+          const R = {der:'"derive":42.5', gfs:'"gardeFous":1', enc:'"gardeFou":{"niveau":2,"reste":33.5}', rech:'"recherche":null'};
+          const rep = (id, est) => '"id":' + id + ',"est":"' + est + '",', P = {us:rep(ids.us, 'batiment'), N:'"id":"N",', J:'"J":{"id":"J",'};
+          const une = s => texte.split(s).length === 2, E = id => ents.find(e => e.id === id), js = x => JSON.stringify(x);
+          verdict('lot IA 4, sauvegarde : dérive, niveau de garde-fous et garde-fou en cours écrits une fois ; témoin des refus : repères uniques',
+            Object.keys(R).every(k => une(R[k])) && Object.keys(P).every(k => une(P[k])), {etats:Object.keys(R).filter(k => !une(R[k])), reperes:Object.keys(P).filter(k => !une(P[k]))});
+          optionCalcul = false; lancer(duel); avancer(1); reinitialiserPartie();
+          let err = null; try { Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } catch(e){ err = e.message; }
+          verdict('lot IA 4, reprise : même dérive, même niveau, même garde-fou en cours ; sauvegarde refaite identique',
+            !err && optionCalcul === true && camps.J.derive === 42.5 && camps.J.gardeFous === 1 && js(val(E(ids.lJ), 'gardeFou')) === '{"niveau":2,"reste":33.5}' && JSON.stringify(Sauvegarde.capturer('ia4').etat) === etat, err);
+          { const bornes = texte.replace(R.der, '"derive":100').replace(R.gfs, '"gardeFous":2').replace(R.enc, '"gardeFou":{"niveau":3,"reste":40}');
+            let e = null; try { Sauvegarde.restaurer(JSON.parse(bornes)); enJeu = true; } catch(x){ e = x.message; }
+            verdict('lot IA 4, témoin des refus : les plus grandes valeurs permises passent (dérive 100, deux garde-fous, garde-fou 3 à 40 s)', e === null && camps.J.derive === 100 && val(E(ids.lJ).gardeFou, 'reste') === 40, e);
+            reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; }
+          const refus = (nom, t, motif) => { const avant = photoEtat(); let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; }
+            verdict('lot IA 4, sauvegarde refusée pour la bonne raison, rien de changé : ' + nom, !!e && motif.test(e) && t !== texte && photoEtat() === avant, e); };
+          const mD = /dérive illisible/, mG = /garde-fou illisible/;
+          const dansEnt = (repere, champ) => texte.replace(repere, repere + champ + ',');
+          refus('dérive illisible', texte.replace(R.der, '"derive":"x"'), mD);
+          refus('dérive nulle (null)', texte.replace(R.der, '"derive":null'), mD);
+          refus('dérive négative', texte.replace(R.der, '"derive":-1'), mD);
+          refus('dérive démesurée (100,5)', texte.replace(R.der, '"derive":100.5'), mD);
+          refus('dérive sur un camp sans stock de données (camp neutre)', dansEnt(P.N, '"derive":5'), mD);
+          refus('niveau de garde-fous 0', texte.replace(R.gfs, '"gardeFous":0'), mG);
+          refus('niveau de garde-fous 4', texte.replace(R.gfs, '"gardeFous":4'), mG);
+          refus('niveau de garde-fous non entier', texte.replace(R.gfs, '"gardeFous":1.5'), mG);
+          refus('niveau de garde-fous illisible', texte.replace(R.gfs, '"gardeFous":"x"'), mG);
+          refus('garde-fous sur un camp sans stock de données (camp neutre)', dansEnt(P.N, '"gardeFous":1'), mG);
+          refus('garde-fou en cours qui n’est pas un objet', texte.replace(R.enc, '"gardeFou":7'), mG);
+          refus('garde-fou en cours qui saute un niveau (3 avec 1 posé)', texte.replace(R.enc, '"gardeFou":{"niveau":3,"reste":33.5}'), mG);
+          refus('garde-fou en cours déjà posé (1 avec 1 posé)', texte.replace(R.enc, '"gardeFou":{"niveau":1,"reste":33.5}'), mG);
+          refus('garde-fou en cours de durée nulle', texte.replace(R.enc, '"gardeFou":{"niveau":2,"reste":0}'), mG);
+          refus('garde-fou en cours démesuré (40,5 s)', texte.replace(R.enc, '"gardeFou":{"niveau":2,"reste":40.5}'), mG);
+          refus('garde-fou en cours de durée illisible', texte.replace(R.enc, '"gardeFou":{"niveau":2,"reste":"x"}'), mG);
+          refus('garde-fou en cours sur une usine', dansEnt(P.us, '"gardeFou":{"niveau":2,"reste":5}'), mG);
+          refus('garde-fou et recherche en même temps', texte.replace(R.rech, '"recherche":{"gen":3,"reste":5}'), mG);
+          refus('garde-fou 4 en cours avec trois posés', texte.replace(R.gfs, '"gardeFous":3').replace(R.enc, '"gardeFou":{"niveau":4,"reste":5}'), mG);
+          // Sans le réglage : partie décochée ; un stock de données et une dérive glissés sur un camp.
+          { optionCalcul = false; lancer(duel); const tS = JSON.stringify(Sauvegarde.capturer('sans'));
+            const lire = t => { let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; } return e; };
+            const e0 = lire(tS), e1 = lire(tS.replace(P.J, P.J + '"donnees":0,"derive":5,')), e2 = lire(tS.replace(P.J, P.J + '"donnees":0,"gardeFous":1,')), e3 = lire(tS.replace(P.J, P.J + '"derive":5,'));
+            verdict('lot IA 4, partie sans le réglage : la sauvegarde intacte est acceptée ; une dérive ou des garde-fous glissés sur un camp sont refusés (« sans le réglage » avec un stock de données, « dérive illisible » sans)',
+              tS.split(P.J).length === 2 && e0 === null && /sans le réglage/.test(e1 || '') && /sans le réglage/.test(e2 || '') && /dérive illisible/.test(e3 || ''), [e0, e1, e2, e3]);
+            optionCalcul = false; reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } }
+        { const S = scene(3, 1), C = camps.J; pose('usine', 'J'); pose('caserne', 'J'); avancer(1); calme('J');
+          const pris = declencherIncident('J', [0, 0]), ids = pris.map(b => b.id).concat([S.lJ.id]);
+          const sv = Sauvegarde.capturer('incident'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat);
+          const E = id => ents.find(e => e.id === id), INC = '"incident":40', ARR = '"arret":{"reste":40,"par":"J","incident":true}';
+          optionCalcul = false; lancer(duel); reinitialiserPartie();
+          let err = null; try { Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } catch(e){ err = e.message; }
+          verdict('lot IA 4, sauvegarde pendant un incident : reprise identique (incident du camp, jauge à 100, trois bâtiments arrêtés par l’incident) ; la partie continue',
+            !err && texte.split(INC).length === 2 && texte.split(ARR).length === 4 && camps.J.incident === 40 && camps.J.derive === 100 && ids.every(id => val(val(E(id), 'arret'), 'incident') === true)
+            && JSON.stringify(Sauvegarde.capturer('incident').etat) === etat, err);
+          const refus = (nom, t, motif) => { const avant = photoEtat(); let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; }
+            verdict('lot IA 4, sauvegarde refusée pour la bonne raison, rien de changé : ' + nom, !!e && motif.test(e) && t !== texte && photoEtat() === avant, e); };
+          const mI = /incident illisible/, mA = /effet d’attaque illisible/;
+          const sansInc = texte.includes(',' + INC) ? texte.replace(',' + INC, '') : texte.replace(INC + ',', '');
+          refus('incident de durée nulle', texte.replace(INC, '"incident":0'), mI);
+          refus('incident démesuré (40,5 s)', texte.replace(INC, '"incident":40.5'), mI);
+          refus('incident illisible', texte.replace(INC, '"incident":"x"'), mI);
+          refus('incident avec une jauge sous 100', texte.replace('"derive":100', '"derive":99'), mI);
+          refus('incident sur un camp sans stock de données (camp neutre)', texte.replace('"id":"N",', '"id":"N",' + INC + ','), mI);
+          refus('arrêt d’incident attribué à un autre camp', texte.replace(ARR, '"arret":{"reste":40,"par":"I","incident":true}'), mA);
+          refus('arrêt d’incident dont la marque n’est pas « true »', texte.replace(ARR, '"arret":{"reste":40,"par":"J","incident":"oui"}'), mA);
+          refus('arrêt d’incident démesuré (40,5 s)', texte.replace(ARR, '"arret":{"reste":40.5,"par":"J","incident":true}'), mA);
+          refus('arrêt d’incident sans incident en cours au camp', sansInc, mA);
+          refus('arrêt par son propre camp sans la marque d’incident', texte.replace(ARR, '"arret":{"reste":40,"par":"J"}'), mA); }
+        // --- 13.10 Jamais en ligne, jamais sans le réglage, rien d'écrit sans dérive ---
+        { const S = scene(1, null), lJ = S.lJ, C = camps.J; avancer(5); const t = JSON.stringify(Sauvegarde.capturer('calme').etat);
+          verdict('lot IA 4, partie sans dérive (modèle G1, aucune attaque, aucun garde-fou) : aucun champ du lot (« derive », « gardeFous », « incident », « gardeFou ») ni dans le jeu ni dans la sauvegarde',
+            !/"(derive|gardeFous|incident|gardeFou)":/.test(t) && campsEnJeu().every(id => !('derive' in camps[id]) && !('gardeFous' in camps[id]) && !('incident' in camps[id])) && !('gardeFou' in lJ), t.match(/"(derive|gardeFous|incident|gardeFou)":.{0,20}/));
+          const mr = modeReseau; let rH = null; modeReseau = 'hote'; try { rH = gf('J', lJ); } finally { modeReseau = mr; }
+          optionCalcul = false; let rS = null, dS = null; try { rS = gf('J', lJ); dS = ajouterDerive('J', 10); } finally { optionCalcul = true; }
+          verdict('lot IA 4, jamais en ligne ni sans le réglage : l’ordre gardeFou n’a pas de code réseau, l’hôte le refuse ; sans le réglage il est refusé (« … réglage … ») et la dérive ne bouge pas ; rien de prélevé',
+            ordreVersReseau({type:'gardeFou', id:lJ.id}) === null && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'gardeFou') && rH.ok === false && rS.ok === false && rS.motif === MOTIF_SANS_GARDE_FOUS
+            && dS === 0 && !('derive' in C) && !lJ.gardeFou && C.reserves === 9000, {rH, rS, dS}); }
+        // --- 13.11 Affichage (fonctions pures) ---
+        { const S = scene(3, null), lJ = S.lJ, cd = pose('centreDonnees', 'J'), C = camps.J;
+          const b0 = texteDeriveBarre('J'); C.derive = 42.7; const b1 = texteDeriveBarre('J'); C.gardeFous = 2; const h1 = texteAideDerive('J', bilanElectricite('J'));
+          lJ.gardeFou = {niveau:3, reste:33.2}; const f1 = ligneEtatCalcul(lJ, true); delete lJ.gardeFou;
+          lJ.arret = {reste:20, par:'I'}; const fc = ligneEtatCalcul(cd, true); delete lJ.arret;
+          C.incident = 12.3; C.derive = 100; const b2 = texteDeriveBarre('J'), h2 = texteAideDerive('J', bilanElectricite('J')); delete C.incident;
+          C.generation = 1; C.derive = 3; delete C.gardeFous; const h3 = texteAideDerive('J', bilanElectricite('J'));
+          verdict('lot IA 4, textes : jauge « 0 », « 42 » (arrondie vers le bas), « incident » ; infobulle (dérive, hausse par minute après garde-fous, niveau, ou « stable », ou l’incident en cours) ; fiche du laboratoire avec un garde-fou en cours ; centre de données d’un laboratoire à l’arrêt : « À l’arrêt : laboratoire à l’arrêt » ; boutons d’attaque (« dérive du modèle +12 ») et de garde-fou',
+            b0 === '0' && b1 === '42' && /^Dérive du modèle : 42,7 sur 100 · \+2,5 par minute \(G3 en service\) · garde-fous : 2 sur 3 \(hausses −50 %\)\. Chaque attaque/.test(h1) && f1 === 'En service · modèle : G3 · garde-fou 3 : 34 s'
+            && fc === 'À l’arrêt : laboratoire à l’arrêt' && b2 === 'incident' && /^Incident du modèle : .+ encore 13 s, attaques coupées ; la dérive repartira de 50\.$/.test(h2)
+            && /^Dérive du modèle : 3 sur 100 · stable \(aucun modèle G2 ou G3 en service\) · garde-fous : 0 sur 3\. /.test(h3)
+            && / dérive du modèle \+12 /.test(aideAttaque('zone')) && / dérive du modèle \+5 /.test(aideAttaque('blackout')) && / dérive du modèle \+8 /.test(aideAttaque('vol')) && /^Garde-fou 2 : 40 s /.test(aideGardeFou(2)),
+            {b0, b1, h1, f1, fc, b2, h2, h3}); }
+        // --- 13.12 Mutations du lot IA 4 (chacune doit faire échouer SON contrôle) ---
+        { const S = scene(3, null), us = pose('usine', 'J'), cas = pose('caserne', 'I');
+          M13 = {lJ:S.lJ, us, cas, qg:qgDe('J'), C:camps.J};
+          const mut = (nom, nomFn, remplacements, ctrl) => {
+            const t0 = ctrl(); let p = null;
+            try { window[nomFn] = fonctionModifiee(nomFn, remplacements); p = ctrl(); } catch(e){ p = 'erreur : ' + e.message; }
+            finally { window[nomFn] = o13[nomFn]; }
+            const t1 = ctrl();
+            verdict('mutation « ' + nom + ' » (lot IA 4) : le contrôle échoue, témoin intact avant et après', t0 === true && p === false && t1 === true, {t0, p, t1}); };
+          mut('garde-fous sans effet', 'facteurDerive', [['1 - REDUCTION_GARDE_FOU*niveau', '1']], ctrlReduction);
+          mut('attaque sans dérive', 'lancerAttaque', [['ajouterDerive(att, A.derive);', '']], ctrlDeriveAttaque);
+          mut('modèle en service sans dérive', 'majDerive', [['ajouterDerive(camp, deriveParSeconde(B.generation)*dt);', '']], ctrlDeriveTemps);
+          mut('génération acquise au lieu de la génération en service', 'majDerive', [['deriveParSeconde(B.generation)', 'deriveParSeconde(B.acquise)']], ctrlEnService);
+          mut('pas d’incident à 100', 'majDerive', [['if(deriveDe(camp) >= DERIVE.max) declencherIncident(camp);', '']], ctrlIncident);
+          mut('jauge non ramenée à 50', 'majDerive', [['C.derive = DERIVE.retour;', '']], ctrlRetour);
+          mut('QG arrêté par l’incident', 'candidatsIncident', [[" || b.type === 'qg'", '']], ctrlCandidats);
+          mut('incident levé par la parade physique', 'majAttaques', [['if(E.incident){', 'if(false){']], ctrlTient);
+          mut('attaques permises pendant l’incident', 'empechementAttaque', [["if(incidentEnCours(b.camp)) return 'Incident du modèle : attaques coupées encore ' + secondesModele(camps[b.camp].incident) + ' s.';", '']], ctrlCoupees);
+          mut('Redémarrer lève l’incident', 'empechementDefenseModele', [['if(cle === \'redemarrer\' && cible && cible.camp === b.camp && cible.arret && cible.arret.incident) return MOTIF_INCIDENT_REDEMARRER;', '']], ctrlRedemarrer);
+          mut('garde-fou qui avance laboratoire à l’arrêt', 'avancerGardeFou', [['|| !B.servis.has(b.id)', '']], ctrlPauseGF);
+          mut('données du garde-fou non prélevées', 'commanderGardeFou', [['C.donnees -= G.donnees;', '']], ctrlPaiementGF);
+          mut('garde-fou pendant une recherche', 'empechementGardeFou', [['if(b.recherche) return MOTIF_LABO_OCCUPE_RECHERCHE;', '']], ctrlOccupe);
+          mut('seuil d’avertissement atteint sans avertir', 'seuilsFranchis', [['avant < s && s <= apres', 'avant < s && s < apres']], ctrlSeuil); }
+      } catch(e){ verdict('section 13 (lot IA 4) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+      finally {
+        for(const k in o13) window[k] = o13[k];
+        window.productionCentrale = a13.prodC; window.notifier = a13.notifier;
+        optionCalcul = a13.opt; optionBrouillard = a13.brou; optionGaleries = a13.gal; modeReseau = a13.mr;
+      }
+      // Contrôles rejoués par les mutations (ils se servent de la scène M13 ; chacun remet l'état qu'il touche).
+      function ctrlReduction(){ const M = M13; calme('J'); M.C.gardeFous = 2; const r = att('J', M.lJ, 'blackout', M.cas), ok = r.ok === true && M.C.derive === 2.5; calme('J'); return ok; }
+      function ctrlDeriveAttaque(){ const M = M13; calme('J'); const r = att('J', M.lJ, 'blackout', M.cas), ok = r.ok === true && M.C.derive === 5; calme('J'); return ok; }
+      function ctrlDeriveTemps(){ calme('J'); avancer(6); const ok = proche(deriveDe('J'), 0.5); calme('J'); return ok; }
+      function ctrlEnService(){ calme('J'); prod.J = 3; try { avancer(6); return generationEnService('J') === 1 && deriveDe('J') === 0; } finally { prod.J = 20; calme('J'); } }
+      function ctrlIncident(){ const M = M13; calme('J'); M.C.derive = 99.999; avancer(0.1); const ok = M.C.incident > 0 && !!M.lJ.arret && M.lJ.arret.incident === true; calme('J'); return ok; }
+      function ctrlRetour(){ const M = M13; calme('J'); M.C.derive = 100; M.C.incident = 0.04; avancer(0.1); const ok = !('incident' in M.C) && M.C.derive >= 50 && M.C.derive < 50.01; calme('J'); return ok; }
+      function ctrlCandidats(){ const M = M13, L = candidatsIncident('J'); return L.includes(M.us) && !L.includes(M.qg) && !L.includes(M.lJ); }
+      function ctrlTient(){ const M = M13; calme('J'); M.C.derive = 100; M.C.incident = 20; arretIncident(M.lJ, 'J'); arretIncident(M.us, 'J'); avancer(0.1); const ok = !!M.us.arret && !!M.lJ.arret; calme('J'); return ok; }
+      function ctrlCoupees(){ const M = M13; calme('J'); M.C.derive = 100; M.C.incident = 10; const m = empechementAttaque(M.lJ, 'blackout'); calme('J'); return /^Incident du modèle : attaques coupées encore 10 s\.$/.test(m || ''); }
+      function ctrlRedemarrer(){ const M = M13; calme('J'); arretIncident(M.us, 'J'); const r = executerOrdre('J', {type:'defenseModele', id:M.lJ.id, cle:'redemarrer', cibleId:M.us.id}), ok = r.ok === false && !!M.us.arret && M.C.reserves === 9000; calme('J'); return ok; }
+      function ctrlPauseGF(){ const M = M13; calme('J'); M.lJ.gardeFou = {niveau:1, reste:40}; prod.J = 1; try { avancer(1); return M.lJ.gardeFou.reste === 40; } finally { prod.J = 20; delete M.lJ.gardeFou; } }
+      function ctrlPaiementGF(){ const M = M13; calme('J'); delete M.lJ.gardeFou; M.C.donnees = 1000; const r = gf('J', M.lJ), ok = r.ok === true && M.C.donnees === 950 && M.C.reserves === 8800; delete M.lJ.gardeFou; calme('J'); return ok; }
+      function ctrlOccupe(){ const M = M13; calme('J'); M.lJ.recherche = {gen:3, reste:10}; try { return empechementGardeFou(M.lJ) === MOTIF_LABO_OCCUPE_RECHERCHE; } finally { M.lJ.recherche = null; } }
+      function ctrlSeuil(){ const M = M13; calme('J'); M.C.derive = 55; const n = ecouter(() => { att('J', M.lJ, 'blackout', M.cas); return dits('J', /^Dérive du modèle à 60 /).length; }); calme('J'); return n === 1; } }
     // ---------- 10. Modèles 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.infoModele === 'function'){
       const infos = {}; let err = null;

@@ -22,6 +22,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fond);color:var(
 #barre b{font-variant-numeric:tabular-nums}
 #barre .esp{flex:1}
 #barre b.manque{color:var(--alerte)}
+/* Lot IA 4 : jauge de dérive en orange de 60 à 85 (en rouge au-delà : classe « manque »). */
+#barre b.vigil{color:#f0913a}
 /* Bâtiments d'IA (lot IA 2) : la barre est pleine à 1280 px de large ; électricité, données et modèle sont dans un
    cartouche sous la barre, à droite, hors du flux (sinon Pause, Commandes et Quitter sortaient de l'écran). */
 #hCalcul{position:fixed;top:50px;right:10px;padding:5px 10px;background:var(--panneau);border:1px solid var(--bord);border-radius:6px;z-index:4;font-size:13px}
@@ -350,6 +352,7 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
   <div id="hCalcul" hidden><span class="lib">Électricité</span><b id="hElec" title="Électricité des bâtiments d’IA et du modèle : utilisée / produite">0 / 0</b>
    <span class="lib" style="margin-left:10px">Données</span><b id="hDon">0</b>
    <span class="lib" style="margin-left:10px">Modèle</span><b id="hGen" title="Modèle en service">—</b>
+   <span class="lib" style="margin-left:10px">Dérive</span><b id="hDer" title="Dérive du modèle, de 0 à 100">0</b>
    <div id="hSubi" hidden title="Attaques de modèle que vous subissez"></div></div>
   <div id="pouvoirs"></div>
   <div class="esp"></div>
@@ -450,7 +453,7 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
    <label class="surprises"><input type="checkbox" id="modeBrouillard">
     <span><b>Brouillard de guerre</b><span class="expl" id="explBrouillard">La carte est voilée : vous ne voyez que les alentours de vos bâtiments et de vos unités (et ceux de vos coéquipiers). Les bâtiments adverses déjà vus restent marqués en gris. <span id="explBrouillardIA">L’ordinateur, lui, voit toute la carte.</span> Parties en ligne : au choix de l’hôte, dans le salon.</span></span></label>
    <label class="surprises"><input type="checkbox" id="modeCalcul">
-    <span><b>Bâtiments d’IA</b><span class="expl" id="explCalcul">Onglet « IA » dans la barre de construction : centrale, laboratoire d’IA et centres de données. La centrale fournit l’électricité (un peu plus près de l’eau) ; le laboratoire et les centres produisent des données, qui paient les modèles recherchés au laboratoire (trois générations). Un modèle en service ouvre, sur la fiche du laboratoire, cinq attaques (black-out, vol de ressources, brouillage, prise de contrôle d’une défense, black-out de zone) ; deux défenses s’y lancent dès que le laboratoire est terminé, même sans modèle. Trois premiers lots : l’ordinateur ne construit pas ces bâtiments et n’attaque pas encore, mais il subit vos attaques. Hors ligne seulement.</span></span></label>
+    <span><b>Bâtiments d’IA</b><span class="expl" id="explCalcul">Onglet « IA » dans la barre de construction : centrale, laboratoire d’IA et centres de données. La centrale fournit l’électricité (un peu plus près de l’eau) ; le laboratoire et les centres produisent des données, qui paient les modèles recherchés au laboratoire (trois générations). Un modèle en service ouvre, sur la fiche du laboratoire, cinq attaques (black-out, vol de ressources, brouillage, prise de contrôle d’une défense, black-out de zone) ; deux défenses s’y lancent dès que le laboratoire est terminé, même sans modèle. Un modèle G2 ou G3 en service et chaque attaque font monter sa dérive ; trois garde-fous la freinent ; à 100, incident de 40 s. Quatre premiers lots : l’ordinateur ne construit pas ces bâtiments et n’attaque pas encore, mais il subit vos attaques. Hors ligne seulement.</span></span></label>
    <label class="surprises reserves"><span><b>Réserves de départ</b><span class="expl">Ce que chaque camp possède en début de partie, ordinateurs compris. De 0 à 2 500. Parties en ligne : au choix de l’hôte, dans le salon.</span></span>
     <select id="reservesDepart" aria-label="Réserves de départ"></select></label>
    <label class="surprises reserves"><span><b>Charge des collecteurs</b><span class="expl">Ce qu’un collecteur rapporte par voyage. À 100, le revenu de tous les camps double : parties plus courtes. Parties en ligne : au choix de l’hôte, dans le salon.</span></span>
@@ -564,35 +567,35 @@ if(/[?&]mission=/.test(location.search)){
      L'ORDRE COMPTE : chaque fichier s'appuie sur ceux qui le précèdent (jeu.js en dernier).
      onerror : un fichier absent est ignoré sans bruit ; le jeu démarre sans lui quand il est facultatif
      (musique, post-traitement, envahisseurs, vignettes), sinon jeu.js affiche le message « Rendu 3D indisponible ». -->
-<script src="musique.js?v=65" onerror="void 0"></script>
-<script src="cartes.js?v=65" onerror="void 0"></script>
-<script src="campagnes/campagnes.js?v=65" onerror="void 0"></script>
-<script src="campagnes/halden-1.js?v=65" onerror="void 0"></script>
-<script src="campagnes/halden-2.js?v=65" onerror="void 0"></script>
-<script src="campagnes/halden-3.js?v=65" onerror="void 0"></script>
-<script src="campagnes/halden-4.js?v=65" onerror="void 0"></script>
-<script src="campagnes/karsk-1.js?v=65" onerror="void 0"></script>
-<script src="campagnes/karsk-2.js?v=65" onerror="void 0"></script>
-<script src="campagnes/karsk-3.js?v=65" onerror="void 0"></script>
-<script src="campagnes/karsk-4.js?v=65" onerror="void 0"></script>
-<script src="r3d-scene.js?v=65" onerror="void 0"></script>
-<script src="r3d-post.js?v=65" onerror="void 0"></script>
-<script src="r3d-brouillard.js?v=65" onerror="void 0"></script>
-<script src="r3d-unites.js?v=65" onerror="void 0"></script>
-<script src="r3d-batiments.js?v=65" onerror="void 0"></script>
-<script src="r3d-effets.js?v=65" onerror="void 0"></script>
-<script src="r3d-aliens.js?v=65" onerror="void 0"></script>
+<script src="musique.js?v=66" onerror="void 0"></script>
+<script src="cartes.js?v=66" onerror="void 0"></script>
+<script src="campagnes/campagnes.js?v=66" onerror="void 0"></script>
+<script src="campagnes/halden-1.js?v=66" onerror="void 0"></script>
+<script src="campagnes/halden-2.js?v=66" onerror="void 0"></script>
+<script src="campagnes/halden-3.js?v=66" onerror="void 0"></script>
+<script src="campagnes/halden-4.js?v=66" onerror="void 0"></script>
+<script src="campagnes/karsk-1.js?v=66" onerror="void 0"></script>
+<script src="campagnes/karsk-2.js?v=66" onerror="void 0"></script>
+<script src="campagnes/karsk-3.js?v=66" onerror="void 0"></script>
+<script src="campagnes/karsk-4.js?v=66" onerror="void 0"></script>
+<script src="r3d-scene.js?v=66" onerror="void 0"></script>
+<script src="r3d-post.js?v=66" onerror="void 0"></script>
+<script src="r3d-brouillard.js?v=66" onerror="void 0"></script>
+<script src="r3d-unites.js?v=66" onerror="void 0"></script>
+<script src="r3d-batiments.js?v=66" onerror="void 0"></script>
+<script src="r3d-effets.js?v=66" onerror="void 0"></script>
+<script src="r3d-aliens.js?v=66" onerror="void 0"></script>
 <!-- Vignettes des boutons (images des modèles 3D) : facultatif, des pictogrammes neutres le remplacent. -->
-<script src="r3d-vignettes.js?v=65" onerror="void 0"></script>
+<script src="r3d-vignettes.js?v=66" onerror="void 0"></script>
 <!-- Multijoueur (reseau.js) : aucun effet au chargement (ni connexion, ni minuteur) ; la bibliothèque MQTT
      n'est téléchargée qu'au moment d'héberger ou de rejoindre une partie. -->
-<script src="reseau.js?v=65" onerror="void 0"></script>
-<script src="sauvegarde.js?v=65" onerror="void 0"></script>
-<script src="jeu.js?v=65" onerror="void 0"></script>
+<script src="reseau.js?v=66" onerror="void 0"></script>
+<script src="sauvegarde.js?v=66" onerror="void 0"></script>
+<script src="jeu.js?v=66" onerror="void 0"></script>
 <!-- Outils de test (verif-missions-moteur.js) : chargés seulement avec ?verif ou &verif dans l'adresse. -->
 <script>
 if(/[?&]verif(=|&|$)/.test(location.search)){
-  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=65'; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=66'; document.body.appendChild(s);
 }
 </script>
 </body>

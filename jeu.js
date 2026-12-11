@@ -1140,6 +1140,7 @@ function empechementRecherche(b){
   if(!calculActif()) return MOTIF_SANS_CALCUL;
   if(b.enCours) return 'Le laboratoire est encore en construction.';
   if(b.recherche) return MOTIF_RECHERCHE_EN_COURS;
+  if(b.gardeFou) return MOTIF_LABO_OCCUPE_GARDE_FOU;   // lot IA 4 : le laboratoire fait l'un ou l'autre
   const C = camps[b.camp], g = generationAcquise(b.camp) + 1;
   if(g >= MODELES.length) return MOTIF_MODELES_ACQUIS;
   if(!C || C.reserves < MODELES[g].cout) return MOTIF_RESERVES;
@@ -1186,7 +1187,8 @@ let arretsCalculVus = {};
 // De même pour la génération en service au pas précédent (lot IA 2) : le camp est prévenu quand son modèle redescend.
 let generationsVues = {};
 // Pas de jeu : les consommateurs en service produisent leurs données (stock du camp, camps[id].donnees). Option
-// décochée : ne fait rien. Aucun tirage au hasard.
+// décochée : ne fait rien. Aucun tirage au hasard, sauf au déclenchement d'un incident du modèle (lot IA 4 :
+// declencherIncident, deux tirages Math.random ; à rendre déterministe pour le jeu en ligne, lot IA 7).
 function majCalcul(dt){
   if(!calculActif()) return;
   majAttaques(dt);   // lot IA 3 : recharges, durées des effets, protections (n'écrit rien sans attaque lancée)
@@ -1197,10 +1199,13 @@ function majCalcul(dt){
     const B = bilanElectricite(id);
     C.donnees += (B.debit + sourcesDonnees(id).debit)*dt;
     avancerRecherche(id, B, dt);
+    avancerGardeFou(id, B, dt);   // lot IA 4
+    majDerive(id, B, dt);         // lot IA 4 : hausse due au modèle en service, incident
     // (Lot IA 3 : un bâtiment mis à l'arrêt par une attaque a déjà son alerte, qui nomme l'attaquant ; il n'est pas
     // recompté ici. Les centres arrêtés parce que le laboratoire subit un black-out le sont, avec leur cause.)
     const avant = arretsCalculVus[id] || 0, arretsCourant = B.arrets - B.coupes;
-    if(arretsCourant > avant) notifier(id, texteArretCalcul(B), 'alerte');
+    // (Lot IA 4 : pendant un incident, l'alerte de l'incident a déjà tout dit ; pas d'alerte « black-out » en plus.)
+    if(arretsCourant > avant && !incidentEnCours(id)) notifier(id, texteArretCalcul(B), 'alerte');
     arretsCalculVus[id] = arretsCourant;
     // Modèle redescendu faute de courant (laboratoire fini, génération en service plus basse qu'au pas précédent).
     const gv = generationsVues[id];
@@ -1241,14 +1246,18 @@ function ligneEtatCalcul(b, proprietaire){
   if(X.genre === 'centrale'){ const p = productionCentrale(b); return 'Produit ' + p + (p > X.production ? ' (+' + X.bonusEau + ' grâce à l’eau)' : '') + ' · utilisés : ' + B.demande; }
   if(X.genre === 'laboratoire') return ligneEtatLaboratoire(b, B);
   return B.servis.has(b.id) ? 'En service · ' + String(X.donnees).replace('.', ',') + ' donnée' + (X.donnees > 1 ? 's' : '') + ' par seconde'
-    : X.genre === 'centre' && !B.labo ? 'À l’arrêt : pas de laboratoire' : 'À l’arrêt : électricité insuffisante';
+    : X.genre === 'centre' && !B.labo ? 'À l’arrêt : pas de laboratoire'
+    : X.genre === 'centre' && B.laboCoupe ? 'À l’arrêt : laboratoire à l’arrêt'   // lot IA 4 (black-out ou incident du laboratoire)
+    : 'À l’arrêt : électricité insuffisante';
 }
 // Ligne d'état du laboratoire (fonction pure du bâtiment et du bilan, lot IA 2), en une ligne : modèle en service
 // (« sur G3 » quand il est redescendu faute de courant), puis la recherche en cours. Le débit de données est dans
 // l'infobulle de la barre du haut.
 function ligneEtatLaboratoire(b, B){
   const q = b.recherche, service = B.servis.has(b.id);
-  const rech = q ? ' · recherche G' + q.gen + ' : ' + Math.max(1, Math.ceil(q.reste - 1e-6)) + ' s' + (service ? '' : ' (en pause)') : '';
+  const rech = (q ? ' · recherche G' + q.gen + ' : ' + Math.max(1, Math.ceil(q.reste - 1e-6)) + ' s' + (service ? '' : ' (en pause)') : '')
+    // (lot IA 4 : garde-fou en cours, à la place d'une recherche : le laboratoire ne fait que l'un ou l'autre)
+    + (b.gardeFou ? ' · garde-fou ' + b.gardeFou.niveau + ' : ' + Math.max(1, Math.ceil(b.gardeFou.reste - 1e-6)) + ' s' + (service ? '' : ' (en pause)') : '');
   if(!service) return 'À l’arrêt : électricité insuffisante' + rech;
   return 'En service · modèle : ' + (B.generation < B.acquise ? 'G' + B.generation + ' sur G' + B.acquise + ' (courant)' : nomGeneration(B.generation)) + rech;
 }
@@ -1262,7 +1271,7 @@ function ligneEtatLaboratoire(b, B){
 //               retournée) ; protege = s (protégé : pendant l'effet et PROTECTION_ATTAQUE s ensuite) ;
 //    camp     : rechargesModele = {clé: s} (attaques et défenses) ; vol = {par, reste, pris} (vol subi) ;
 //               brouille = {par, reste} (radars et satellites aveugles).
-//  Chiffres : valeurs de départ de la synthèse, non mesurées. derive : champ prévu pour le lot IA 4, SANS EFFET ici.
+//  Chiffres : valeurs de départ de la synthèse, non mesurées. derive : hausse de la dérive de l'attaquant (lot IA 4).
 // =====================================================================
 const ATTAQUES = {
   blackout:  {nom:'Black-out', gen:1, cout:250, recharge:90, duree:30, derive:5},
@@ -1339,6 +1348,7 @@ function empechementAttaque(b, cle, cible){
   if(!b || b.mort || !b.def || !b.def.calcul || b.def.calcul.genre !== 'laboratoire') return 'Ce bâtiment n’est pas un laboratoire d’IA.';
   if(!calculActif()) return MOTIF_SANS_ATTAQUES;
   if(b.enCours) return 'Le laboratoire est encore en construction.';
+  if(incidentEnCours(b.camp)) return 'Incident du modèle : attaques coupées encore ' + secondesModele(camps[b.camp].incident) + ' s.';   // lot IA 4
   if(aLArret(b)) return MOTIF_LABO_ARRET;
   const C = camps[b.camp], g = generationEnService(b.camp);
   if(g < A.gen) return 'Il faut un modèle de génération ' + A.gen + ' en service (en service : ' + nomGeneration(g) + ').';
@@ -1366,6 +1376,7 @@ function lancerAttaque(b, cle, cible){
   const mult = multiplicateurPareFeu(generationEnService(att), generationEnService(vis)), duree = A.duree*mult, s = secondesModele(duree);
   camps[att].reserves -= A.cout;
   poserRechargeModele(att, cle, A.recharge);
+  ajouterDerive(att, A.derive);   // lot IA 4 : chaque attaque fait monter la dérive de l'attaquant
   const qui = nomAttaquant(att), fin = ' (pare-feu ×' + String(mult).replace('.', ',') + ').';
   if(cle === 'blackout'){
     cible.arret = {reste:duree, par:att}; cible.cible = null;
@@ -1450,6 +1461,7 @@ function prelevementVol(camp, gain){
 const MOTIF_RIEN_A_REDEMARRER = 'Aucun de vos bâtiments n’est à l’arrêt ni retourné.';
 const MOTIF_PAS_A_REDEMARRER = 'Visez un de vos bâtiments à l’arrêt ou retournés.';
 const MOTIF_AUCUN_VOL = 'Aucun vol de ressources en cours contre vous.';
+const MOTIF_INCIDENT_REDEMARRER = 'Un bâtiment arrêté par un incident du modèle ne se redémarre pas : il repart seul à la fin de l’incident.';
 function empechementDefenseModele(b, cle, cible){
   const D = Object.prototype.hasOwnProperty.call(DEFENSES_MODELE, cle) ? DEFENSES_MODELE[cle] : null;
   if(!D) return 'Défense inconnue.';
@@ -1458,10 +1470,12 @@ function empechementDefenseModele(b, cle, cible){
   if(b.enCours) return 'Le laboratoire est encore en construction.';
   const C = camps[b.camp];
   if(cle === 'couper' && !(C && C.vol)) return MOTIF_AUCUN_VOL;
-  if(cle === 'redemarrer' && cible === undefined && !ents.some(e => e.est === 'batiment' && !e.mort && e.camp === b.camp && (e.arret || e.retournee))) return MOTIF_RIEN_A_REDEMARRER;
+  // (Lot IA 4 : un bâtiment arrêté par un incident du modèle ne compte pas : il repart seul à la fin de l'incident.)
+  if(cle === 'redemarrer' && cible === undefined && !ents.some(e => e.est === 'batiment' && !e.mort && e.camp === b.camp && ((e.arret && !e.arret.incident) || e.retournee))) return MOTIF_RIEN_A_REDEMARRER;
   const r = rechargeModele(b.camp, cle);
   if(r > 0) return 'Recharge : encore ' + secondesModele(r) + ' s.';
   if(!C || C.reserves < D.cout) return MOTIF_RESERVES;
+  if(cle === 'redemarrer' && cible && cible.camp === b.camp && cible.arret && cible.arret.incident) return MOTIF_INCIDENT_REDEMARRER;   // lot IA 4
   if(cle === 'redemarrer' && cible !== undefined && (!cible || cible.mort || cible.est !== 'batiment' || cible.camp !== b.camp || !(cible.arret || cible.retournee))) return MOTIF_PAS_A_REDEMARRER;
   return null;
 }
@@ -1503,6 +1517,8 @@ function majAttaques(dt){
     const E = b.arret || b.retournee;
     if(!E) continue;
     E.reste -= dt;
+    // (Lot IA 4 : arrêt dû à un incident du modèle de son propre camp ; ni parade physique ni protection ensuite.)
+    if(E.incident){ if(!(E.reste > 1e-9)){ delete b.arret; b.cible = null; } continue; }
     const coupe = hors(E.par);
     if(E.reste > 1e-9 && !coupe) continue;
     if(coupe) perdus[E.par] = true;
@@ -1534,6 +1550,7 @@ function majAttaques(dt){
 // fiche, pour le propriétaire comme pour qui le regarde (l'effet se voit). COURTE : la fiche a une hauteur fixe, une
 // ligne d'état qui passe sur deux lignes sort du cadre à 1280 × 800 (mesuré : 207 pour 183).
 function ligneEtatAttaque(b){
+  if(b.arret && b.arret.incident) return 'À l’arrêt (incident du modèle) : ' + secondesModele(b.arret.reste) + ' s';   // lot IA 4
   if(b.arret) return 'À l’arrêt (camp ' + nomCamp(b.arret.par) + ') : ' + secondesModele(b.arret.reste) + ' s';
   if(b.retournee) return 'Sous contrôle du camp ' + nomCamp(b.retournee.par) + ' : ' + secondesModele(b.retournee.reste) + ' s';
   return null;
@@ -1550,6 +1567,7 @@ function texteEffetsSubis(camp){
   let a = 0, r = 0;
   for(let i = 0; i < ents.length; i++){ const b = ents[i]; if(b.est !== 'batiment' || b.mort || b.camp !== camp) continue; if(b.arret) a++; else if(b.retournee) r++; }
   const P = [];
+  if(C.incident > 0) P.push('incident du modèle (' + secondesModele(C.incident) + ' s)');   // lot IA 4
   if(a) P.push(a + ' bâtiment' + (a > 1 ? 's' : '') + ' à l’arrêt');
   if(r) P.push(r + ' défense' + (r > 1 ? 's' : '') + ' retournée' + (r > 1 ? 's' : ''));
   if(C.vol) P.push('vol en cours (' + secondesModele(C.vol.reste) + ' s)');
@@ -1565,7 +1583,7 @@ function aideAttaque(cle){
     : cle === 'brouillage' ? 'Radars de veille et satellites du camp visé aveugles ' + A.duree + ' s. Visez un radar de veille ou un lanceur de satellites.'
     : cle === 'controle' ? 'Retourne une tourelle, un bunker ou une batterie mixte ' + A.duree + ' s : elle tire sur son propre camp.'
     : 'Met à l’arrêt ' + A.duree + ' s tous les bâtiments ennemis à ' + Math.round(A.rayon/TUILE) + ' cases au plus du bâtiment visé (de centre à centre).';
-  return effet + ' Modèle de génération ' + A.gen + ' en service ; recharge ' + A.recharge + ' s.' + AIDE_ATTAQUES_COMMUNE;
+  return effet + ' Modèle de génération ' + A.gen + ' en service ; recharge ' + A.recharge + ' s ; dérive du modèle +' + A.derive + ' (moins avec les garde-fous).' + AIDE_ATTAQUES_COMMUNE;
 }
 function aideDefense(cle){
   const D = DEFENSES_MODELE[cle];
@@ -1596,6 +1614,158 @@ function viserModeleVers(sx, sy){
 function modeleViseeValide(){
   const b = mode && mode.type === 'modele' ? entiteParId(mode.id) : null;
   return !!(b && !b.mort && b.camp === campLocal() && selection.includes(b));
+}
+// =====================================================================
+//  Lot IA 4 (11 décembre 2026, `?v=66`, synthèse § 3) : dérive des modèles et garde-fous. HORS LIGNE, derrière le
+//  réglage « Bâtiments d'IA ». Pas la « version forte » (le modèle qui devient un camp).
+//  Jauge de dérive de 0 à 100 par camp. Elle monte avec le modèle EN SERVICE (G2 : +2 par minute, G3 : +5 ; G1 : rien)
+//  et à chaque attaque lancée (champ derive de ATTAQUES, +5 à +12). Garde-fous : trois niveaux, posés au laboratoire
+//  (qui est alors occupé : pas de recherche en même temps) ; chacun retire 25 % des hausses (additionnés : ×0,75, ×0,5,
+//  ×0,25). Avertissements à 60 et 85. À 100 : incident de 40 s (laboratoire et deux bâtiments tirés au hasard à l'arrêt,
+//  jamais le QG ; attaques coupées ; tous les camps prévenus), puis jauge à 50.
+//  État, créé seulement quand il sert (une partie sans dérive se sauvegarde comme au lot 3) :
+//    camp     : derive (0 à 100, créée à la première hausse) ; gardeFous (niveau acquis, 1 à 3) ; incident (s restantes) ;
+//    bâtiment : gardeFou = {niveau, reste} sur le laboratoire (perdu avec lui) ; arret = {reste, par:son propre camp,
+//               incident:true} sur les bâtiments arrêtés par l'incident (mêmes effets qu'un black-out).
+//  Tirage au hasard : seulement au déclenchement d'un incident (deux tirages Math.random, jamais réglage décoché).
+//  Chiffres : valeurs de départ de la synthèse, non mesurées.
+// =====================================================================
+const DERIVE = {max:100, parMinute:[0, 0, 2, 5], avertissements:[60, 85], retour:50};
+const GARDE_FOUS = [{cout:0, donnees:0, temps:0}, {cout:200, donnees:50, temps:40}, {cout:350, donnees:100, temps:40}, {cout:500, donnees:150, temps:40}];
+const REDUCTION_GARDE_FOU = 0.25;   // part des hausses retirée par niveau (choix sans le propriétaire : les réductions s'additionnent)
+const INCIDENT = {duree:40, batiments:2};
+// Niveau de garde-fous acquis par un camp (lecture seule) : 0 à 3, 0 si la valeur est absente ou illisible.
+function niveauGardeFous(camp){ const C = camps[camp], n = C && C.gardeFous; return Number.isInteger(n) && n >= 0 && n < GARDE_FOUS.length ? n : 0; }
+// Part des hausses qui reste avec ce niveau de garde-fous (fonction pure) : 1 ; 0,75 ; 0,5 ; 0,25.
+function facteurDerive(niveau){ return Math.max(0, 1 - REDUCTION_GARDE_FOU*niveau); }
+// Hausse réelle (fonction pure) : la hausse de base réduite par les garde-fous.
+function hausseDerive(base, niveau){ return base*facteurDerive(niveau); }
+// Hausse de base par seconde d'un modèle de cette génération en service (fonction pure).
+function deriveParSeconde(generation){ return (DERIVE.parMinute[generation] || 0)/60; }
+// Dérive d'un camp (lecture seule) : 0 sans valeur.
+function deriveDe(camp){ const C = camps[camp], d = C && C.derive; return typeof d === 'number' && isFinite(d) ? d : 0; }
+// Seuils d'avertissement franchis en montant de avant à apres (fonction pure) : liste des seuils s tels que avant < s ≤ apres.
+function seuilsFranchis(avant, apres){ return DERIVE.avertissements.filter(s => avant < s && s <= apres); }
+function incidentEnCours(camp){ const C = camps[camp]; return !!(C && C.incident > 0); }
+function texteAvertissementDerive(s){
+  return s >= DERIVE.avertissements[DERIVE.avertissements.length - 1]
+    ? 'Dérive du modèle à ' + s + ' : incident à ' + DERIVE.max + ' (laboratoire et ' + INCIDENT.batiments + ' bâtiments à l’arrêt ' + INCIDENT.duree + ' s). Posez un garde-fou ou attaquez moins.'
+    : 'Dérive du modèle à ' + s + ' : posez un garde-fou au laboratoire d’IA.';
+}
+// Fait monter la dérive d'un camp de base (avant garde-fous). Rien sans le réglage, pour un camp sans stock de données
+// (camp neutre, envahisseurs) ou pendant un incident (la jauge est figée à 100). Le camp est prévenu à 60 et à 85.
+// Rend la hausse réelle.
+function ajouterDerive(camp, base){
+  const C = camps[camp];
+  if(!calculActif() || !C || typeof C.donnees !== 'number' || incidentEnCours(camp) || !(base > 0)) return 0;
+  const q = hausseDerive(base, niveauGardeFous(camp));
+  if(!(q > 0)) return 0;
+  const avant = deriveDe(camp), apres = Math.min(DERIVE.max, avant + q);
+  C.derive = apres;
+  for(const s of seuilsFranchis(avant, apres)) notifier(camp, texteAvertissementDerive(s), 'alerte');
+  return apres - avant;
+}
+// Bâtiments que l'incident peut arrêter (lecture seule) : finis, debout, du camp, ni QG, ni laboratoire (il est arrêté à
+// part), ni galerie fermée, ni ruine, ni déjà à l'arrêt ou retourné. La protection contre les attaques ne compte pas.
+function candidatsIncident(camp){
+  const L = [];
+  for(let i = 0; i < ents.length; i++){
+    const b = ents[i];
+    if(b.est !== 'batiment' || b.mort || b.enCours || b.ruine || b.camp !== camp || b.type === 'qg') continue;
+    if(b.def.calcul && b.def.calcul.genre === 'laboratoire') continue;
+    if(galerieFermee(b) || b.arret || b.retournee) continue;
+    L.push(b);
+  }
+  return L;
+}
+// Choix des bâtiments de l'incident (fonction pure) : n éléments distincts de la liste, chacun désigné par un tirage dans
+// [0, 1[ ; moins s'il n'y en a pas assez.
+function choisirIncident(liste, tirages, n){
+  const L = liste.slice(), pris = [];
+  for(let k = 0; k < n && L.length; k++){ const t = Number(tirages[k]) || 0; pris.push(L.splice(Math.min(L.length - 1, Math.max(0, Math.floor(t*L.length))), 1)[0]); }
+  return pris;
+}
+function arretIncident(b, camp){ b.arret = {reste:INCIDENT.duree, par:camp, incident:true}; b.cible = null; }
+// Déclenche l'incident d'un camp (jauge à 100). tirages : pour les essais ; sinon deux tirages Math.random.
+function declencherIncident(camp, tirages){
+  const C = camps[camp];
+  C.incident = INCIDENT.duree; C.derive = DERIVE.max;
+  const lab = laboratoireDe(camp);
+  if(lab && !lab.arret) arretIncident(lab, camp);   // (déjà à l'arrêt par un black-out : il le reste, rien de plus)
+  const n = INCIDENT.batiments, T = tirages || Array.from({length:n}, () => Math.random());
+  const pris = choisirIncident(candidatsIncident(camp), T, n);
+  for(const b of pris) arretIncident(b, camp);
+  const noms = pris.map(b => b.def.nom).join(', ');
+  notifier(camp, 'Incident du modèle (dérive ' + DERIVE.max + ') : laboratoire d’IA' + (pris.length ? ' et ' + noms : '') + ' à l’arrêt ' + INCIDENT.duree + ' s, attaques coupées. Dérive ramenée à ' + DERIVE.retour + ' ensuite.', 'alerte');
+  for(const id of campsEnJeu()) if(id !== camp) notifier(id, 'Incident chez ' + nomAttaquant(camp) + ' : son modèle d’IA a dérivé, son laboratoire et ' + pris.length + ' bâtiment' + (pris.length > 1 ? 's' : '') + ' à l’arrêt ' + INCIDENT.duree + ' s.');
+  return pris;
+}
+// Pas de jeu d'un camp (appelé par majCalcul) : hausse due au modèle en service, déclenchement et fin de l'incident.
+function majDerive(camp, B, dt){
+  const C = camps[camp];
+  if(C.incident !== undefined){
+    C.incident -= dt;
+    if(C.incident > 1e-9) return;
+    delete C.incident; C.derive = DERIVE.retour;
+    notifier(camp, 'Incident du modèle terminé : dérive ramenée à ' + DERIVE.retour + '.', 'succes');
+    return;
+  }
+  ajouterDerive(camp, deriveParSeconde(B.generation)*dt);
+  if(deriveDe(camp) >= DERIVE.max) declencherIncident(camp);
+}
+// Garde-fous : raison pour laquelle ce laboratoire ne peut pas poser le garde-fou suivant maintenant, ou null (fonction
+// pure). Ni modèle ni courant exigés pour commander ; il n'avance que laboratoire en service, comme une recherche.
+const MOTIF_SANS_GARDE_FOUS = 'Les garde-fous ne se posent qu’avec le réglage « Bâtiments d’IA ».';
+const MOTIF_LABO_OCCUPE_RECHERCHE = 'Le laboratoire est occupé : une recherche est en cours.';
+const MOTIF_LABO_OCCUPE_GARDE_FOU = 'Le laboratoire est occupé : un garde-fou est en cours.';
+const MOTIF_GARDE_FOUS_POSES = 'Les trois garde-fous sont posés.';
+function empechementGardeFou(b){
+  if(!b || b.mort || !b.def || !b.def.calcul || b.def.calcul.genre !== 'laboratoire') return 'Ce bâtiment n’est pas un laboratoire d’IA.';
+  if(!calculActif()) return MOTIF_SANS_GARDE_FOUS;
+  if(b.enCours) return 'Le laboratoire est encore en construction.';
+  if(b.gardeFou) return MOTIF_LABO_OCCUPE_GARDE_FOU;
+  if(b.recherche) return MOTIF_LABO_OCCUPE_RECHERCHE;
+  const C = camps[b.camp], n = niveauGardeFous(b.camp) + 1;
+  if(n >= GARDE_FOUS.length) return MOTIF_GARDE_FOUS_POSES;
+  if(!C || C.reserves < GARDE_FOUS[n].cout) return MOTIF_RESERVES;
+  if(!(C.donnees >= GARDE_FOUS[n].donnees)) return MOTIF_DONNEES;
+  return null;
+}
+// Commande du garde-fou suivant : réserves et données payées tout de suite, sans annulation ni remboursement (comme une
+// génération). Faux, rien de prélevé, si empechementGardeFou refuse ; le motif est alors dit au camp.
+function commanderGardeFou(b){
+  const motif = empechementGardeFou(b);
+  if(motif){ if(b && b.camp) notifier(b.camp, motif, motif === MOTIF_RESERVES || motif === MOTIF_DONNEES ? 'alerte' : undefined); return false; }
+  const C = camps[b.camp], n = niveauGardeFous(b.camp) + 1, G = GARDE_FOUS[n];
+  C.reserves -= G.cout; C.donnees -= G.donnees;
+  b.gardeFou = {niveau:n, reste:G.temps};
+  return true;
+}
+// Avancement du garde-fou d'un camp (appelé par majCalcul) : seulement laboratoire en service. À la fin, le niveau est
+// acquis au camp pour toute la partie (il survit au laboratoire).
+function avancerGardeFou(camp, B, dt){
+  const b = laboratoireDe(camp);
+  if(!b || !b.gardeFou || !B.servis.has(b.id)) return;
+  b.gardeFou.reste -= dt;
+  if(b.gardeFou.reste > 1e-9) return;
+  const n = b.gardeFou.niveau;
+  delete b.gardeFou;
+  if(n > niveauGardeFous(camp)) camps[camp].gardeFous = n;
+  notifier(camp, 'Garde-fou ' + n + ' posé : hausses de la dérive réduites de ' + Math.round((1 - facteurDerive(n))*100) + ' %.', 'succes');
+}
+// Textes (fonctions pures) : cartouche, son infobulle, bouton.
+function texteDeriveBarre(camp){ return incidentEnCours(camp) ? 'incident' : String(Math.floor(deriveDe(camp) + 1e-9)); }
+function texteAideDerive(camp, B){
+  const n = niveauGardeFous(camp), v = deriveParSeconde(B.generation)*60*facteurDerive(n), f = x => String(Math.round(x*100)/100).replace('.', ',');
+  if(incidentEnCours(camp)) return 'Incident du modèle : laboratoire et bâtiments touchés à l’arrêt encore ' + secondesModele(camps[camp].incident) + ' s, attaques coupées ; la dérive repartira de ' + DERIVE.retour + '.';
+  return 'Dérive du modèle : ' + f(deriveDe(camp)) + ' sur ' + DERIVE.max + ' · ' + (v > 0 ? '+' + f(v) + ' par minute (' + nomGeneration(B.generation) + ' en service)' : 'stable (aucun modèle G2 ou G3 en service)')
+    + ' · garde-fous : ' + n + ' sur ' + (GARDE_FOUS.length - 1) + (n ? ' (hausses −' + Math.round((1 - facteurDerive(n))*100) + ' %)' : '')
+    + '. Chaque attaque la fait monter aussi. Avertissements à ' + DERIVE.avertissements.join(' et ') + ' ; à ' + DERIVE.max + ', incident de ' + INCIDENT.duree + ' s.';
+}
+function aideGardeFou(n){
+  const G = GARDE_FOUS[n];
+  return 'Garde-fou ' + n + ' : ' + G.temps + ' s au laboratoire en service (pas de recherche pendant ce temps) ; payé à la commande, sans remboursement. Chaque garde-fou retire '
+    + Math.round(REDUCTION_GARDE_FOU*100) + ' % des hausses de la dérive (modèle en service et attaques). Laboratoire détruit : le garde-fou en cours est perdu, les niveaux posés restent.';
 }
 function brouillardActif(){
   return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionBrouillard === true : brouillardEnLigne === true);
@@ -3444,6 +3614,7 @@ function tuer(c, auteur, sansDecompte){
   // non remboursée ; les générations acquises restent au camp) ; unité ennemie détruite : données pour le camp de l'auteur.
   if(optionCalcul && c && !c.mort){
     if(c.recherche) notifier(c.camp, 'Laboratoire détruit : recherche de la génération ' + c.recherche.gen + ' perdue.', 'alerte');
+    if(c.gardeFou) notifier(c.camp, 'Laboratoire détruit : garde-fou ' + c.gardeFou.niveau + ' perdu.', 'alerte');   // lot IA 4
     if(!sansDecompte) crediterDestruction(c, auteur);
   }
   // Lanceur de satellites détruit (décembre 2026) : ses satellites sont perdus (ils ne tiennent que par lui) ; dit au camp.
@@ -8097,10 +8268,15 @@ function majBarreCalcul(C){
   const m = el('hGen'), S = sourcesDonnees(campJoueur);
   ecrireTexte(m, texteModeleBarre(B));
   if(m){ m.classList.toggle('manque', B.generation < B.acquise);
-    const t = B.acquise ? 'Modèle en service : ' + nomGeneration(B.generation) + ' · génération acquise : G' + B.acquise + (B.generation < B.acquise ? (B.laboCoupe ? ' (laboratoire à l’arrêt : black-out)' : B.labo ? ' (électricité insuffisante)' : ' (pas de laboratoire)') : '') : 'Aucun modèle : recherchez la génération 1 au laboratoire d’IA';
+    const t = B.acquise ? 'Modèle en service : ' + nomGeneration(B.generation) + ' · génération acquise : G' + B.acquise + (B.generation < B.acquise ? (B.laboCoupe ? (incidentEnCours(campJoueur) ? ' (laboratoire à l’arrêt : incident du modèle)' : ' (laboratoire à l’arrêt : black-out)') : B.labo ? ' (électricité insuffisante)' : ' (pas de laboratoire)') : '') : 'Aucun modèle : recherchez la génération 1 au laboratoire d’IA';
     if(m.title !== t) m.title = t; }
   const d = el('hDon');
   if(d){ const t = texteDebitDonnees(B, S); if(d.title !== t) d.title = t; }
+  // Lot IA 4 : jauge de dérive (orange à 60, rouge à 85 et pendant un incident).
+  const dv = el('hDer');
+  if(dv){ ecrireTexte(dv, texteDeriveBarre(campJoueur)); const d = deriveDe(campJoueur), inc = incidentEnCours(campJoueur);
+    dv.classList.toggle('manque', inc || d >= DERIVE.avertissements[1]); dv.classList.toggle('vigil', !inc && d >= DERIVE.avertissements[0] && d < DERIVE.avertissements[1]);
+    const t = texteAideDerive(campJoueur, B); if(dv.title !== t) dv.title = t; }
   // Lot IA 3 : ce que le camp subit (bâtiments à l'arrêt, défenses retournées, vol, brouillage), sur une seconde ligne.
   const zs = el('hSubi');
   if(zs){ const t = texteEffetsSubis(campJoueur); if(zs.hidden === !!t) zs.hidden = !t; ecrireTexte(zs, t); }
@@ -8374,6 +8550,11 @@ function construirePanneau(){
         'Laboratoire détruit : la recherche en cours est perdue, les générations acquises restent.',
         () => ordonner({type:'rechercherModele', id}),
         b => { b.dataset.rechFab = '1'; b.dataset.titre = b.title; });
+      // Lot IA 4 : garde-fou suivant (neuvième bouton : trois rangées de trois). Le niveau acquis entre dans la signature.
+      { const n = Math.min(niveauGardeFous(e.camp) + 1, GARDE_FOUS.length - 1), G = GARDE_FOUS[n];
+        ajouter(`Garde-fou ${n}<span class="c">${texteCoutModele(G)}</span>`, aideGardeFou(n),
+          () => ordonner({type:'gardeFou', id}),
+          b => { b.dataset.gardeFou = '1'; b.dataset.titre = b.title; }); }
       // Lot IA 3 : cinq attaques et deux défenses, grisées avec leur raison ; l'étiquette dit le prix, ou la recharge
       // restante (rafraichirPanneau). Boutons plus petits (classe « modele ») : huit boutons sur deux rangées.
       for(const cle of CLES_ATTAQUES)
@@ -8548,6 +8729,13 @@ function rafraichirPanneau(){
       const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
       if(b.title !== titre) b.title = titre;
     }
+    // Garde-fou (lot IA 4) : grisé avec sa raison.
+    if(b.dataset.gardeFou && e && e.def.calcul){
+      const raison = empechementGardeFou(e);
+      if(b.disabled !== !!raison) b.disabled = !!raison;
+      const titre = raison ? raison + ' ' + b.dataset.titre : b.dataset.titre;
+      if(b.title !== titre) b.title = titre;
+    }
     // Attaques et défenses des modèles (lot IA 3) : grisées avec leur raison ; prix ou recharge restante.
     if(b.dataset.modele && e && e.def.calcul){
       const cle = b.dataset.modele, parade = !!b.dataset.defenseModele;
@@ -8621,7 +8809,7 @@ function majPanneau(){
   // (Extracteur, 25 novembre 2026 : son camp entre dans la signature, la fiche est refaite quand il change de main.)
   // (Immeuble, 28 novembre 2026, lot 4 : son camp, le nombre d'occupants et la ruine aussi.)
   const sig = selection.map(e => e.id + (e.enCours ? 'c' : '') + (e.def.extracteur ? e.camp : '') + (e.def.immeuble ? e.camp + e.occupants.length + (e.ruine ? 'r' : '') : '')
-    + (e.def.calcul && e.def.calcul.genre === 'laboratoire' ? 'g' + generationAcquise(e.camp) : '')).join(',');   // (laboratoire, lot IA 2 : le bouton nomme la génération suivante)
+    + (e.def.calcul && e.def.calcul.genre === 'laboratoire' ? 'g' + generationAcquise(e.camp) + 'f' + niveauGardeFous(e.camp) : '')).join(',');   // (lot IA 4 : et le garde-fou suivant)   // (laboratoire, lot IA 2 : le bouton nomme la génération suivante)
   if(sig !== signaturePanneau){ signaturePanneau = sig; construirePanneau(); }
   if(mode && mode.type === 'galerie' && !galerieViseeValide()) mode = null;   // galerie détruite pendant la visée
   if(mode && mode.type === 'modele' && !modeleViseeValide()) mode = null;     // laboratoire détruit ou désélectionné (lot IA 3)
@@ -9371,7 +9559,9 @@ function ordonner(ordre){
 // =====================================================================
 const TYPES_ORDRES = ['droit', 'attaqueDeplacement', 'arret', 'ralliement', 'construire', 'produire', 'retirer',
   'pouvoir', 'pause', 'abandon', 'alliance', 'proposerTreve', 'fabriquerMissile', 'tirGalerie', 'fabriquerMunition', 'repondreInterception',
-  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite', 'rechercherModele', 'attaqueModele', 'defenseModele'];
+  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite', 'rechercherModele', 'attaqueModele', 'defenseModele', 'gardeFou'];
+// Lot IA 4 : 'gardeFou' {id (laboratoire)} ; HORS LIGNE seulement : pas de code réseau (CODES_ORDRES), ordreVersReseau
+// rend null ; refusé sans le réglage.
 // Lot IA 3 : 'attaqueModele' {id (laboratoire), cle (ATTAQUES), cibleId (bâtiment visé)} ; 'defenseModele' {id
 // (laboratoire), cle (DEFENSES_MODELE), cibleId (pour « redemarrer » : son bâtiment à l'arrêt ou retourné)}. HORS LIGNE
 // seulement : pas de code réseau (CODES_ORDRES), ordreVersReseau rend null ; refusés sans le réglage.
@@ -9624,6 +9814,16 @@ function validerOrdre(camp, o){
       const m = empechementRecherche(b);
       return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'calcul', 'alerte') : {bat:b};
     }
+    // Garde-fous (lot IA 4) : mêmes contrôles que le moteur (empechementGardeFou), avant tout prélèvement.
+    case 'gardeFou': {
+      if(!calculActif()) return non(MOTIF_SANS_GARDE_FOUS, 'calcul', 'alerte');
+      const l = entitesDeLOrdre(camp, [o.id], 'batiment');
+      if(typeof l === 'string') return non(l, 'entites');
+      const b = l[0];
+      if(!b.def.calcul || b.def.calcul.genre !== 'laboratoire') return non('Ce bâtiment n’est pas un laboratoire d’IA.', 'type', 'alerte');
+      const m = empechementGardeFou(b);
+      return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'calcul', 'alerte') : {bat:b};
+    }
     // Attaques et défenses des modèles (lot IA 3) : mêmes contrôles que le moteur (empechementAttaque,
     // empechementDefenseModele), avant tout prélèvement. La cible est le vrai bâtiment (jamais un souvenir).
     case 'attaqueModele': case 'defenseModele': {
@@ -9745,6 +9945,7 @@ function appliquerOrdre(camp, o, v){
     case 'fabriquerMunition': return commanderMunition(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'defense'};
     case 'lancerSatellite': return commanderSatellite(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'satellite'};
     case 'rechercherModele': return commanderRecherche(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'calcul'};
+    case 'gardeFou': return commanderGardeFou(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'calcul'};
     case 'attaqueModele': return lancerAttaque(v.bat, o.cle, v.cible) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Attaque refusée.', code:'calcul'};
     case 'defenseModele': return lancerDefenseModele(v.bat, o.cle, v.cible) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Défense refusée.', code:'calcul'};
     case 'repondreInterception': return repondreInterception(camp, o.oui, o.cle) ? fait() : {ok:false, motif:'Réponse refusée.', code:'etat'};

@@ -258,6 +258,16 @@ const Sauvegarde = (() => {
       if(!Number.isInteger(q.gen) || q.gen < 1 || q.gen >= MODELES.length || q.gen !== C.generation + 1) throw new Error('recherche illisible');
       if(typeof q.reste !== 'number' || !(q.reste > 0) || q.reste > MODELES[q.gen].temps) throw new Error('recherche illisible');
     };
+    // Garde-fou en cours (lot IA 4) : seulement sur un laboratoire, pour le niveau qui suit celui du camp, reste de 0
+    // (exclu) à la durée d'un garde-fou, jamais en même temps qu'une recherche.
+    const voirGardeFou = e => {
+      if(e.gardeFou === undefined) return;
+      const q = e.gardeFou, C = r.camps[e.camp];
+      if(e.est !== 'batiment' || !e.def.calcul || e.def.calcul.genre !== 'laboratoire' || !obj(q) || !obj(C) || e.recherche) throw new Error('garde-fou illisible');
+      const acquis = C.gardeFous === undefined ? 0 : C.gardeFous;
+      if(!Number.isInteger(q.niveau) || q.niveau < 1 || q.niveau >= GARDE_FOUS.length || q.niveau !== acquis + 1) throw new Error('garde-fou illisible');
+      if(typeof q.reste !== 'number' || !(q.reste > 0) || q.reste > GARDE_FOUS[q.niveau].temps) throw new Error('garde-fou illisible');
+    };
     // Attaques des modèles (lot IA 3) : effets en cours sur un bâtiment, bornés. arret (black-out) ou retournee (prise de
     // contrôle), jamais les deux, jamais sur un QG : {reste, par}, reste de 0 (exclu) à la plus longue durée possible
     // (durée de la table × le plus fort pare-feu), par = un camp de joueur de la sauvegarde, autre que celui du
@@ -270,13 +280,20 @@ const Sauvegarde = (() => {
         const E = A !== undefined ? A : T;
         const max = (A !== undefined ? Math.max(ATTAQUES.blackout.duree, ATTAQUES.zone.duree) : ATTAQUES.controle.duree)*PARE_FEU.deux;
         if(e.est !== 'batiment' || e.type === 'qg' || (A !== undefined && T !== undefined) || !obj(E)) throw new Error('effet d’attaque illisible');
-        if(typeof E.reste !== 'number' || !(E.reste > 0) || E.reste > max || !campConnu(E.par) || E.par === e.camp) throw new Error('effet d’attaque illisible');
+        // (Lot IA 4 : arrêt dû à un incident du modèle de son propre camp : incident vaut true, par est le camp du
+        // bâtiment, 40 s au plus, seulement pendant l'incident de ce camp. Tout autre valeur d'incident est refusée.)
+        const inc = A !== undefined && obj(A) && A.incident !== undefined;
+        if(inc){
+          const Cb = r.camps[e.camp];
+          if(A.incident !== true || typeof A.reste !== 'number' || !(A.reste > 0) || A.reste > INCIDENT.duree || A.par !== e.camp || !obj(Cb) || Cb.incident === undefined) throw new Error('effet d’attaque illisible');
+        }
+        else if(typeof E.reste !== 'number' || !(E.reste > 0) || E.reste > max || !campConnu(E.par) || E.par === e.camp) throw new Error('effet d’attaque illisible');
         if(T !== undefined && !ATTAQUES.controle.types.includes(e.type)) throw new Error('effet d’attaque illisible');
       }
       if(e.protege !== undefined && (e.est !== 'batiment' || typeof e.protege !== 'number' || !(e.protege > 0)
         || e.protege > Math.max(ATTAQUES.vol.duree, ATTAQUES.brouillage.duree)*PARE_FEU.deux + PROTECTION_ATTAQUE)) throw new Error('protection illisible');
     };
-    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); }); } }
+    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); }); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');
@@ -307,6 +324,11 @@ const Sauvegarde = (() => {
         if(!obj(V) || C.donnees === undefined || !campConnu(V.par) || V.par === id || typeof V.reste !== 'number' || !(V.reste > 0) || V.reste > ATTAQUES.vol.duree*PARE_FEU.deux
           || !Number.isInteger(V.pris) || V.pris < 0 || V.pris >= ATTAQUES.vol.plafond) throw new Error('vol illisible');
       }
+      // Lot IA 4 : dérive (nombre fini de 0 à 100), niveau de garde-fous (entier de 1 à 3), incident (s restantes, de 0
+      // exclu à 40, jauge alors à 100). Jamais sans stock de données.
+      if(C.derive !== undefined && (typeof C.derive !== 'number' || !isFinite(C.derive) || C.derive < 0 || C.derive > DERIVE.max || C.donnees === undefined)) throw new Error('dérive illisible');
+      if(C.gardeFous !== undefined && (!Number.isInteger(C.gardeFous) || C.gardeFous < 1 || C.gardeFous >= GARDE_FOUS.length || C.donnees === undefined)) throw new Error('garde-fou illisible');
+      if(C.incident !== undefined && (typeof C.incident !== 'number' || !(C.incident > 0) || C.incident > INCIDENT.duree || C.donnees === undefined || C.derive !== DERIVE.max)) throw new Error('incident illisible');
       if(C.brouille !== undefined){
         const Q = C.brouille;
         if(!obj(Q) || C.donnees === undefined || !campConnu(Q.par) || Q.par === id || typeof Q.reste !== 'number' || !(Q.reste > 0) || Q.reste > ATTAQUES.brouillage.duree*PARE_FEU.deux) throw new Error('brouillage illisible');
@@ -350,8 +372,10 @@ const Sauvegarde = (() => {
       r = decoder(sv.etat, resoudreStatique, noeuds); controler(r);
       // Sans le réglage, aucun bâtiment d'IA ni stock de données (une sauvegarde modifiée ne doit pas en glisser).
       // (Lot IA 3 : ni effet d'attaque, ni protection, ni recharge, ni vol, ni brouillage.)
-      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && ((e.def && e.def.calcul) || e.arret !== undefined || e.retournee !== undefined || e.protege !== undefined))
-        || Object.keys(r.camps).some(id => { const C = r.camps[id]; return C.donnees !== undefined || C.generation !== undefined || C.rechargesModele !== undefined || C.vol !== undefined || C.brouille !== undefined; })))
+      // (Lot IA 4 : ni dérive, ni garde-fou, ni incident.)
+      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && ((e.def && e.def.calcul) || e.arret !== undefined || e.retournee !== undefined || e.protege !== undefined || e.gardeFou !== undefined))
+        || Object.keys(r.camps).some(id => { const C = r.camps[id]; return C.donnees !== undefined || C.generation !== undefined || C.rechargesModele !== undefined || C.vol !== undefined || C.brouille !== undefined
+          || C.derive !== undefined || C.gardeFous !== undefined || C.incident !== undefined; })))
         throw new Error('bâtiments d’IA sans le réglage');
     }
     catch(err){ throw new Error('Sauvegarde illisible (' + (err && err.message || err) + ').'); }
