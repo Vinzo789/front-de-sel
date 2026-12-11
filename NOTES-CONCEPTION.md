@@ -1922,6 +1922,99 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
+### Lot IA 7 : bâtiments d’IA en ligne (11 décembre 2026, `?v=69`, non publié)
+
+Septième lot des « bâtiments d’IA », programmé avant le lot IA 6 sur l’accord du propriétaire (« ok pour tes
+recommandations », cahier `lot-ia-7-cahier.md`, § 12). Les lots IA 1 à 5 se jouent maintenant **en ligne**, si l’hôte
+coche la case du salon. L’ordinateur ne construit toujours rien de tout cela (lot IA 6).
+
+- **Réglage** : nouvelle variable `calculEnLigne` (même modèle que `galeriesEnLigne` et `brouillardEnLigne`), la case
+  « Bâtiments d’IA » de l’hôte sur les deux écrans de préparation du salon (`caseCalculSalon`, branchée par
+  `brancherCaseGaleriesSalon`), décochée par défaut, texte décidé (`PHRASE_CALCUL_SALON`). Elle part chez les invités
+  par la description du salon et les données de lancement (`reglagesSalon` : champ `calcul` seulement cochée ;
+  `reglagesDuDebut` : booléen vrai seul ; `appliquerReglagesInvite`), et elle est dite dans le texte des réglages et
+  dans le message de début. `calculActif()` lit la case du menu hors ligne et celle du salon en ligne ; quatre lectures
+  directes de `optionCalcul` (vol au déchargement, `tuer`, dessin des arrêts, appel de `majCalcul`) passent maintenant
+  par `calculActif()`. `demarrer` crée le stock de données en ligne seulement si la case du salon est cochée (la case du
+  menu n’y joue aucun rôle, comme avant). `?calcul=1` ne coche que la case du menu ; en mode d’essai `?echo`,
+  `lancerEcho` le lit pour les deux mondes.
+- **Codec** (`reseau.js`) : centrale, laboratoire et centre de données ajoutés **en fin** de table des bâtiments, après
+  le lanceur (indices d’avant inchangés). **Section IA** en fin d’instantané, annoncée par le bit 16 de l’octet de
+  drapeaux de l’en-tête, écrite **entière** à chaque instantané (complet ou différences ; elle ne dépend d’aucune
+  base) : par camp, génération acquise, garde-fous, données, dérive, incident, vol et brouillage subis, délégués
+  cochés, recharges des attaques et défenses, repères de la lecture de la carte ; par bâtiment touché, arrêt (et s’il
+  vient d’un incident), défense retournée, protection, recherche, garde-fou. Sans le réglage : bit à 0, aucun octet,
+  instantanés identiques à ceux d’avant. Durées en dixièmes de seconde.
+- **Chez l’invité** : `appliquerIAInvite` applique la section avec l’instantané qui la porte, en contrôlant tout (camps
+  de joueurs seulement, nombres bornés, durées à 600 s au plus, recherche et garde-fou seulement sur un laboratoire,
+  clés inconnues ignorées) ; un bâtiment d’IA reçu sans le réglage est ignoré (`batimentRecu`).
+- **Ordres** : `rechercherModele`, `attaqueModele`, `defenseModele`, `gardeFou` et `delegue` ont un code réseau
+  (`rechModele`, `attModele`, `defModele`, `gardeFou`, `delegue`, dans `CODES_ORDRES` et `REGLAGES.typesOrdres`) ;
+  l’invité les contrôle avant l’envoi (`envoyerOrdreInvite`, comme le satellite) et l’hôte les revalide. Case du salon
+  décochée : refusés des deux côtés. Les messages (« Laboratoire détruit… », incident, attaques subies) passent par la
+  voie existante des messages par camp. `MOTIF_SANS_ATTAQUES` et `MOTIF_SANS_DELEGUES` ne disent plus « hors ligne ».
+- **Dérive d’un camp tenu par l’ordinateur** (décision du propriétaire) : **gelée en ligne** (`majDerive`, une ligne),
+  puisque personne n’y pose de garde-fou, en attendant le lot IA 6. Hors ligne, rien ne change.
+- **Sauvegarde** : une partie avec bâtiments d’IA se **reprend en ligne** (avant : refusée avec
+  `MOTIF_CALCUL_EN_LIGNE`, qui ne sert plus) ; la case du salon prend la valeur de la sauvegarde (`restaurer`,
+  `demarrerReprise`). Une reprise hors ligne ne touche pas la case du salon.
+- **Menu** : le texte de la case « Bâtiments d’IA » dit « Parties en ligne : au choix de l’hôte, dans le salon. »
+  Guide illustré mis à jour (§ 13, 14, 16, 17).
+
+**Attentes réécrites** (accord du propriétaire : garder ce qu’elles protègent, case du salon décochée, et ajouter
+l’inverse), dans `verif-missions-moteur.js` :
+- `testerSatellites` : le lanceur reste en fin de la table du codec d’avant ; seuls les trois bâtiments d’IA viennent
+  après lui.
+- `testerBatimentsIA` § 1 : table du jeu en ligne inchangée ; table du codec d’avant inchangée, les trois ajoutés à sa fin.
+- § 7 et 9 bis : reprise en ligne **acceptée**, même empreinte, case du salon prise de la sauvegarde ; reprise hors
+  ligne sans effet sur la case ; case du salon cochée, l’hôte crée bien le stock en ligne (attente ajoutée).
+- Recherche, attaque et défense, garde-fou, délégué : chaque ordre **a** un code réseau et se relit à l’identique ;
+  case du salon décochée, l’hôte le refuse et rien n’est prélevé (comme avant) ; cochée, il l’accepte (attente ajoutée
+  pour chacun).
+
+**Vérifié** (11 décembre 2026, navigateur intégré caché, serveur local sans cache du port 8768, pages neuves, `?v=69`) :
+- `testerBatimentsIA()` : **380 / 380** à Port-Calmes (375 avant), **379 / 379** sur la Couronne de Varenne et sur les
+  Gorges de Varsèche (374 avant) ; duel de référence, réglage décoché, **`30e17252`** inchangé.
+- `testerBatimentsIAEnLigne('bia')` (nouveau, page `?echo&calcul=1&perte=0&verif`) : **41 / 41**, dont **9
+  mutations** (section non appliquée, bâtiments absents de la section, case du salon ignorée par la porte, ordre non
+  contrôlé par l’invité, réglage perdu en route, dérive de l’ordinateur non gelée, bâtiment d’IA reçu sans le
+  réglage, section écrite sans le réglage, camp inconnu accepté) : chacune fait échouer son contrôle, qui repasse
+  ensuite. L’essai couvre : la case et la chaîne hôte → invité ; le codec (section complète relue à l’identique,
+  absente sans le réglage, tronquée refusée) ; l’invité construit une centrale, reçoit le laboratoire, recherche G1,
+  lance un black-out sur une caserne de l’hôte, redémarre sa centrale arrêtée, coche un délégué, pose un garde-fou, et
+  voit à chaque fois l’état de l’hôte (données, génération, dérive, recharges, arrêts, protection) ; section forgée
+  bornée ; refus sans le réglage ; dérive de l’ordinateur gelée ; sauvegarde de l’hôte reprise en ligne sans
+  `calcul=1` dans l’adresse (la case vient de la sauvegarde) ; aucun rejet en série.
+- `testerSauvegarde` **33 / 33** ; `testerSatellites` 29 / 29 ; `testerCollecteurs` 14 / 14 ; `testerDeuxCibles` 18 / 18.
+- En ligne : `testerSauvegardeEnLigne` 13 / 13 ; `testerBrouillardEnLigne` 20 / 20 ; `testerDefenseEnLigne` 21 / 21 ;
+  `testerImmeublesEnLigne` 17 / 17 ; `testerReglesEnLigne` 7 / 7 ; `testerConfortEnLigne` 12 / 12.
+  `testerGaleriesEnLigne` 19 / 20 et `testerGrandeCarteEnLigne` 18 / 19 : **mêmes échecs sur la v68 sans ce lot**
+  (copie de `HEAD` extraite et servie à part, puis supprimée) ; voir « Défauts hors du lot ».
+
+**Non vérifié** :
+- Un vrai salon (deux navigateurs, serveurs de messagerie publics) : seulement le mode d’essai `?echo`, qui passe par
+  de vrais salons de `reseau.js` mais dans une seule page.
+- L’écran : volet du navigateur masqué, rien vu à l’œil (fiche du laboratoire de l’invité, case du salon, croix de la
+  carte réduite chez l’invité).
+- Le poids de la section IA n’a pas été mesuré en partie : au plus 48 repères de 6 octets par camp qui a la lecture de
+  la carte, 10 fois par seconde.
+- Les bâtiments d’IA en ligne sur la grande carte à huit camps.
+
+**Choix faits sans le propriétaire, à valider** :
+1. Durées reçues bornées à 600 s chez l’invité (la plus longue du jeu : 240 s de recharge).
+2. Les cases de délégués reçues ne sont contrôlées que dans leur forme (l’invité ne fait qu’afficher ; l’hôte décide).
+3. Une reprise hors ligne ne touche pas la case du salon ; une reprise en ligne la règle d’après la sauvegarde.
+4. Le menu dit « Parties en ligne : au choix de l’hôte, dans le salon. », comme les autres cases.
+
+**Défauts hors du lot** (notés, non corrigés ; présents sur la v68) :
+- `testerGaleriesEnLigne`, « lot B : hôte payé 800 » : l’hôte mesure 750 (50 de moins, sans doute un déchargement de
+  collecteur pendant la mesure) : deux fois sur la v69 et une fois sur la v68. Un passage avec 5 % de pertes simulées
+  (page sans `perte=0`) a échoué ailleurs (un missile de galerie non recréé chez l’invité), non reproduit sans pertes.
+- `testerGrandeCarteEnLigne`, « capture : propriétaire I… » : le message de capture n’arrive pas chez l’invité dans le
+  temps de l’essai (`capture: null, messages: []`). Même échec sur la v68.
+- Un ordre de construction de l’invité qui manque d’un bâtiment requis (centrale sans usine) part avec « envoyé » et
+  n’est refusé que par l’hôte (contrôle local absent pour la construction ; comportement d’avant).
+
 ### Lot IA 5 : délégués des modèles (11 décembre 2026, `?v=68`, non publié)
 
 Cinquième lot des « bâtiments d’IA » (synthèse § 5), sur l’accord du propriétaire (« on peut lancer le lot 5 »), avec
