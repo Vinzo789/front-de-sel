@@ -353,7 +353,8 @@ Object.defineProperty(BATIMENTS, 'lanceur', {enumerable:false, value:{nom:'Lance
 // Une entité est-elle un lanceur de satellites ? (fonction pure ; toujours fausse sans lanceur)
 function estLanceur(e){ return !!(e && e.def && e.def.satellite); }
 // Bâtiments d'IA, lot 1 (9 décembre 2026, `?v=61`, synthèse approuvée par le propriétaire le 9 décembre 2026) : centrale,
-// laboratoire d'IA, centre de données. Option d'escarmouche HORS LIGNE « Bâtiments d'IA », décochée par défaut
+// laboratoire d'IA, centre de données. Option d'escarmouche « Bâtiments d'IA », décochée par défaut (en ligne depuis le
+// lot IA 7 : case de l'hôte dans le salon, calculEnLigne)
 // (calculActif). Dans le code, le radical est « calcul » (et non « IA », qui désigne déjà l'ordinateur : etatIA,
 // camps[x].ia…). Mêmes bâtiments pour les deux camps, un seul modèle 3D chacun aux couleurs du camp. Déclarés NON
 // ÉNUMÉRABLES comme le lanceur : Object.keys(BATIMENTS), donc les tables du jeu en ligne (tablesReseau, batimentsCodec),
@@ -1186,6 +1187,8 @@ function crediterDestruction(c, auteur){
 // Un bâtiment d'IA consommateur est-il en service en ce moment ? (lecture seule)
 function enServiceCalcul(b){ return !!(b && b.def.calcul && b.def.calcul.genre !== 'centrale' && !b.enCours && !b.mort && bilanElectricite(b.camp).servis.has(b.id)); }
 // Refus d'une reprise en ligne (sauvegarde.js) : le jeu en ligne ne connaît pas ces bâtiments.
+// (Ne sert plus depuis le lot IA 7, 11 décembre 2026 : une partie avec bâtiments d'IA se reprend aussi en ligne. Gardé
+// tel quel pour mémoire ; aucun code ne le lit.)
 const MOTIF_CALCUL_EN_LIGNE = 'Cette partie utilise les bâtiments d’IA, qui ne se jouent pas en ligne : reprenez-la hors ligne.';
 // Nombre de consommateurs à l'arrêt par camp au pas précédent (pour ne prévenir le camp qu'au changement). Hors de
 // l'état de la partie (pas sauvegardé) : après une reprise, l'avis peut revenir une fois.
@@ -1273,7 +1276,8 @@ function ligneEtatLaboratoire(b, B){
   return 'En service · modèle : ' + (B.generation < B.acquise ? 'G' + B.generation + ' sur G' + B.acquise + ' (courant)' : nomGeneration(B.generation)) + rech;
 }
 // =====================================================================
-//  Lot IA 3 (10 décembre 2026, `?v=65`, synthèse § 4) : attaques et défenses des modèles. HORS LIGNE, derrière le
+//  Lot IA 3 (10 décembre 2026, `?v=65`, synthèse § 4) : attaques et défenses des modèles. (Hors ligne jusqu'au lot IA 7,
+//  en ligne depuis, case du salon.) Derrière le
 //  réglage « Bâtiments d'IA ». Lancées depuis le laboratoire d'IA ; c'est la génération EN SERVICE qui compte.
 //  L'ordinateur n'en lance aucune dans ce lot (lot IA 6), mais il les subit.
 //  État, créé seulement quand une attaque est lancée et retiré à la fin (une partie sans attaque se sauvegarde comme
@@ -1633,7 +1637,8 @@ function modeleViseeValide(){
   return !!(b && !b.mort && b.camp === campLocal() && selection.includes(b));
 }
 // =====================================================================
-//  Lot IA 4 (11 décembre 2026, `?v=66`, synthèse § 3) : dérive des modèles et garde-fous. HORS LIGNE, derrière le
+//  Lot IA 4 (11 décembre 2026, `?v=66`, synthèse § 3) : dérive des modèles et garde-fous. (Hors ligne jusqu'au lot IA 7,
+//  en ligne depuis, case du salon ; en ligne, dérive gelée pour un camp tenu par l'ordinateur.) Derrière le
 //  réglage « Bâtiments d'IA ». Pas la « version forte » (le modèle qui devient un camp).
 //  Jauge de dérive de 0 à 100 par camp. Elle monte avec le modèle EN SERVICE (G2 : +2 par minute, G3 : +5 ; G1 : rien)
 //  et à chaque attaque lancée (champ derive de ATTAQUES, +5 à +12). Garde-fous : trois niveaux, posés au laboratoire
@@ -1808,7 +1813,8 @@ function aideGardeFou(n){
     + Math.round(REDUCTION_GARDE_FOU*100) + ' % des hausses de la dérive (modèle en service et attaques). Laboratoire détruit : le garde-fou en cours est perdu, les niveaux posés restent.';
 }
 // =====================================================================
-//  Lot IA 5 (11 décembre 2026, `?v=68`, synthèse § 5) : délégués des modèles. HORS LIGNE, derrière le réglage
+//  Lot IA 5 (11 décembre 2026, `?v=68`, synthèse § 5) : délégués des modèles. (Hors ligne jusqu'au lot IA 7, en ligne
+//  depuis, case du salon.) Derrière le réglage
 //  « Bâtiments d'IA ». Règles proposées par l'auteur du lot et validées par le propriétaire le 11 décembre 2026
 //  (« ok pour tes propositions ») :
 //    - quatre délégués, chacun à cocher dans la fiche du laboratoire, DÉCOCHÉS au départ, compris dans le prix de la
@@ -2491,7 +2497,8 @@ function batimentsConstructibles(F){
   // Lanceur de satellites (décembre 2026) : en dernier, seulement brouillard de guerre coché (demande du
   // propriétaire : absent de la barre quand l'option est décochée) ; la liste d'avant ne change pas.
   if(F.galerie && brouillardActif()) liste.push('lanceur');
-  // Bâtiments d'IA (9 décembre 2026, lot 1) : en fin de liste, seulement l'option cochée (hors ligne). Ils sont montrés
+  // Bâtiments d'IA (9 décembre 2026, lot 1) : en fin de liste, seulement l'option cochée (calculActif ; en ligne, la case
+  // du salon depuis le lot IA 7). Ils sont montrés
   // dans l'onglet « IA » de la barre, pas dans l'onglet Bâtiments (elementsOnglet).
   if(F.galerie && calculActif()) liste.push(...TYPES_CALCUL);
   return liste;
@@ -12224,7 +12231,8 @@ function initInterfaceGaleries(params){
   const k = el('modeBrouillard');
   if(k){ k.checked = optionBrouillard; k.onchange = () => { optionBrouillard = k.checked; }; }
   const x = el('explBrouillardIA'); if(x) x.textContent = phraseBrouillardIA();
-  // Bâtiments d'IA (9 décembre 2026) : même principe (?calcul=1), hors ligne seulement (aucune case dans le salon).
+  // Bâtiments d'IA (9 décembre 2026) : même principe (?calcul=1), case du menu seulement : en ligne, c'est la case du
+  // salon (calculEnLigne, lot IA 7) qui compte ; ?calcul=1 ne la coche pas (lancerEcho la lit en mode d'essai).
   if(params.get('calcul') === '1') optionCalcul = true;
   const q = el('modeCalcul');
   if(q){ q.checked = optionCalcul; q.onchange = () => { optionCalcul = q.checked; }; }
@@ -15398,8 +15406,8 @@ function demarrerHote(S, liste, publics, reprise){
   surprise.demandee = false;   // mode Surprises : solo seulement
   for(const k of publics) pseudosEnLigne[k.id] = k.pseudo || null;
   let vueReprise = null;
-  // Option « enLigne » (10 décembre 2026) : modeReseau n'est posé qu'après ; sans lui, les bâtiments d'IA (hors ligne
-  // seulement) se croyaient hors ligne le temps du démarrage ou de la reprise.
+  // Option « enLigne » (10 décembre 2026) : modeReseau n'est posé qu'après ; sans lui, les bâtiments d'IA se croyaient
+  // hors ligne le temps du démarrage ou de la reprise (lot IA 7 : demarrer et restaurer lisent alors la case du salon).
   if(reprise) vueReprise = Sauvegarde.poserReprise(reprise, {campLocal:S.camp, tenus:liste.filter(k => !k.ia).map(k => k.id), enLigne:true});
   else demarrer(liste[0].faction, liste.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:k.ia})), {campLocal:S.camp, enLigne:true});
   modeReseau = 'hote'; roleMonde = 'hote';

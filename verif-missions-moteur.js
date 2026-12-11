@@ -9355,12 +9355,14 @@ async function testerBatimentsIAEnLigne(cle){
     if(!pilote || !echo.pret || !mondes) return;
     try { for(let k = 0; k < du; k++) pasEcho(0.05); } catch(e){ if(erreursPas.length < 3) erreursPas.push(e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
   });
-  const ce0 = calculEnLigne;
+  // Case du menu décochée pendant tout l'essai (relecture du 11 décembre 2026) : ?calcul=1 coche aussi celle du menu, et un
+  // vrai hôte n'a que la case du salon ; un chemin qui lirait encore la case du menu en ligne échouerait ici.
+  const ce0 = calculEnLigne, oc0 = optionCalcul; optionCalcul = false;
   try {
     verdict('la partie d’essai avance (4 s de jeu)', await attendre(() => dansH(() => temps) > 4 && invite.index.size > 0, 60));
     // 1. Réglages du salon.
-    verdict('réglage de l’hôte transmis : bâtiments d’IA actifs chez l’hôte et chez l’invité, stock de données de chaque camp chez les deux',
-      calculEnLigne === true && dansH(() => calculActif() && campsEnJeu().every(id => camps[id].donnees === 0 || camps[id].donnees > 0)) === true && calculActif() === true
+    verdict('réglage de l’hôte transmis (case du menu décochée) : bâtiments d’IA actifs chez l’hôte et chez l’invité, stock de données de chaque camp chez les deux',
+      optionCalcul === false && calculEnLigne === true && dansH(() => calculActif() && campsEnJeu().every(id => camps[id].donnees === 0 || camps[id].donnees > 0)) === true && calculActif() === true
       && CAMPS_JOUEURS.filter(id => camps[id] && !camps[id].elimine && campsEnJeu().includes(id)).every(id => typeof camps[id].donnees === 'number'));
     { const ce = calculEnLigne; let R1, R0, D1, D0, Dx, A1, A0, h1, h0;
       try {
@@ -9375,6 +9377,23 @@ async function testerBatimentsIAEnLigne(cle){
         {R1, R0, D1, D0, Dx, A1, A0});
       verdict('salon : texte des réglages et message de début disent « bâtiments d’IA » seulement cochée',
         /bâtiments d’IA : oui/.test(texteReglages(reglagesDuDebut({calcul:true}))) && !/IA/.test(texteReglages(reglagesDuDebut({}))) && /bâtiments d’IA/.test(messageReglagesEnLigne(reglagesDuDebut({calcul:true})) || '')); }
+    // Vrai salon de reseau.js (sur le modèle de testerConfortEnLigne) : l'écran de l'hôte, la case, et ce que l'invité reçoit.
+    { const av = {salon:enLigne.salon, vue:enLigne.vue, ce:calculEnLigne, config:enLigne.config}; let H2 = null, I2 = null; const det = {};
+      try {
+        calculEnLigne = true;
+        H2 = await Reseau.creerSalon({versionJeu:VERSION_FICHIERS, carte:CARTE.id, emplacements:[{camp:'J', equipe:1, type:'humain', faction:'halden'}, {camp:'I', equipe:2, type:'humain', faction:'karsk'}],
+          siegeHote:0, pseudonyme:'Hôte', placesLibres:'ferme', extra:reglagesSalon()});
+        I2 = await Reseau.rejoindre(H2.code, 'Invité', {versionJeu:VERSION_FICHIERS, memoriser:false});
+        det.recu1 = reglagesDuDebut(I2.description() && I2.description().extra).calcul === true;
+        enLigne.config = configSalonDefaut(); enLigne.salon = H2; enLigne.vue = 'heberger'; rendreSalon();   // (la configuration que pose le bouton « Héberger »)
+        const c = el('salonCalcul'); det.case = !!c; det.cochee = !!c && c.checked === true; det.texte = !!c && c.parentElement.textContent.includes(PHRASE_CALCUL_SALON);
+        const change = new Promise(ok => { let f = false; I2.on('description', d => { if(!f && d && d.extra && !('calcul' in d.extra)){ f = true; ok(true); } }); setTimeout(() => { if(!f){ f = true; ok(false); } }, 15000); });
+        if(c){ c.checked = false; c.dispatchEvent(new Event('change')); }
+        det.decoche = calculEnLigne === false; det.recu0 = await change;
+      } catch(e){ det.err = e.message; }
+      finally { try { if(I2) await I2.quitter(); } catch(e){} try { if(H2) await H2.fermer(); } catch(e){} Object.assign(enLigne, {salon:av.salon, vue:av.vue, config:av.config}); calculEnLigne = av.ce; }
+      verdict('vrai salon : l’écran de l’hôte montre la case « Bâtiments d’IA » cochée, avec son texte ; l’invité lit « calcul » dans la description ; décochée, calculEnLigne passe à faux et l’invité reçoit des réglages sans « calcul »',
+        det.recu1 && det.case && det.cochee && det.texte && det.decoche && det.recu0 && !det.err, det); }
     // 2. Codec.
     { const T = Reseau.Codec.types(), B = T && T.batiments;
       verdict('codec : centrale, laboratoire et centre de données en fin de table, après le lanceur (indices d’avant inchangés)',
@@ -9535,7 +9554,7 @@ async function testerBatimentsIAEnLigne(cle){
     verdict('la partie reprise continue d’avancer', await attendre(() => dansH(() => temps) > Ta + 3, 30));
     verdict('aucun rejet en série chez l’invité', invite.resynchros === 0, {resynchros:invite.resynchros, rejetes:invite.rejetes});
   } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
-  arretPilote(); echo.piloteExterne = false;
+  arretPilote(); echo.piloteExterne = false; optionCalcul = oc0; calculEnLigne = ce0;
   verdict('aucune erreur pendant les pas de jeu', !erreursPas.length, erreursPas);
   return finir();
 }

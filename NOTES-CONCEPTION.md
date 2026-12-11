@@ -1975,11 +1975,14 @@ l’inverse), dans `verif-missions-moteur.js` :
 **Vérifié** (11 décembre 2026, navigateur intégré caché, serveur local sans cache du port 8768, pages neuves, `?v=69`) :
 - `testerBatimentsIA()` : **380 / 380** à Port-Calmes (375 avant), **379 / 379** sur la Couronne de Varenne et sur les
   Gorges de Varsèche (374 avant) ; duel de référence, réglage décoché, **`30e17252`** inchangé.
-- `testerBatimentsIAEnLigne('bia')` (nouveau, page `?echo&calcul=1&perte=0&verif`) : **41 / 41**, dont **9
+- `testerBatimentsIAEnLigne('bia')` (nouveau, page `?echo&calcul=1&perte=0&verif`) : **42 / 42**, dont **9
   mutations** (section non appliquée, bâtiments absents de la section, case du salon ignorée par la porte, ordre non
   contrôlé par l’invité, réglage perdu en route, dérive de l’ordinateur non gelée, bâtiment d’IA reçu sans le
   réglage, section écrite sans le réglage, camp inconnu accepté) : chacune fait échouer son contrôle, qui repasse
-  ensuite. L’essai couvre : la case et la chaîne hôte → invité ; le codec (section complète relue à l’identique,
+  ensuite. Tout l’essai tourne **case du menu décochée** (`?calcul=1` coche aussi celle du menu ; un vrai hôte n’a
+  que celle du salon). L’essai couvre : la case et la chaîne hôte → invité ; un **vrai salon** de `reseau.js` dans la
+  page (écran de l’hôte rendu avec la case cochée et son texte, l’invité lit « calcul » ; case décochée, il reçoit des
+  réglages sans « calcul ») ; le codec (section complète relue à l’identique,
   absente sans le réglage, tronquée refusée) ; l’invité construit une centrale, reçoit le laboratoire, recherche G1,
   lance un black-out sur une caserne de l’hôte, redémarre sa centrale arrêtée, coche un délégué, pose un garde-fou, et
   voit à chaque fois l’état de l’hôte (données, génération, dérive, recharges, arrêts, protection) ; section forgée
@@ -1992,10 +1995,11 @@ l’inverse), dans `verif-missions-moteur.js` :
   (copie de `HEAD` extraite et servie à part, puis supprimée) ; voir « Défauts hors du lot ».
 
 **Non vérifié** :
-- Un vrai salon (deux navigateurs, serveurs de messagerie publics) : seulement le mode d’essai `?echo`, qui passe par
-  de vrais salons de `reseau.js` mais dans une seule page.
-- L’écran : volet du navigateur masqué, rien vu à l’œil (fiche du laboratoire de l’invité, case du salon, croix de la
-  carte réduite chez l’invité).
+- Un vrai salon entre deux navigateurs (serveurs de messagerie publics) : seulement de vrais salons de `reseau.js`
+  dans une seule page (mode d’essai `?echo`, et l’écran de l’hôte rendu par l’essai).
+- L’écran : volet du navigateur masqué, rien vu à l’œil (fiche du laboratoire de l’invité, croix de la carte réduite
+  chez l’invité) ; la case du salon n’est vérifiée que dans le code HTML rendu.
+- Relecture indépendante par Fable 5.2 : voir plus bas si elle a été faite.
 - Le poids de la section IA n’a pas été mesuré en partie : au plus 48 repères de 6 octets par camp qui a la lecture de
   la carte, 10 fois par seconde.
 - Les bâtiments d’IA en ligne sur la grande carte à huit camps.
