@@ -3022,6 +3022,115 @@ function critereContreTir(m){
   return m.mort && m.coups.every(c => c.camp === 'I' && c.t < m.t0 + m.duree) && Math.abs(total - m.pvAvant) < 0.01;
 }
 window.critereContreTir = critereContreTir;
+// Tir de Karsk en deux cibles (11 décembre 2026, demande du propriétaire : « que le joueur puisse tirer ces missiles
+// séparément », réglé en « deux cibles, une ouverture »). Lancer depuis ?verif : avecGraine(7, () => testerDeuxCibles()).
+// Rend {verdicts, reussis, echecs}. Mutations comprises : chaque vérification qui doit prouver un écart est doublée
+// d'une scène témoin (sans seconde cible) qui montre le comportement d'avant.
+function testerDeuxCibles(){
+  if(MISSION) return {reussis:'0 / 1', echecs:[{nom:'page', ok:false, detail:'depuis ?verif'}]};
+  window.enregistrerVictoire = () => {};
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  const DT = 0.05, pas = s => { for(let k = 0; k < Math.round(s/DT); k++) miseAJour(DT); };
+  const qg = id => ents.find(e => e.camp === id && e.type === 'qg' && !e.mort);
+  const orig = {effet:window.effet};
+  let marques = null;   // marqueurs au sol des missiles de galerie, dans l'ordre de départ
+  window.effet = function(type, p){ if(marques && type === 'marqueur' && p && p.pouvoir === 'galerie') marques.push({x:p.x, y:p.y}); return orig.effet.apply(this, arguments); };
+  const optAvant = optionGaleries, modeAvant = mode, selAvant = selection;
+  // Scène : J (Karsk, joueur local) a un Terrier terminé, avec n missiles prêts (et un lourd si lourd) ; I (Halden) en face.
+  const scene = (n, lourd) => {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer('karsk', [{id:'J', faction:'karsk', equipe:'A', ia:false}, {id:'I', faction:'halden', equipe:'B', ia:true, niveau:'facile'}]);
+    for(const id of campsEnJeu()) if(camps[id].ia) etatIA(id).active = false;
+    camps.J.reserves = 20000;
+    const q = qg('J'), p = trouverEmplacement('terrier', q), b = creerBatiment('terrier', 'J', p.c, p.r, true);
+    b.gal.stock = n; if(lourd) b.gal.lourd = 1;
+    marques = [];
+    return b;
+  };
+  // Deux points loin l'un de l'autre, dans la carte, loin du Terrier.
+  const A = {x:LARG*0.30, y:HAUT*0.30}, B = {x:LARG*0.70, y:HAUT*0.62};
+  const pres = (m, P, d) => Math.hypot(m.x - P.x, m.y - P.y) <= d;
+  try {
+    optionGaleries = true;
+    const disp = BATIMENTS.terrier.galerie.dispersion;
+    // 1. Deux cibles : une seule ouverture, un missile près de chaque point.
+    { const b = scene(2), r0 = camps.J.reserves;
+      const res = executerOrdre('J', {type:'tirGalerie', id:b.id, x:A.x, y:A.y, x2:B.x, y2:B.y});
+      const t0 = b.gal.t0, ouvert = b.gal.n, paye = r0 - camps.J.reserves;
+      let ouvertures = 0, avant = null;
+      for(let k = 0; k < Math.round(CYCLE_GALERIE.duree/DT) + 10; k++){ miseAJour(DT); if(b.gal.t0 !== null && b.gal.t0 !== avant) ouvertures++; avant = b.gal.t0; }
+      verdict('deux cibles : ordre accepté, une seule ouverture, deux missiles engagés, rien de payé au tir', res.ok && t0 !== null && ouvert === 2 && ouvertures === 1 && paye === 0, {res, t0, ouvert, ouvertures, paye});
+      verdict('deux cibles : premier missile près du premier point, second près du second (dispersion ' + disp + ' px)', marques.length === 2 && pres(marques[0], A, disp + 0.5) && pres(marques[1], B, disp + 0.5), marques);
+      verdict('deux cibles : galerie refermée et vide, plus de seconde cible en mémoire', b.gal.t0 === null && b.gal.stock === 0 && b.gal.cx2 === undefined, {t0:b.gal.t0, stock:b.gal.stock, cx2:b.gal.cx2}); }
+    // 2. Témoin : sans seconde cible, les deux missiles vont au même point (comportement d'avant).
+    { const b = scene(2);
+      executerOrdre('J', {type:'tirGalerie', id:b.id, x:A.x, y:A.y}); pas(CYCLE_GALERIE.duree + 0.5);
+      verdict('témoin, une seule cible : les deux missiles près du même point', marques.length === 2 && marques.every(m => pres(m, A, disp + 0.5)), marques); }
+    // 3. Un seul missile prêt : la seconde cible est ignorée, le missile vise le premier point.
+    { const b = scene(1);
+      const res = executerOrdre('J', {type:'tirGalerie', id:b.id, x:A.x, y:A.y, x2:B.x, y2:B.y}); const cx2 = b.gal.cx2;
+      pas(CYCLE_GALERIE.duree + 0.5);
+      verdict('un seul missile prêt : tir accepté, un missile, vers le premier point', res.ok && cx2 === undefined && marques.length === 1 && pres(marques[0], A, disp + 0.5), {res, cx2, marques}); }
+    // 4. Missile lourd chargé : seconde cible ignorée.
+    { const b = scene(0, true);
+      const res = executerOrdre('J', {type:'tirGalerie', id:b.id, x:A.x, y:A.y, x2:B.x, y2:B.y}); const cx2 = b.gal.cx2, lourd = b.gal.cycleLourd;
+      pas(CYCLE_GALERIE.duree + 0.5);
+      const dl = BATIMENTS.terrier.galerie.lourd.dispersion || 0;
+      verdict('missile lourd : tir accepté, seconde cible ignorée, un seul missile vers le premier point', res.ok && lourd === true && cx2 === undefined && marques.length === 1 && pres(marques[0], A, dl + 0.5), {res, cx2, lourd, marques}); }
+    // 5. Seconde cible fausse : refus, et rien de changé (missiles, ouverture, réserves).
+    for(const [nom, o] of [['hors de la carte', {x2:LARG + 50, y2:B.y}], ['coordonnée manquante', {x2:B.x}], ['pas un nombre', {x2:'12', y2:B.y}]]){
+      const b = scene(2), r0 = camps.J.reserves;
+      const res = executerOrdre('J', Object.assign({type:'tirGalerie', id:b.id, x:A.x, y:A.y}, o));
+      verdict('seconde cible ' + nom + ' : refusée, rien engagé', !res.ok && res.code === 'coordonnees' && b.gal.t0 === null && b.gal.stock === 2 && camps.J.reserves === r0, {res, t0:b.gal.t0, stock:b.gal.stock});
+    }
+    // 6. Ordre réseau : la seconde cible passe dans les deux sens (codage générique des champs simples).
+    { const o = {type:'tirGalerie', id:12, x:A.x, y:A.y, x2:B.x, y2:B.y}, m = ordreVersReseau(o), r = ordreDepuisReseau(JSON.parse(JSON.stringify(m)));
+      verdict('réseau : x2 et y2 transmis tels quels', r && r.type === 'tirGalerie' && r.x2 === B.x && r.y2 === B.y && r.x === A.x, {m, r}); }
+    // 7. Sauvegarde pendant le cycle (avant le second départ) : la seconde cible survit au chargement.
+    { const b = scene(2);
+      executerOrdre('J', {type:'tirGalerie', id:b.id, x:A.x, y:A.y, x2:B.x, y2:B.y});
+      pas(CYCLE_GALERIE.departs[0] + 0.3);
+      const texte = JSON.stringify(Sauvegarde.capturer('essai')), n0 = marques.length;
+      Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true;
+      const b2 = ents.find(e => e.type === 'terrier' && e.camp === 'J' && !e.mort);
+      marques = [];
+      pas(CYCLE_GALERIE.duree - CYCLE_GALERIE.departs[0]);
+      verdict('sauvegarde entre les deux départs : le second missile part bien vers le second point après le chargement', n0 === 1 && b2 && marques.length === 1 && pres(marques[0], B, disp + 0.5), {n0, marques}); }
+    // 8. Souvenir (brouillard) : la seconde cible n'y figure pas.
+    { const b = scene(2);
+      executerOrdre('J', {type:'tirGalerie', id:b.id, x:A.x, y:A.y, x2:B.x, y2:B.y});
+      const s = souvenirDe(b);
+      verdict('souvenir d’une galerie : ni première ni seconde cible', s.gal.cx === 0 && s.gal.cx2 === undefined && b.gal.cx2 === B.x, {cx:s.gal.cx, cx2:s.gal.cx2}); }
+    // 9. Visée à la souris : premier clic = rien de tiré ; second clic loin = deux cibles ; second clic au même endroit
+    //    = un seul point ; Échap après le premier clic = rien de tiré.
+    { const b = scene(2); selection = [b];
+      commencerViseeGalerie(b.id); const enVisee = mode && mode.type === 'galerie';
+      tirerGalerieVers(A.x, A.y); const apres1 = {t0:b.gal.t0, p1:mode && mode.p1};
+      tirerGalerieVers(B.x, B.y);
+      verdict('souris : le premier clic ne tire rien et garde le point ; le second tire, vers les deux points', enVisee && apres1.t0 === null && apres1.p1 && apres1.p1.x === A.x && b.gal.t0 !== null && b.gal.cx === A.x && b.gal.cx2 === B.x && mode === null, {enVisee, apres1, cx:b.gal.cx, cx2:b.gal.cx2, mode}); }
+    { const b = scene(2); selection = [b];
+      commencerViseeGalerie(b.id); tirerGalerieVers(A.x, A.y); tirerGalerieVers(A.x + 10, A.y - 8);
+      verdict('souris : second clic dans le rayon d’impact du premier = les deux au même point (pas de seconde cible)', b.gal.t0 !== null && b.gal.cx === A.x && b.gal.cx2 === undefined, {cx:b.gal.cx, cx2:b.gal.cx2}); }
+    { const b = scene(2); selection = [b];
+      commencerViseeGalerie(b.id); tirerGalerieVers(A.x, A.y); mode = null;   // Échap et clic droit font mode = null
+      pas(1);
+      verdict('souris : annuler après le premier clic = rien de tiré', b.gal.t0 === null && b.gal.stock === 2, {t0:b.gal.t0, stock:b.gal.stock}); }
+    { const b = scene(1); selection = [b];
+      commencerViseeGalerie(b.id); tirerGalerieVers(A.x, A.y);
+      verdict('souris, un seul missile prêt : un seul clic suffit (tir immédiat)', b.gal.t0 !== null && mode === null, {t0:b.gal.t0, mode}); }
+    { const b = scene(2); b.gal.lourd = 1; selection = [b];
+      commencerViseeGalerie(b.id); tirerGalerieVers(A.x, A.y);
+      verdict('souris, lourd chargé : un seul clic suffit (tir immédiat du lourd)', b.gal.t0 !== null && b.gal.cycleLourd === true && mode === null, {t0:b.gal.t0, mode}); }
+    { const h = BATIMENTS.aiguille;
+      verdict('Halden (Aiguille, un lanceur) : jamais de visée en deux temps', h && h.galerie.lanceurs === 1 && !viseeDeuxCibles({def:h, gal:{stock:3, lourd:0}}), h && h.galerie); }
+  } catch(err){
+    verdict('essai sans erreur', false, err.message + ' | ' + String(err.stack || '').split('\n').slice(1, 3).join(' | '));
+  } finally {
+    Object.assign(window, orig); marques = null;
+    optionGaleries = optAvant; mode = modeAvant; selection = selAvant;
+  }
+  return {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)};
+}
 function testerGaleries(quoi, numero){
   if(MISSION) return [{nom:'page', ok:false, detail:'testerGaleries se lance depuis la page d’escarmouche (?verif), pas depuis une mission'}];
   window.enregistrerVictoire = () => {};

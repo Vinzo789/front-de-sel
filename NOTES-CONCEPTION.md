@@ -3943,8 +3943,42 @@ Le propriétaire signalait des collecteurs « qui restent immobiles » et « se 
   défaut (mesuré : 850 livrés et un collecteur figé, contre 1 550 et aucun).
 - **Parties de référence** : duel `e396da9d` inchangé ; n° 0 `e2edc1b6`, n° 1 `1538109b`, n° 3 `a717905d`
   inchangées. **Deux changent**, parce que la règle débloque aussi des collecteurs d'ordinateurs : n° 2 (galeries,
-  graine 31) devient `f9b37220` (un collecteur de J retenu à 37 px du QG par une dépanneuse ennemie, à 855 s) ;
-  n° 4 (Couronne, huit camps) devient `2b52421f`. Vérifié : avec la règle neutralisée (`duree: Infinity`),
-  la n° 4 redonne exactement `b1f94d92`.
+  graine 31) devient `b4db44b9` ; n° 4 (Couronne, huit camps) devient `2b52421f`. Vérifié : avec la règle
+  neutralisée (`duree: Infinity`), la n° 4 redonne exactement `b1f94d92`. (Correction : la première version de cette
+  note donnait `f9b37220` pour la n° 2 ; cette valeur avait été mesurée avec une portée d'essai de 80 px, abandonnée
+  avant le commit. Toutes les valeurs ci-dessus ont été remesurées avec la portée finale de 48 px.)
 - `testerSauvegarde` : 33 réussis. Les deux champs ajoutés à l'ordre de récolte (`bd`, `bt`) sont facultatifs : une
   sauvegarde plus ancienne se charge et les crée au premier pas.
+
+## Karsk : deux missiles, deux cibles, une ouverture (11 décembre 2026, v67, non publié)
+
+Demande du propriétaire : « que le joueur puisse tirer ces missiles séparément ». Choix du propriétaire parmi trois
+propositions : **« Deux cibles, une ouverture »** (une seule ouverture, 19,5 s de vulnérabilité, un point d'impact par
+missile).
+
+- **Ordre** : `tirGalerie {id, x, y, x2?, y2?}`. La seconde cible est facultative ; donnée, elle doit être deux nombres
+  dans la carte, sinon l'ordre est refusé (code `coordonnees`) et rien n'est engagé. Ignorée pour un missile lourd et
+  quand un seul missile part (un seul prêt, ou l'Aiguille de Halden, à un lanceur).
+- **Moteur** : `g.cx2 / g.cy2` n'existent que pendant un cycle à deux cibles (effacés à la fermeture) ; le second
+  départ les vise, avec la même dispersion qu'avant. Le souvenir d'une galerie (brouillard) n'en garde rien.
+- **Souris** : avec deux missiles prêts et pas de lourd, le premier clic pose la cible du premier missile (cercle plein)
+  et ne tire rien ; le second clic tire. **Second clic dans le rayon d'impact du premier : les deux missiles au même
+  point**, comme avant. Clic droit ou Échap après le premier clic : tout est annulé, rien n'est tiré.
+  *Écart avec ce qui avait été annoncé au propriétaire, à valider* : il était prévu « Échap = salve sur le premier
+  point » ; Échap annule finalement, comme partout ailleurs dans le jeu, pour qu'aucune touche d'annulation ne tire un
+  missile payé et irréversible. La salve sur un point se fait en cliquant deux fois au même endroit.
+- **En ligne** : aucun changement de `reseau.js` : les champs simples d'un ordre passent déjà tels quels (16 au plus) ;
+  vérifié par l'aller-retour `ordreVersReseau` / `ordreDepuisReseau`. **Non vérifié** : une vraie partie en ligne
+  (`?echo`), ni l'affichage chez un invité.
+- **Ordinateur** : inchangé (il tire toujours sa salve sur un seul point).
+- **Sauvegarde** : la seconde cible d'un cycle en cours survit au chargement (essai : sauvegarde entre les deux
+  départs, le second missile part bien vers le second point).
+- **Essais** : `testerDeuxCibles` (nouveau, 18 / 18) ; deux mutations volontaires (le moteur ignore la seconde cible ;
+  la visée ne fait plus de premier clic) font chacune échouer deux vérifications. `testerGaleries` 75 / 75,
+  `testerCollecteurs` 14 / 14, `testerSauvegarde` 33. Parties de référence identiques à celles de la section
+  précédente (duel `e396da9d`, n° 0 `e2edc1b6`, n° 1 `1538109b`, n° 2 `b4db44b9`, n° 3 `a717905d`) ; la n° 2 donne la
+  même empreinte avec et sans ce changement.
+- **Guide** : § 10, une phrase ajoutée (source et fichier publié), sans nouvelle capture d'écran.
+- **Vu à l'écran** (navigateur intégré, `?verif`, partie Karsk à Port-Calmes) : après le premier clic, cercle plein
+  sur la première cible, cercle en pointillés sous la souris, message « Cible du second missile ». Non vu : le tir
+  lui-même à l'écran, ni l'écran 1280 × 720.

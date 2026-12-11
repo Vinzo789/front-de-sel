@@ -288,7 +288,7 @@ const BATIMENTS = {
     // 1er décembre, 330 avant) ; lourd 2 500 (1 800 avant). Demandes du propriétaire.)
     galerie:{lanceurs:2, coutMissile:220, tempsMissile:60, degats:900, rayon:95, dispersion:45,
       lourd:{cout:800, temps:220, degats:2500, rayon:160, dispersion:30, vol:8}},
-    desc:'Propre à Karsk. Galerie enterrée : une salve de deux missiles, ou un lourd, n’importe où. Fermée, intouchable ; vulnérable 19,5 s à chaque tir. Jamais réparée.'},
+    desc:'Propre à Karsk. Galerie enterrée : une salve de deux missiles, sur un même point ou deux, ou un lourd, n’importe où. Fermée, intouchable ; vulnérable 19,5 s à chaque tir. Jamais réparée.'},
   // Défense antimissile, lot A (19 novembre 2026, cahier des charges § 11) : les deux camps, mêmes règles, derrière
   // la même option que les galeries (galeriesActives). Placées après les galeries : l'ordre des bâtiments existants
   // ne change pas. Bâtiments ordinaires (vulnérables, réparables) ; pas de champ « arme » : ils ne tirent sur rien
@@ -1893,7 +1893,7 @@ function entiteVue(V, e){
 function souvenirDe(b){
   const s = Object.assign({}, b);
   s.souvenir = true; s.selectionne = false; s.cible = null; s.file = []; s.rally = null; s.prodT = 0;
-  if(b.gal) s.gal = Object.assign({}, b.gal, {cx:0, cy:0});
+  if(b.gal){ s.gal = Object.assign({}, b.gal, {cx:0, cy:0}); delete s.gal.cx2; delete s.gal.cy2; }
   if(b.para) s.para = {stock:0, fab:0, fabT:0, autorise:{}};
   if(b.capture) s.capture = null;
   if(b.occupants) s.occupants = [];
@@ -3909,7 +3909,7 @@ function commanderMissile(b){
 }
 // Raison pour laquelle cette galerie ne peut pas tirer sur (x, y) maintenant, ou null (fonction pure).
 // Conditions de l'ordre : galerie fermée et terminée, au moins un missile prêt, point dans la carte.
-function empechementTirGalerie(b, x, y){
+function empechementTirGalerie(b, x, y, x2, y2){
   if(!estGalerie(b) || b.mort) return 'Ce bâtiment ne tire pas.';
   if(!galeriesActives()) return MOTIF_SANS_GALERIES;
   if(b.enCours) return 'La galerie est encore en construction.';
@@ -3918,23 +3918,30 @@ function empechementTirGalerie(b, x, y){
   // (Lot B, 21 novembre 2026 : un missile lourd prêt suffit aussi ; « tirer » tire ce que la galerie contient.)
   if(b.gal.stock < 1 && !(b.gal.lourd > 0)) return b.gal.fab > 0 || b.gal.fabLourd > 0 ? 'Aucun missile prêt : fabrication en cours.' : 'Aucun missile prêt : fabriquez-en un d’abord.';
   if(!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > LARG || y > HAUT) return 'Cible hors de la carte.';
+  // Seconde cible (11 décembre 2026, Karsk) : facultative ; si elle est donnée, les deux coordonnées et dans la carte.
+  if((x2 !== undefined || y2 !== undefined) && (!Number.isFinite(x2) || !Number.isFinite(y2) || x2 < 0 || y2 < 0 || x2 > LARG || y2 > HAUT))
+    return 'Seconde cible hors de la carte.';
   return null;
 }
 // Ordre de tir : démarre le cycle (la galerie devient vulnérable dès maintenant). Tous les missiles prêts
 // sont engagés ; l'ordre ne s'annule pas. Alerte aux adversaires, sur la galerie (alerte Espace) : le point
 // visé n'est pas révélé avant le départ. Faux (rien de changé) si empechementTirGalerie refuse.
-function ouvrirGalerie(b, x, y){
+// Seconde cible (11 décembre 2026, demande du propriétaire : « que le joueur puisse tirer ces missiles séparément »,
+// réglé en « deux cibles, une ouverture ») : (x2, y2), facultatif, est le point visé par le second missile d'une salve
+// de Karsk. Une seule ouverture, donc 19,5 s de vulnérabilité comme une salve. Ignoré pour un missile lourd, et quand
+// un seul missile part (un seul prêt, ou galerie à un lanceur) : ce missile vise (x, y).
+function ouvrirGalerie(b, x, y, x2, y2){
   // Ordinateur dans le brouillard (relecture du 2 décembre 2026) : sa réflexion lit un tableau réduit à ce qu'il
   // connaît, mais l'ouverture est un effet du moteur (alertes, propositions d'interception aux batteries adverses,
   // même cachées) : elle se fait sur le vrai tableau.
   if(entsVraisIA && ents !== entsVraisIA){
     const masque = ents; ents = entsVraisIA;
-    try { return ouvrirGalerieReelle(b, x, y); } finally { ents = masque; }
+    try { return ouvrirGalerieReelle(b, x, y, x2, y2); } finally { ents = masque; }
   }
-  return ouvrirGalerieReelle(b, x, y);
+  return ouvrirGalerieReelle(b, x, y, x2, y2);
 }
-function ouvrirGalerieReelle(b, x, y){
-  const motif = empechementTirGalerie(b, x, y);
+function ouvrirGalerieReelle(b, x, y, x2, y2){
+  const motif = empechementTirGalerie(b, x, y, x2, y2);
   if(motif){ if(b && b.camp) notifier(b.camp, motif, 'alerte'); return false; }
   const g = b.gal, camp = b.camp;
   // Missile lourd (21 novembre 2026, cahier § 12.1) : un seul lanceur sort, même pour Karsk ; b.galLourd (rendu) est
@@ -3943,6 +3950,8 @@ function ouvrirGalerieReelle(b, x, y){
   if(lourd){ g.lourd = 0; g.n = 1; g.cycleLourd = true; b.galLourd = true; }
   else { g.n = Math.min(g.stock, b.def.galerie.lanceurs); g.stock -= g.n; }
   g.t0 = temps; g.cx = x; g.cy = y; g.tires = 0;
+  // (Seconde cible : g.cx2 / g.cy2 seulement quand elle sert ; absents sinon, comme dans les sauvegardes d'avant.)
+  if(!lourd && g.n > 1 && x2 !== undefined){ g.cx2 = x2; g.cy2 = y2; } else { delete g.cx2; delete g.cy2; }
   b.galT = 0; b.galN = g.n;
   for(const v of campsEnJeu()) if(hostile(camp, v)){
     alertes[v] = {t:temps, x:b.x, y:b.y};
@@ -3968,6 +3977,7 @@ function ouvrirGalerieReelle(b, x, y){
 function departMissileGalerie(b, rang, dt){
   const g = b.gal, G = armeDuCycle(b), camp = b.camp, vol = G.vol, lourd = g.cycleLourd === true;
   let x = g.cx, y = g.cy;
+  if(rang === 1 && g.cx2 !== undefined){ x = g.cx2; y = g.cy2; }   // seconde cible (11 décembre 2026)
   if(G.dispersion > 0){
     const a = Math.random()*Math.PI*2, d = Math.sqrt(Math.random())*G.dispersion;
     x = Math.max(0, Math.min(LARG, x + Math.cos(a)*d)); y = Math.max(0, Math.min(HAUT, y + Math.sin(a)*d));
@@ -4021,7 +4031,7 @@ function majGalerie(b, dt){
   const t = temps - g.t0, eps = 1e-6;   // eps : un pas qui tombe pile sur une date ne la manque pas par arrondi
   while(g.tires < g.n && t >= C.departs[g.tires] - eps){ departMissileGalerie(b, g.tires, dt); g.tires++; }
   if(t >= C.duree - eps){
-    g.t0 = null; g.n = 0; g.tires = 0; b.galT = null; b.galN = 0;
+    g.t0 = null; g.n = 0; g.tires = 0; b.galT = null; b.galN = 0; delete g.cx2; delete g.cy2;
     if(g.cycleLourd){ g.cycleLourd = false; b.galLourd = false; }   // fin du cycle lourd (21 novembre 2026)
     notifier(b.camp, b.def.nom + ' : fermeture terminée, de nouveau intouchable.');
     return;
@@ -8022,6 +8032,11 @@ function dessinerCalque(){
       g.strokeStyle = '#ffd27a'; g.lineWidth = 2; g.setLineDash([8,6]); cercleSol(g, souris.mx, souris.my, G.rayon, 48); g.stroke();
       if(G.dispersion > 0){ g.globalAlpha = 0.45; g.lineWidth = 1.5; cercleSol(g, souris.mx, souris.my, G.rayon + G.dispersion, 56); g.stroke(); g.globalAlpha = 1; }
       g.setLineDash([]);
+      // Cible du premier missile déjà posée (visée en deux temps, 11 décembre 2026) : cercle plein, qui reste en place.
+      if(mode.p1){
+        g.lineWidth = 3; cercleSol(g, mode.p1.x, mode.p1.y, G.rayon, 48); g.stroke();
+        if(G.dispersion > 0){ g.globalAlpha = 0.45; g.lineWidth = 1.5; cercleSol(g, mode.p1.x, mode.p1.y, G.rayon + G.dispersion, 56); g.stroke(); g.globalAlpha = 1; }
+      }
     }
   }
   // Lot IA 3 : rayon du black-out de zone pendant la visée ; cercle en pointillés autour des bâtiments à l'arrêt
@@ -8646,15 +8661,36 @@ function commencerViseeGalerie(id){
   const b = entiteParId(id);
   const motif = b ? empechementTirGalerie(b, b.x, b.y) : 'Galerie introuvable.';
   if(motif){ message(motif, 'alerte'); return; }
-  mode = {type:'galerie', id};
-  message('Choisissez la cible (clic gauche, sur la vue ou la minicarte). Clic droit ou Échap pour annuler.');
+  mode = {type:'galerie', id, p1:null};
+  message(viseeDeuxCibles(b) ? 'Choisissez la cible du premier missile (clic gauche, sur la vue ou la minicarte). Clic droit ou Échap pour annuler.'
+    : 'Choisissez la cible (clic gauche, sur la vue ou la minicarte). Clic droit ou Échap pour annuler.');
+}
+// Visée en deux temps (11 décembre 2026, demande du propriétaire, « deux cibles, une ouverture ») : vrai quand la
+// galerie va tirer une salve de plusieurs missiles légers (Karsk, deux missiles prêts, pas de lourd chargé). Le premier
+// clic pose la cible du premier missile ; le second, celle du second missile, ou, au même endroit (dans le rayon
+// d'impact), les deux missiles au même point comme avant. Rien n'est tiré avant le second clic ; Échap ou clic droit
+// annulent tout.
+function viseeDeuxCibles(b){
+  return !!(b && b.gal && b.def.galerie && b.def.galerie.lanceurs > 1 && !(b.gal.lourd > 0) && b.gal.stock >= 2);
 }
 // Clic qui valide la visée (vue 3D ou minicarte) : un ordre tirGalerie. Visée terminée si l'ordre passe, ou
 // s'il est refusé pour une autre raison que le point visé (galerie détruite, tir déjà en cours…).
 function tirerGalerieVers(x, y){
   const p = pointOrdre(x, y);
   if(!p || !mode || mode.type !== 'galerie') return;
-  const res = ordonner({type:'tirGalerie', id:mode.id, x:p.x, y:p.y});
+  const b = entiteParId(mode.id);
+  if(!mode.p1 && viseeDeuxCibles(b)){
+    mode.p1 = {x:p.x, y:p.y};
+    message('Cible du second missile : clic gauche. Au même endroit : les deux missiles au même point. Clic droit ou Échap : annuler, rien n’est tiré.');
+    return;
+  }
+  const o = {type:'tirGalerie', id:mode.id, x:p.x, y:p.y};
+  if(mode.p1){
+    o.x = mode.p1.x; o.y = mode.p1.y;
+    const G = b && estGalerie(b) ? armeChargee(b) : null;
+    if(!G || Math.hypot(p.x - mode.p1.x, p.y - mode.p1.y) > G.rayon){ o.x2 = p.x; o.y2 = p.y; }
+  }
+  const res = ordonner(o);
   if(res.ok || res.code !== 'coordonnees') mode = null;
 }
 // Galerie visée encore utilisable par le joueur local ? Sinon la visée s'arrête d'elle-même : galerie
@@ -9780,7 +9816,10 @@ function validerOrdre(camp, o){
         return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'galerie', 'alerte') : {bat:b};
       }
       if(!estNombre(o.x) || !estNombre(o.y)) return non('Cible du tir manquante.', 'coordonnees', 'alerte');
-      const m = empechementTirGalerie(b, o.x, o.y);
+      // Seconde cible (11 décembre 2026) : facultative, mais alors deux nombres dans la carte.
+      const deux = o.x2 !== undefined || o.y2 !== undefined;
+      if(deux && !(estNombre(o.x2) && estNombre(o.y2) && dansCarte(o.x2, o.y2))) return non('Seconde cible hors de la carte.', 'coordonnees', 'alerte');
+      const m = empechementTirGalerie(b, o.x, o.y, deux ? o.x2 : undefined, deux ? o.y2 : undefined);
       return m ? non(m, dansCarte(o.x, o.y) ? 'galerie' : 'coordonnees', 'alerte') : {bat:b};
     }
     // Missile lourd (21 novembre 2026) : mêmes contrôles que le moteur (empechementFabricationLourd), avant tout
@@ -9952,7 +9991,7 @@ function appliquerOrdre(camp, o, v){
     case 'alliance': repondreAlliance(o.oui); return fait();
     case 'proposerTreve': proposerAlliance(); return fait();
     case 'fabriquerMissile': return commanderMissile(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'galerie'};
-    case 'tirGalerie': return ouvrirGalerie(v.bat, o.x, o.y) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Tir refusé.', code:'galerie'};
+    case 'tirGalerie': return (o.x2 !== undefined ? ouvrirGalerie(v.bat, o.x, o.y, o.x2, o.y2) : ouvrirGalerie(v.bat, o.x, o.y)) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Tir refusé.', code:'galerie'};
     case 'fabriquerMissileLourd': return commanderMissileLourd(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'galerie'};
     case 'fabriquerMunition': return commanderMunition(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'defense'};
     case 'lancerSatellite': return commanderSatellite(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'satellite'};
