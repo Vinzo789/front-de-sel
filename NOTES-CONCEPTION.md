@@ -1953,8 +1953,10 @@ coche la case du salon. L’ordinateur ne construit toujours rien de tout cela (
   l’invité les contrôle avant l’envoi (`envoyerOrdreInvite`, comme le satellite) et l’hôte les revalide. Case du salon
   décochée : refusés des deux côtés. Les messages (« Laboratoire détruit… », incident, attaques subies) passent par la
   voie existante des messages par camp. `MOTIF_SANS_ATTAQUES` et `MOTIF_SANS_DELEGUES` ne disent plus « hors ligne ».
-- **Dérive d’un camp tenu par l’ordinateur** (décision du propriétaire) : **gelée en ligne** (`majDerive`, une ligne),
-  puisque personne n’y pose de garde-fou, en attendant le lot IA 6. Hors ligne, rien ne change.
+- **Dérive d’un camp tenu par l’ordinateur** (décision du propriétaire) : **gelée** (`majDerive`, une ligne), puisque
+  personne n’y pose de garde-fou, en attendant le lot IA 6. D’abord en ligne seulement ; **étendue hors ligne** le
+  12 décembre 2026 (décision du propriétaire après la relecture de Fable 5.2 : une partie en ligne reprise hors ligne
+  confie à l’ordinateur des camps qui ont un modèle). Essai `testerBatimentsIA` § 16 avec sa mutation.
 - **Sauvegarde** : une partie avec bâtiments d’IA se **reprend en ligne** (avant : refusée avec
   `MOTIF_CALCUL_EN_LIGNE`, qui ne sert plus) ; la case du salon prend la valeur de la sauvegarde (`restaurer`,
   `demarrerReprise`). Une reprise hors ligne ne touche pas la case du salon.
@@ -2012,14 +2014,21 @@ l’inverse), dans `verif-missions-moteur.js` :
   ordre et fait échouer le contrôle) : **382 / 382** à Port-Calmes, duel `30e17252`, `testerSauvegarde` 33 / 33,
   `testerBatimentsIAEnLigne` 42 / 42.
 - **Question au propriétaire** (choix de règle) : une partie en ligne reprise **hors ligne** confie à l’ordinateur des
-  camps qui ont un modèle ; leur dérive monte (le gel ne vaut qu’en ligne) et l’ordinateur ne pose jamais de
-  garde-fou : incidents à répétition pour ces camps jusqu’au lot IA 6.
+  camps qui ont un modèle ; leur dérive montait (le gel ne valait qu’en ligne) et l’ordinateur ne pose jamais de
+  garde-fou. **Réponse (12 décembre 2026) : « Geler partout »** : gel étendu hors ligne (voir plus haut).
 - **Limites des essais relevées** (non corrigées, dites ici) : en mode `?echo`, `calculEnLigne` est commune aux deux
   mondes, donc le verdict « réglage transmis chez l’invité » ne peut pas échouer (la chaîne réelle est couverte par les
   appels directs à `reglagesSalon` / `reglagesDuDebut` / `appliquerReglagesInvite` et par le vrai salon de l’essai) ;
   la reprise en `?echo` ne reproduit pas l’ordre de `demarrerHote` (couvert par `testerBatimentsIA` § 9 bis) ; la
   section forgée n’est essayée qu’en objet et par une troncature d’un octet ; jamais avec des pertes de paquets ; le
   verdict « octets d’avant » compare le drapeau et la longueur, pas chaque octet.
+- **Correction relue à son tour par Fable 5.2** (lecture seule) : bonne, aucun défaut bloquant ; rien d’autre que
+  `controler` refuserait pour un camp passé à l’ordinateur. Limites de l’essai § 15 relevées : sous mutation, seul
+  l’effacement échoue (le refus de `restaurer` n’est pas vérifié) ; la sauvegarde est prise après avoir remis J non
+  éliminé ; `majDelegues` est appelé directement, hors ligne. Non vérifié : ce que l’ordinateur fait d’une unité encore
+  marquée « déléguée » après avoir repris un camp de joueur (marque inerte pour la sauvegarde).
+- Essais rejoués après le gel étendu : `testerBatimentsIA` 384 / 384 à Port-Calmes (duel `30e17252`), 383 / 383 à
+  la Couronne et aux Gorges ; `testerSauvegarde` 33 / 33 ; `testerBatimentsIAEnLigne` 42 / 42.
 - Commentaires périmés corrigés (`sauvegarde.js`, `jeu.js`, `reseau.js`). Relevé aussi : après un salon de reprise
   fermé, la case du salon garde la valeur de la sauvegarde pour le salon suivant (visible, comme pour les galeries).
 

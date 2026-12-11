@@ -9527,7 +9527,7 @@ async function testerBatimentsIAEnLigne(cle){
     await mut('case du salon ignorée par la porte', 'calculActif', [['calculEnLigne === true', 'true']], ctrlRefusHote);
     await mut('ordre d’IA non contrôlé par l’invité', 'envoyerOrdreInvite', [["ordre.type === 'rechercherModele' || ", '']], ctrlRefusInvite);
     await mut('réglage « calcul » perdu en route', 'reglagesDuDebut', [['if(o.calcul === true) R.calcul = true;', '']], () => reglagesDuDebut({calcul:true}).calcul === true);
-    await mut('dérive de l’ordinateur non gelée', 'majDerive', [['if(C.ia && modeReseau !== null) return;', '']], ctrlGel);
+    await mut('dérive de l’ordinateur non gelée', 'majDerive', [['if(C.ia) return;', '']], ctrlGel);
     await mut('bâtiment d’IA reçu sans le réglage', 'batimentRecu', [['if(BATIMENTS[b.type].calcul && !calculActif()) return null;', '']], ctrlSansBatiment);
     await mut('section écrite sans le réglage', 'fabriquerInstantane', [['if(calculActif()) etat.ia = sectionIAPourReseau();', 'etat.ia = sectionIAPourReseau();']], ctrlSansSection);
     await mut('camp inconnu accepté dans la section', 'appliquerIAInvite', [['const campOk = c => CAMPS_JOUEURS.includes(c) && aCle(camps, c)', 'const campOk = c => aCle(camps, c)']],
@@ -11689,6 +11689,17 @@ function testerBatimentsIA(){
         '    if(C.ia || C.elimine) continue;\n    if(C.carte && C.carte.reperes.length) C.carte.reperes = C.carte.reperes.filter(r => temps - r.t <= DELEGUE.repere);']]); pendant = ctrl(); }
       catch(x){ pendant = 'erreur : ' + x.message; } finally { window.majDelegues = orig; }
       verdict('lot IA 7, mutation « purge après le saut de l’ordinateur » : le contrôle échoue sur le code muté, repasse ensuite', pendant === false && ctrl() === true, pendant); }
+    // ---------- 16. Lot IA 7, décision du 12 décembre 2026 : dérive d'un camp de l'ordinateur gelée hors ligne aussi ----------
+    { const ctrlGelHors = () => {
+        optionCalcul = true; lancer(duel);   // I est tenu par l'ordinateur, J par le joueur
+        camps.I.donnees = 0; camps.J.donnees = 0; camps.I.derive = 10; camps.J.derive = 10;
+        majDerive('I', {generation:3}, 1); majDerive('J', {generation:3}, 1);
+        return modeReseau === null && deriveDe('I') === 10 && deriveDe('J') > 10; };
+      verdict('lot IA 7 : hors ligne aussi, la dérive d’un camp tenu par l’ordinateur reste gelée ; celle du joueur monte', ctrlGelHors() === true);
+      const orig = window.majDerive; let pendant = 'non lancé';
+      try { window.majDerive = fonctionModifiee('majDerive', [['if(C.ia) return;', 'if(C.ia && modeReseau !== null) return;']]); pendant = ctrlGelHors(); }
+      catch(x){ pendant = 'erreur : ' + x.message; } finally { window.majDerive = orig; }
+      verdict('lot IA 7, mutation « gel en ligne seulement » : le contrôle échoue sur le code muté, repasse ensuite', pendant === false && ctrlGelHors() === true, pendant); }
     // ---------- 10. Modèles 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.infoModele === 'function'){
       const infos = {}; let err = null;

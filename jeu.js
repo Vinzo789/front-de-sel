@@ -1746,8 +1746,10 @@ function majDerive(camp, B, dt){
     return;
   }
   // (Lot IA 7, décision du propriétaire du 11 décembre 2026 : en ligne, un camp confié à l'ordinateur garde son modèle
-  // mais personne n'y pose de garde-fou ; sa dérive est gelée tant que l'ordinateur le tient, en attendant le lot IA 6.)
-  if(C.ia && modeReseau !== null) return;
+  // mais personne n'y pose de garde-fou ; sa dérive est gelée tant que l'ordinateur le tient, en attendant le lot IA 6.
+  // Étendu hors ligne le 12 décembre 2026, décision du propriétaire après la relecture de Fable 5.2 : une partie en
+  // ligne reprise hors ligne confie à l'ordinateur des camps qui ont un modèle.)
+  if(C.ia) return;
   ajouterDerive(camp, deriveParSeconde(B.generation)*dt);
   if(deriveDe(camp) >= DERIVE.max) declencherIncident(camp);
 }
