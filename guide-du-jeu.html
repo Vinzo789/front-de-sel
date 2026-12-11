@@ -47,7 +47,7 @@ nav.sommaire li{margin:2px 0}
 <main>
 
 <h1>ORDRE AND COMMAND<small>IA RISE</small></h1>
-<p class="doux">Guide illustré du jeu · version des fichiers 69 · rédigé le 9 décembre 2026, mis à jour le 11 décembre 2026</p>
+<p class="doux">Guide illustré du jeu · version des fichiers 70 · rédigé le 9 décembre 2026, mis à jour le 12 décembre 2026</p>
 
 <div class="encadre">
 <b>Comment lire ce guide.</b> Il décrit ce que le jeu fait réellement : les chiffres viennent du programme du jeu
@@ -462,16 +462,30 @@ service <b>dérive</b> (voir plus bas, « Dérive des modèles et garde-fous »)
 <ul>
 <li>Les trois dernières sources n'ont pas besoin de laboratoire. Survolez le nombre « Données » du haut pour voir le
 détail du débit.</li>
-<li>Les données paient les générations 2 et 3. L'ordinateur ne construit pas ces bâtiments et ne recherche rien,
-mais il engrange des données (unités détruites, pompes).</li>
+<li>Les données paient les générations 2 et 3 (et les garde-fous). L'ordinateur en engrange comme vous (bâtiments,
+unités détruites, pompes).</li>
 </ul>
 <h3>Attaques et défenses des modèles</h3>
 <p>Avec la case « Bâtiments d'IA » cochée (en ligne aussi, si l'hôte l'a cochée). Tout se lance depuis la <b>fiche du laboratoire
 d'IA</b> : sélectionnez le laboratoire, cliquez le bouton de l'attaque ou de la défense, puis cliquez le bâtiment visé.
 Clic droit ou <kbd>Échap</kbd> pour annuler. Ce qui compte, c'est la génération <b>en service</b> du modèle (celle que
 le courant permet de faire tourner), pas la génération acquise.</p>
-<p>L'ordinateur ne construit pas encore ces bâtiments et ne lance aucune attaque (ce sera pour des lots à venir), mais
-il peut en subir.</p>
+<p><b>L'ordinateur s'en sert aussi</b> (réglage coché), sauf en Facile. Pas avant 7 à 8 minutes de jeu, et seulement
+quand son armée tient : centrale (près de l'eau s'il peut), laboratoire, puis centres de données et recherches, avec
+toujours le courant de la génération suivante.</p>
+<ul>
+<li><b>Normale</b> : jusqu'à G2 et un centre ; une seule attaque, le Black-out, au plus une toutes les 3 minutes.</li>
+<li><b>Difficile</b> : jusqu'à G3 et deux centres ; les cinq attaques, au plus une par minute. <b>Ultra</b> : de même,
+au rythme des recharges seulement, et jamais de chantier quand sa base est menacée.</li>
+<li>Ce qu'il vise : d'abord le laboratoire du camp qui vient de l'attaquer (parade) ; pendant ses assauts, vos
+défenses, radars et lanceurs près de ses troupes (Black-out de zone si trois bâtiments au moins sont touchés) ; sinon
+un Vol de ressources contre un camp qui a au moins deux collecteurs, ou un Black-out sur une usine, une caserne ou un
+aéroport qui produit.</li>
+<li>Il se défend : « Redémarrer » au bout de 10 s (Normale), 4 s (Difficile) ou tout de suite (Ultra) ; « Couper un
+vol » au bout de 15 s (Normale) ou tout de suite.</li>
+<li>Il ne passe jamais par un raccourci : mêmes ordres, mêmes prix, mêmes recharges et mêmes règles que vous. Aveugle
+(brouillard), il ne vise que ce qu'il voit.</li>
+</ul>
 <p class="doux">Tous les chiffres ci-dessous sont des valeurs de départ, jamais équilibrées en jouant.</p>
 <table>
 <tr><th>Attaque</th><th>Génération exigée</th><th>Prix (réserves)</th><th>Recharge</th><th>Effet (à générations égales)</th><th>Dérive</th></tr>
@@ -502,8 +516,8 @@ de l'attaquant et celle de la cible. Un camp sans laboratoire en service compte 
 <tr><td>Une génération au-dessus</td><td>× 1,5</td></tr>
 <tr><td>Deux générations au-dessus ou plus</td><td>× 2</td></tr>
 </table>
-<p>Exemple : un Black-out lancé avec un modèle G2 sur l'ordinateur (qui n'a pas de laboratoire, donc 0) dure 60 s
-au lieu de 30.</p>
+<p>Exemple : un Black-out lancé avec un modèle G2 sur un ordinateur qui n'a pas encore de laboratoire (donc 0) dure
+60 s au lieu de 30.</p>
 <h3>Ce que veut dire « à l'arrêt »</h3>
 <p>Le bâtiment garde ses points de vie et sa vue, mais :</p>
 <table>
@@ -574,7 +588,9 @@ service : les attaques sont coupées, celles en cours s'arrêtent, et <b>leurs c
 « Redémarrer » ne lève pas l'incident : les bâtiments repartent seuls au bout de 40 s, sans protection. La jauge reste
 à 100 pendant l'incident, puis elle redescend à 50. Une panne de courant survenue pendant l'incident est annoncée à
 sa fin.</li>
-<li>L'ordinateur n'a pas encore de laboratoire : il n'a donc pas de dérive.</li>
+<li>L'ordinateur a sa dérive lui aussi, avec les mêmes règles : il pose ses garde-fous (à 50 en Normale, un seul ;
+à 40 en Difficile et à 30 en Ultra, trois, dont un avant G3) et n'attaque plus si la jauge dépasserait 80 (70 pendant
+un assaut). Dans les longues parties, un incident lui arrive quand même, comme à vous.</li>
 </ul>
 <h3>Délégués des modèles</h3>
 <p>La fiche de <b>votre laboratoire</b> porte quatre cases « Délégués », <b>décochées au départ</b>. Un délégué coché
@@ -607,8 +623,8 @@ l'arrêt ; ils reprennent ensuite d'eux-mêmes.</li>
 <li>Les seuils (30 %, 600 px, 1,6 fois…) reprennent ceux de l'ordinateur Ultra ; ils n'ont pas encore été mesurés en
 partie.</li>
 </ul>
-<p class="doux">Pas encore dans le jeu : l'ordinateur qui se sert des modèles (et de ses délégués). En attendant, la dérive
-d'un camp tenu par l'ordinateur reste gelée (par exemple le camp d'un joueur absent).</p>
+<p class="doux">L'ordinateur n'a pas de délégués (ils servent à aider un joueur). Un camp tenu par l'ordinateur (par
+exemple celui d'un joueur absent) garde son laboratoire : l'ordinateur y pose les garde-fous et s'y défend.</p>
 
 <!-- ================================================================ -->
 <h2 id="reglages">14. Réglages de l'escarmouche</h2>

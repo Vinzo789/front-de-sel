@@ -370,6 +370,18 @@ const Sauvegarde = (() => {
       }
     }
     if(!CAMPS_JOUEURS.some(id => r.camps[id])) throw new Error('aucun camp');
+    // Lot IA 6 (12 décembre 2026) : état de l'ordinateur pour les bâtiments d'IA (etatsIA[id].modeles, créé seulement
+    // réglage coché) : camp de joueur en jeu avec un stock de données, épargne bornée, heures lisibles et passées, arrêts
+    // vus (numéro de bâtiment : heure).
+    for(const id of Object.keys(r.etatsIA)){
+      const E = r.etatsIA[id], M = obj(E) ? E.modeles : undefined;
+      if(M === undefined) continue;
+      const fin = v => typeof v === 'number' && isFinite(v), heure = v => v === null || (fin(v) && v >= 0 && v <= r.temps);
+      if(!obj(M) || !CAMPS_JOUEURS.includes(id) || !obj(r.camps[id]) || r.camps[id].donnees === undefined
+        || !fin(M.ep) || M.ep < 0 || M.ep > IA_MODELES_COMMUNS.epargneMax || !heure(M.epT) || !heure(M.volT) || !fin(M.attT) || M.attT > r.temps
+        || !obj(M.arrets) || Object.keys(M.arrets).some(k => !/^[1-9][0-9]*$/.test(k) || !fin(M.arrets[k]) || M.arrets[k] < 0 || M.arrets[k] > r.temps))
+        throw new Error('état de l’ordinateur illisible');
+    }
     for(const ev of r.evenements){
       if(!obj(ev) || typeof ev.t !== 'number' || typeof ev.nom !== 'string' || !Object.prototype.hasOwnProperty.call(ACTIONS_DIFFEREES, ev.nom) || !tab(ev.args)) throw new Error('événement illisible');
     }

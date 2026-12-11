@@ -1922,6 +1922,127 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
+### Lot IA 6 : l’ordinateur se sert des bâtiments d’IA (12 décembre 2026, `?v=70`, non publié)
+
+Sixième lot des « bâtiments d’IA », programmé après le lot IA 7 (accord du propriétaire : « Oui, après le lot 7 »).
+Cahier `lot-ia-6-cahier.md` (dossier de notes des sessions) ; les douze recommandations du cahier acceptées le
+11 décembre 2026 (« ok pour tes proposition »). Réglage « Bâtiments d’IA » coché seulement : décoché, rien ne change
+(duel de référence `30e17252` identique).
+
+- **Où** : `modelesIA(id)` est appelée par `majIACamp` **après** la réflexion ordinaire de l’ordinateur, sur le vrai
+  tableau des entités, même pour un ordinateur aveugle (brouillard) : un black-out de zone, le pare-feu et « Couper un
+  vol » lisent `ents` ; décider pendant la réflexion aveugle aurait changé leurs effets. Ce que l’ordinateur aveugle ne
+  voit pas, il ne le vise pas (règle des attaques, `empechementCibleAttaque`).
+- **Par les ordres du joueur** : tout passe par `executerOrdre` (`construire`, `rechercherModele`, `gardeFou`,
+  `attaqueModele`, `defenseModele`) ; l’ordinateur interroge d’abord les fonctions pures (`empechement…`) et ne donne
+  pas d’ordre refusé. Mêmes prix, mêmes recharges, mêmes règles. Aucun tirage au hasard (choix par score, puis dans
+  l’ordre du tableau des entités).
+- **Par niveau** (`IA_MODELES`, valeurs de départ du cahier, non mesurées) :
+  - Facile : ni bâtiment, ni recherche, ni attaque ; s’il tient un laboratoire (camp confié en ligne), il pose ses
+    garde-fous (à 50) et se défend.
+  - Normale : à partir de 480 s ; centrale(s), laboratoire, un centre, jusqu’à G2 ; Black-out seulement, au plus une
+    attaque toutes les 180 s, plafond de dérive 70 ; un garde-fou à 50 ; « Redémarrer » au bout de 10 s (laboratoire,
+    défense retournée, usine, caserne, aéroport seulement), « Couper un vol » au bout de 15 s.
+  - Difficile : à partir de 420 s ; deux centres, jusqu’à G3 ; les cinq attaques, au plus une par 60 s, plafond 80
+    (70 pendant un assaut) ; trois garde-fous, le premier avant G3, puis à 40 ; « Redémarrer » au bout de 4 s,
+    « Couper » tout de suite.
+  - Ultra : comme Difficile, garde-fous à 30, attaques au rythme des seules recharges, « Redémarrer » tout de suite ;
+    jamais de chantier sous la menace (`batimentPermisUltra`).
+  - Pas de délégués pour l’ordinateur.
+- **Étapes** (`etapeModelesIA`, lecture seule) : garde-fou dû ; sinon centrale, laboratoire, puis G1, centre 1, G2,
+  centre 2, G3 selon le niveau, chacune seulement avec le courant qu’elle demande (`2 + MODELES[g].elec + 3 × centres`
+  contre la production des centrales, chantiers compris) ; sinon une centrale d’abord. Une construction à la fois
+  (aucun autre chantier du camp), par un ouvrier libre ; la centrale près de l’eau si une place existe à moins de
+  600 px du QG (`placeCentraleEauIA`, +3).
+- **Épargne** (`epargneModelesIA`, appelée par `economieIA`) : 2 à 4 crédits par seconde mis de côté pour la prochaine
+  étape (au plus son prix et ce que les réserves couvrent), gardés avec les épargnes d’avant (collecteur, galerie,
+  défense, projet lourd) ; rien n’est retenu quand l’armée de l’ordinateur est en retard (`enRetardIA`).
+- **Attaques** (`attaquesModelesIA`, une au plus par réflexion) : 1) parade, Black-out sur le laboratoire d’un camp
+  qui nous attaque ; 2) en assaut (trois unités armées au moins à moins de 700 px d’un bâtiment ennemi connu) :
+  Black-out de zone (trois bâtiments touchés au moins), prise de contrôle de la défense la plus proche de nos unités,
+  brouillage d’un camp au contact (radar ou lanceur), Black-out d’une défense ; 3) sinon : Vol de ressources contre le
+  camp qui a le plus de collecteurs connus (deux au moins), puis Black-out d’une usine, caserne ou aéroport qui produit
+  (le camp visé par nos vagues d’abord). Jamais pendant son incident, ni laboratoire à l’arrêt, ni au-delà du plafond
+  de dérive.
+- **Défenses** (`defensesModelesIA`) : « Redémarrer » le bâtiment arrêté (jamais par son propre incident) ou retourné
+  le plus urgent (laboratoire, défense retournée, usine, caserne, aéroport, centrale, le reste) au bout du délai du
+  niveau ; « Couper un vol » au bout du délai du niveau.
+- **Dérive** (question 6) : le gel du lot IA 7 est **levé** (`majDerive`) ; la dérive d’un camp de l’ordinateur monte
+  par la même règle que celle d’un joueur. Les incidents de l’ordinateur sont acceptés (question 9).
+- **Trêve du mode Surprises** (question 8) : `arreterAttaquesModeleTreve`, appelée par `conclureAlliance` réglage
+  coché : arrêts, défenses retournées, vols et brouillages en cours entre camps devenus alliés s’arrêtent (jamais un
+  arrêt d’incident).
+- **Infobulle** (question 10) : « laboratoire à l’arrêt : incident du modèle » seulement si le laboratoire est arrêté
+  par l’incident (`laboArretIncident`), plus seulement parce qu’un incident est en cours.
+- **État** : `etatIA(id).modeles = {ep, epT, attT, arrets, volT}` (nombres et numéros seulement), créé à la première
+  réflexion réglage coché ; sauvegardé avec `etatsIA`, contrôlé à la reprise (`sauvegarde.js` : « état de l’ordinateur
+  illisible »).
+- **Interrupteur d’essai** `etatIA(id).sansModeles` (posé par les outils de mesure seulement) : le camp joue comme
+  avant le lot.
+- **Textes** : case du menu (« L’ordinateur s’en sert aussi (sauf en Facile)… »), phrase du salon
+  (`PHRASE_CALCUL_SALON`), guide illustré (§ des bâtiments d’IA, de la dérive et des délégués). « Le camp Bleu » dans
+  les messages : c’était déjà le cas (`nomAttaquant`), rien à changer (question 11).
+
+**Attentes retournées** (accord du propriétaire, questions 1 et 6 ; aucune relâchée) :
+- `testerBatimentsIA` § 9 : à 300 s, réglage coché, toujours aucun bâtiment d’IA et l’empreinte `30e17252` (l’ordinateur
+  ne commence qu’à 420 s) ; l’inverse, une partie de 900 s où il bâtit, est au § 17.
+- `testerBatimentsIA` § 16 et `testerBatimentsIAEnLigne` § 9 : la dérive d’un camp de l’ordinateur **monte** par la même
+  règle que celle du joueur ; mutations « gel remis », « gel remis hors ligne » et « dérive de l’ordinateur de nouveau
+  gelée » (en ligne).
+
+**Essais ajoutés** (`testerBatimentsIA` § 17, 33 attentes dont 9 mutations) : porte du réglage ; Facile ; programme
+complet à Difficile et à Normale avec le vrai courant des centrales ; centrale près de l’eau ; garde-fou au seuil et
+avant G3 ; plafond de dérive ; une scène par attaque (cible, prix, recharge, dérive, alerte du joueur) ; parade ;
+ordinateur aveugle (rien sur ce qu’il ne voit pas ; réflexion sur le vrai tableau) ; rythme ; « Redémarrer » (délai,
+jamais un arrêt d’incident) ; « Couper un vol » (délai, minerai rendu) ; sauvegarde en pleine attaque et en plein
+garde-fou, et six sauvegardes abîmées refusées ; trêve ; infobulle ; partie de 900 s réglage coché jouée deux fois
+(une centrale au moins, aucune erreur, réserves jamais négatives, triche 0, aucun ordre refusé, même empreinte).
+Mutations : porte retirée, Facile non exclu, second laboratoire voulu, plafond de Normale relevé à G3, seuil de dérive
+ignoré, plafond de dérive retiré, assaut jamais reconnu, bâtiments d’IA pendant la réflexion aveugle, arrêt
+d’incident redémarré.
+
+**Outils** : `partieOrdinateurs` compte maintenant les recherches, garde-fous, attaques et défenses de modèle (minerai
+rendu compris) et le minerai volé, comme recettes ou dépenses expliquées (champ `modeles`) : la triche reste à 0
+réglage coché. `modelesIA` ajoutée aux listes `FONCTIONS_ORDRES_*` des outils de mesure.
+
+**Vérifié** (12 décembre 2026, navigateur intégré caché, serveur local sans cache du port 8768, pages neuves, `?v=70`) :
+- `testerBatimentsIA()` : **418 / 418** à Port-Calmes (384 avant), **417 / 417** sur la Couronne de Varenne et sur les
+  Gorges de Varsèche (383 avant) ; duel de référence, réglage décoché, **`30e17252`** inchangé.
+- `testerBatimentsIAEnLigne('bia')` : **42 / 42**.
+- `testerSauvegarde` **33** ; `testerCollecteurs` 14 / 14 ; `testerDeuxCibles` 18 / 18 ; `testerSatellites` 29 / 29.
+
+**Mesures en miroir** (cahier § 10, question 7 ; 12 décembre 2026). Pour chaque carte (Port-Calmes, Gorges de Varsèche,
+Couronne de Varenne), chaque niveau (Difficile contre Difficile, Ultra contre Ultra) et chaque graine (1 à 5), trois
+parties de 900 s, Halden (J) contre Karsk (I), réglage coché : sans modèles des deux côtés (base), avec modèles pour J
+seulement, avec modèles pour I seulement (`etatIA(id).sansModeles` pour l'autre). 90 parties, 60 comparaisons.
+- **Aucune erreur, réserves jamais négatives, triche 0** dans les 90 parties ; aucun incident (aucune dérive au-delà
+  de quelques points en 900 s).
+- **Victoires** (gagné, ou en tête en valeur à 900 s) du camp avec modèles contre le camp sans : **30 / 60 (50 %)**
+  (Port-Calmes 11 / 20, Gorges 8 / 20, Couronne 11 / 20). Le hasard de la faction pèse plus : à Port-Calmes, Karsk gagne
+  presque toujours avant 650 s, avec ou sans modèles. Objectif « au moins la moitié » : **tenu de justesse**.
+- **Les duels sont courts** : 19 parties de base sur 30 finissent avant 900 s (Port-Calmes 9 / 10, entre 457 et 788 s ;
+  Gorges 7 / 10, entre 404 et 622 s ; Couronne 3 / 10). Avant 420 s, l'ordinateur n'a encore rien fait : ces parties
+  sont alors identiques à la base, ou presque.
+- **Laboratoire** posé entre 541 et 897 s quand il l'est ; génération G1 le plus souvent, G2 deux fois, **jamais G3**
+  en 900 s ; 1 à 3 attaques par partie (Black-out surtout, Vol trois fois). Raison mesurée sur une partie de 1 800 s :
+  l'ordinateur attend presque toujours l'argent, souvent parce que son armée est en retard et passe d'abord.
+- **Laboratoire dans les parties de 900 s où le camp avec modèles mène** : **8 / 12 (67 %)** ; objectif « trois
+  quarts » **pas tenu** (10 / 14 en comptant deux parties à égalité aux Gorges).
+- **Effet partie par partie** : très dispersé (gros gains et grosses pertes, parfois sans laboratoire : l'épargne seule
+  déplace le moment des achats, et la partie part autrement). Pas de tendance nette.
+- **Non réglé** : les chiffres d'`IA_MODELES` (début 420 / 480 s, épargne 2 à 4 par s) sont ceux du cahier. Pistes à
+  décider avec le propriétaire : commencer plus tôt (300 s) ou épargner plus vite pour atteindre le laboratoire plus
+  souvent ; ou garder tel quel (effet neutre).
+
+**Non fait / limites** :
+- Les chiffres d’`IA_MODELES` sont ceux du cahier, non réglés : réglage à décider avec le propriétaire, au vu des
+  mesures ci-dessus.
+- En ligne : pas d’essai d’un ordinateur actif chez l’hôte qui bâtit et attaque (les essais hors ligne couvrent sa
+  réflexion ; le lot IA 7 couvre le passage des effets à l’invité).
+- Pas de capture d’écran d’une attaque de l’ordinateur (fiche « À l’arrêt (camp Rouge) », alertes du joueur) : les
+  textes sont ceux des lots IA 3 et 4, vérifiés par les essais.
+- Pas encore relu par Fable 5.2 (question 12 : relecture après le lot).
+
 ### Lot IA 7 : bâtiments d’IA en ligne (11 décembre 2026, `?v=69`, non publié)
 
 Septième lot des « bâtiments d’IA », programmé avant le lot IA 6 sur l’accord du propriétaire (« ok pour tes

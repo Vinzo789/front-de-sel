@@ -1749,7 +1749,8 @@ function majDerive(camp, B, dt){
   // mais personne n'y pose de garde-fou ; sa dérive est gelée tant que l'ordinateur le tient, en attendant le lot IA 6.
   // Étendu hors ligne le 12 décembre 2026, décision du propriétaire après la relecture de Fable 5.2 : une partie en
   // ligne reprise hors ligne confie à l'ordinateur des camps qui ont un modèle.)
-  if(C.ia) return;
+  // (Lot IA 6, 12 décembre 2026, décision du propriétaire (question 6 du cahier) : gel levé. L'ordinateur pose
+  // maintenant ses garde-fous (modelesIA, tous niveaux, Facile compris) : sa dérive monte comme celle d'un joueur.)
   ajouterDerive(camp, deriveParSeconde(B.generation)*dt);
   if(deriveDe(camp) >= DERIVE.max) declencherIncident(camp);
 }
@@ -1793,6 +1794,9 @@ function avancerGardeFou(camp, B, dt){
   if(n > niveauGardeFous(camp)) camps[camp].gardeFous = n;
   notifier(camp, 'Garde-fou ' + n + ' posé : hausses de la dérive réduites de ' + Math.round((1 - facteurDerive(n))*100) + ' %.', 'succes');
 }
+// Le laboratoire du camp est-il arrêté par son propre incident ? (Lot IA 6, 12 décembre 2026, question 10 du cahier :
+// pendant un incident, un laboratoire sous un black-out ennemi n'est pas dit « incident du modèle ».)
+function laboArretIncident(camp){ const l = laboratoireDe(camp); return !!(l && l.arret && l.arret.incident); }
 // Textes (fonctions pures) : cartouche, son infobulle, bouton.
 function texteDeriveBarre(camp){ return incidentEnCours(camp) ? 'incident' : String(Math.floor(deriveDe(camp) + 1e-9)); }
 function texteAideDerive(camp, B){
@@ -5156,7 +5160,10 @@ function economieIA(C, F, bats, ouvriers, armee, qg){
   // Projet lourd (25 novembre 2026, Difficile et Ultra, option cochée, après LOURD_IA.apres s) : son épargne est
   // gardée avec les deux autres. 0 option décochée, à Normale et Facile, et avant LOURD_IA.apres.
   const epL = galeriesActives() ? projetLourdIA(C, bats, armee, gardeC) : 0;
-  const epD = defD.ep, epGD = epG + epD + epL;
+  // Lot IA 6 (12 décembre 2026, réglage « Bâtiments d'IA » coché) : épargne progressive pour la prochaine étape des
+  // bâtiments d'IA (epargneModelesIA), gardée avec les trois autres. Réglage décoché : 0, même calcul qu'avant.
+  const epM = calculActif() && !modelesCoupesIA(C.id) ? epargneModelesIA(C, bats, armee, gardeC + epG + defD.ep + epL) : 0;
+  const epD = defD.ep, epGD = epG + epD + epL + epM;
   // Lot du 26 novembre 2026 (Difficile, escarmouche) : passé LOT_IA.attenteAvion s d'attente du premier avion, le prix
   // d'un char n'est plus gardé avant lui (avionLibere, voir l'achat de l'avion plus bas) : il est acheté, et le plan,
   // qu'il retenait, reprend. Passé LOT_IA.attentePlan s (planLibere), les bâtiments suivants passent même sans avion
@@ -5704,6 +5711,288 @@ function menaceMajeureIA(id, menaces, armee, bats){
   let maison = 0; for(const u of armee) if(!u.enVague && bats.some(b => dist(b, u) < 700)) maison += valeurCombat(u);
   return m > maison;
 }
+// =====================================================================
+//  Lot IA 6 (12 décembre 2026, `?v=70`) : l'ordinateur se sert des bâtiments d'IA. Cahier lot-ia-6-cahier.md ; décisions
+//  du propriétaire du 11 décembre 2026 (« ok pour tes propositions »). Réglage « Bâtiments d'IA » coché seulement :
+//  décoché, modelesIA et epargneModelesIA ne font rien et n'écrivent rien (porte calculActif).
+//    - Tout passe par executerOrdre, comme pour le joueur (construire, rechercherModele, gardeFou, attaqueModele,
+//      defenseModele) : mêmes contrôles, mêmes prix, mêmes recharges. L'ordinateur interroge d'abord les fonctions pures
+//      (empechement…) : il ne donne pas d'ordre refusé.
+//    - Par niveau (IA_MODELES) : Facile ne bâtit, ne recherche ni n'attaque (il pose des garde-fous et se défend s'il tient
+//      un laboratoire : camp confié en ligne) ; Normale jusqu'à G2, black-out seulement ; Difficile et Ultra jusqu'à G3,
+//      les cinq attaques. Pas de délégués pour l'ordinateur (lot 5 : C.ia).
+//    - Aucun tirage au hasard : choix par score, puis dans l'ordre du tableau des entités.
+//    - État : etatIA(id).modeles = {ep (épargne gardée pour la prochaine étape), epT (heure du dernier calcul de
+//      l'épargne, ou null), attT (heure de sa dernière attaque), arrets ({numéro de bâtiment : heure où son arrêt a été
+//      vu}), volT (heure où le vol subi a été vu, ou null)}, créé à la première réflexion réglage coché. Sauvegardé avec
+//      etatsIA, contrôlé à la reprise (sauvegarde.js).
+//  Chiffres : valeurs de départ du cahier, non mesurées.
+//   gen, centres : génération et centres de données visés ; gardeFous, seuilGF : garde-fous posés au plus, et dérive à
+//   partir de laquelle le suivant est posé ; gfAvantG3 : un garde-fou avant de rechercher G3 ; attaques : clés permises ;
+//   ecart : s au moins entre deux attaques (en plus des recharges) ; plafond, plafondAssaut : dérive que l'attaque ne doit
+//   pas dépasser (hors assaut, en assaut) ; redemarrer : s d'attente avant de redémarrer un bâtiment ; productionSeule :
+//   seulement laboratoire, défense retournée, usine, caserne, aéroport ; couper : s d'attente avant de couper un vol ;
+//   debut : s de jeu avant la première centrale ; epargne : crédits par s mis de côté pour la prochaine étape.
+// =====================================================================
+const IA_MODELES = {
+  facile:   {gen:0, centres:0, gardeFous:3, seuilGF:50, gfAvantG3:false, attaques:[], ecart:Infinity, plafond:0, plafondAssaut:0, redemarrer:10, productionSeule:true, couper:15, debut:Infinity, epargne:2},
+  normal:   {gen:2, centres:1, gardeFous:1, seuilGF:50, gfAvantG3:false, attaques:['blackout'], ecart:180, plafond:70, plafondAssaut:70, redemarrer:10, productionSeule:true, couper:15, debut:480, epargne:3},
+  difficile:{gen:3, centres:2, gardeFous:3, seuilGF:40, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:60, plafond:80, plafondAssaut:70, redemarrer:4, productionSeule:false, couper:0, debut:420, epargne:4},
+  ultra:    {gen:3, centres:2, gardeFous:3, seuilGF:30, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:0, plafond:80, plafondAssaut:70, redemarrer:0, productionSeule:false, couper:0, debut:420, epargne:4},
+};
+//   contact : px entre une de nos unités armées et un bâtiment ennemi pour qu'elle soit « engagée » ; assaut : unités
+//   engagées à partir desquelles l'ordinateur est « en assaut » ; portee : px autour d'une unité engagée où chercher la
+//   défense à arrêter ou à retourner, et le centre d'un black-out de zone ; zoneMin : bâtiments qu'un black-out de zone
+//   doit toucher au moins ; eauRayon : px du QG où chercher une place près de l'eau pour une centrale ; epargneMax : borne
+//   de l'épargne à la lecture d'une sauvegarde (le plus gros prix d'une étape : G3).
+const IA_MODELES_COMMUNS = {contact:700, assaut:3, portee:600, zoneMin:3, eauRayon:600, epargneMax:1000};
+function reglagesModelesIA(id){ return IA_MODELES[niveauIA(id)] || IA_MODELES.normal; }
+// Interrupteur d'ESSAI (mesures en miroir, comme lotAncienIA) : etatIA(id).sansModeles, posé par les outils de
+// verif-missions-moteur.js seulement ; vrai, le camp joue comme avant le lot (ni épargne ni bâtiments d'IA).
+function modelesCoupesIA(id){ const E = etatsIA[id]; return !!(E && E.sansModeles); }
+function etatModelesIA(id){ const E = etatIA(id); return E.modeles || (E.modeles = {ep:0, epT:null, attT:-1e9, arrets:{}, volT:null}); }
+function ordreModeleIA(id, o){ const r = executerOrdre(id, o); return !!(r && r.ok); }
+// Ce que l'équipe d'un ordinateur connaît (prédicat) : tout pour un ordinateur voyant ; sinon, comme dans majIACamp, ce
+// qu'elle voit, plus les bâtiments déjà vus et les QG.
+function connaissanceIA(id){
+  if(!ordinateurAveugle(id)) return () => true;
+  const V = vueEquipe(equipeDe(id)), M = memoireVue[V.equipe] || {};
+  return e => entiteVue(V, e) || (e.est === 'batiment' && (e.type === 'qg' || !!souvenirDans(M, e.id)));
+}
+// Prochaine étape des bâtiments d'IA d'un ordinateur (lecture seule) : {quoi:'gardeFou'|'recherche'|'batiment', type,
+// gen, niveau, cout, donnees}, ou null (rien à faire, ou laboratoire occupé). Ordre : garde-fou dû (dérive au seuil, ou
+// avant G3) ; centrale ; laboratoire ; puis G1, centre 1, G2, centre 2, G3 (selon le niveau), chacun seulement avec le
+// courant qu'il demande, sinon une centrale d'abord (centrales en chantier comprises).
+function etapeModelesIA(id, R){
+  const lab = laboratoireDe(id), n = niveauGardeFous(id), libre = !!lab && !lab.recherche && !lab.gardeFou, gAcq = generationAcquise(id);
+  const gfDu = !!lab && n < R.gardeFous && (deriveDe(id) >= R.seuilGF || (R.gfAvantG3 && n < 1 && gAcq >= 2 && R.gen >= 3));
+  if(gfDu && libre) return {quoi:'gardeFou', niveau:n + 1, cout:GARDE_FOUS[n + 1].cout, donnees:GARDE_FOUS[n + 1].donnees};
+  if(R.gen < 1 || temps < R.debut) return null;
+  let centrales = 0, labos = 0, centres = 0, prod = 0;
+  for(const b of ents){
+    if(b.est !== 'batiment' || b.mort || b.camp !== id || !b.def.calcul) continue;
+    const g = b.def.calcul.genre;
+    if(g === 'centrale'){ centrales++; prod += productionCentrale(b); }
+    else if(g === 'laboratoire') labos++;
+    else centres++;
+  }
+  const bat = type => ({quoi:'batiment', type, cout:BATIMENTS[type].cout, donnees:0});
+  if(!centrales) return bat('centrale');
+  if(!labos) return bat('laboratoire');
+  if(!lab) return null;   // laboratoire en chantier
+  const g = Math.max(gAcq, lab.recherche ? lab.recherche.gen : 0);
+  const besoin = (gen, k) => BATIMENTS.laboratoire.calcul.besoin + MODELES[gen].elec + BATIMENTS.centreDonnees.calcul.besoin*k;
+  for(const [gen, k] of [[1, 0], [1, 1], [2, 1], [2, 2], [3, 2]]){
+    if(gen > R.gen || k > R.centres || (gen <= g && k <= centres)) continue;
+    if(besoin(Math.max(gen, g), Math.max(k, centres)) > prod) return bat('centrale');
+    if(k > centres) return bat('centreDonnees');
+    if(!libre || gfDu) return null;   // (garde-fou dû : il passe avant la recherche, dès que le laboratoire est libre)
+    return {quoi:'recherche', gen, cout:MODELES[gen].cout, donnees:MODELES[gen].donnees};
+  }
+  return null;
+}
+// Épargne progressive pour la prochaine étape (appelée par economieIA, réglage coché) : R.epargne crédits par s, au plus
+// le prix de l'étape et ce que les réserves couvrent au-delà de deja (collecteur, galerie, défense, projet lourd). En
+// retard (enRetardIA, comme l'épargne des bâtiments de Difficile), rien n'est retenu. Rend la somme à garder.
+function epargneModelesIA(C, bats, armee, deja){
+  const id = C.id;
+  if(!CAMPS_JOUEURS.includes(id) || C.elimine || typeof C.donnees !== 'number') return 0;   // (mêmes gardes que modelesIA)
+  const R = reglagesModelesIA(id), M = etatModelesIA(id);
+  const dt = M.epT == null ? 0 : Math.min(2, Math.max(0, temps - M.epT));
+  M.epT = temps;
+  const P = etapeModelesIA(id, R);
+  if(!P || !(P.cout > 0)){ M.ep = 0; return 0; }
+  if(enRetardIA(releveRetardIA(id, armee, bats), LOT_IA.ratioEpargne)) return 0;
+  M.ep = Math.min(P.cout, (M.ep || 0) + R.epargne*dt, Math.max(0, C.reserves - deja));
+  return M.ep;
+}
+// Réflexion d'un ordinateur sur ses bâtiments d'IA (appelée par majIACamp, sur le vrai tableau des entités) : défenses,
+// prochaine étape, attaques.
+function modelesIA(id){
+  if(!calculActif()) return;
+  const C = camps[id];
+  if(!C || !C.ia || C.elimine || typeof C.donnees !== 'number' || modelesCoupesIA(id)) return;
+  const R = reglagesModelesIA(id), M = etatModelesIA(id), lab = laboratoireDe(id);
+  defensesModelesIA(id, R, M, lab);
+  const P = etapeModelesIA(id, R);
+  if(P && C.reserves >= P.cout && C.donnees >= P.donnees){
+    const ok = P.quoi === 'gardeFou' ? !empechementGardeFou(lab) && ordreModeleIA(id, {type:'gardeFou', id:lab.id})
+      : P.quoi === 'recherche' ? !empechementRecherche(lab) && ordreModeleIA(id, {type:'rechercherModele', id:lab.id})
+      : construireModeleIA(id, P.type);
+    if(ok) M.ep = 0;
+  }
+  if(lab) attaquesModelesIA(id, R, M, lab);
+}
+// Pose un bâtiment d'IA par l'ordre « construire » : un chantier à la fois (aucun autre chantier du camp en cours), un
+// ouvrier libre (ou qui ne capture ni ne construit), place près du QG ; pour une centrale, près de l'eau si possible.
+// Ultra sous la menace : jamais (batimentPermisUltra).
+function construireModeleIA(id, type){
+  const bats = [], ouvriers = [];
+  let qg = null;
+  for(const e of ents){
+    if(e.mort || e.camp !== id) continue;
+    if(e.est === 'batiment'){ if(e.enCours) return false; if(!estAnnexe(e)){ bats.push(e); if(e.type === 'qg') qg = e; } }
+    else if(e.est === 'unite' && e.def.ouvrier) ouvriers.push(e);
+  }
+  if(!bats.length || (estUltra(id) && !batimentPermisUltra(id, type, bats))) return false;
+  const o = ouvriers.find(u => !u.ordre || u.ordre.type === 'reparer') || ouvriers.find(u => !(u.ordre && (u.ordre.type === 'capturer' || u.ordre.type === 'construire')));
+  if(!o) return false;
+  const centre = qg || bats[0];
+  const pos = (type === 'centrale' ? placeCentraleEauIA(centre) : null) || trouverEmplacement(type, centre);
+  return !!pos && ordreModeleIA(id, {type:'construire', bat:type, c:pos.c, r:pos.r, ouvrierIds:[o.id]});
+}
+// Place d'une centrale « près de l'eau » (presEau) à moins de IA_MODELES_COMMUNS.eauRayon px du centre, ou null : on
+// essaie, des cases d'eau les plus proches aux plus lointaines (cinq essais au plus), une place cherchée un peu en deçà.
+function placeCentraleEauIA(centre){
+  const RA = IA_MODELES_COMMUNS.eauRayon, t = BATIMENTS.centrale.taille;
+  const c0 = Math.floor(centre.x/TUILE), r0 = Math.floor(centre.y/TUILE), m = Math.ceil(RA/TUILE), eau = [];
+  for(let r = Math.max(0, r0 - m); r <= Math.min(LIGNES - 1, r0 + m); r++)
+    for(let c = Math.max(0, c0 - m); c <= Math.min(COLS - 1, c0 + m); c++){
+      if(grille[r*COLS + c] !== 1) continue;
+      const d = Math.hypot((c + 0.5)*TUILE - centre.x, (r + 0.5)*TUILE - centre.y);
+      if(d <= RA) eau.push({c, r, d});
+    }
+  eau.sort((a, b) => a.d - b.d);
+  for(let i = 0; i < eau.length && i < 40; i += 8){
+    const w = eau[i], x = (w.c + 0.5)*TUILE, y = (w.r + 0.5)*TUILE, dx = centre.x - x, dy = centre.y - y, d = Math.hypot(dx, dy) || 1;
+    const p = trouverEmplacement('centrale', {x:x + dx/d*3*TUILE, y:y + dy/d*3*TUILE});
+    if(p && presEau(p.c, p.r, t)) return p;
+  }
+  return null;
+}
+// Rang d'un de nos bâtiments à redémarrer (plus petit : plus urgent) : laboratoire, défense retournée, usine, caserne,
+// aéroport, centrale, le reste.
+function rangRedemarrageIA(b){
+  if(b.def.calcul && b.def.calcul.genre === 'laboratoire') return 0;
+  if(b.retournee) return 1;
+  const i = ['usine', 'caserne', 'aeroport'].indexOf(b.type);
+  if(i >= 0) return 2 + i;
+  return b.def.calcul && b.def.calcul.genre === 'centrale' ? 5 : 6;
+}
+// Défenses : « Redémarrer » le bâtiment arrêté (jamais par son propre incident) ou retourné le plus urgent, après
+// R.redemarrer s ; « Couper un vol » R.couper s après l'avoir vu. Les dates vues sont gardées dans M.
+function defensesModelesIA(id, R, M, lab){
+  const C = camps[id], vus = {};
+  let choix = null, rang = Infinity;
+  for(const b of ents){
+    if(b.est !== 'batiment' || b.mort || b.camp !== id || !(b.retournee || (b.arret && !b.arret.incident))) continue;
+    const t0 = Object.prototype.hasOwnProperty.call(M.arrets, b.id) ? M.arrets[b.id] : temps;
+    vus[b.id] = t0;
+    if(!lab || temps - t0 < R.redemarrer) continue;
+    const k = rangRedemarrageIA(b);
+    if(R.productionSeule && k > 4) continue;
+    if(k < rang){ rang = k; choix = b; }
+  }
+  M.arrets = vus;
+  if(choix && !empechementDefenseModele(lab, 'redemarrer', choix)) ordreModeleIA(id, {type:'defenseModele', id:lab.id, cle:'redemarrer', cibleId:choix.id});
+  if(!C.vol){ M.volT = null; return; }
+  if(M.volT === null) M.volT = temps;
+  if(lab && temps - M.volT >= R.couper && !empechementDefenseModele(lab, 'couper')) ordreModeleIA(id, {type:'defenseModele', id:lab.id, cle:'couper'});
+}
+// Camps dont une attaque de modèle nous touche en ce moment (arrêt, défense retournée, vol, brouillage).
+function campsAttaquantsIA(id){
+  const C = camps[id], L = [];
+  const aj = c => { if(c && c !== id && CAMPS_JOUEURS.includes(c) && hostile(id, c) && !L.includes(c)) L.push(c); };
+  if(C.vol) aj(C.vol.par);
+  if(C.brouille) aj(C.brouille.par);
+  for(const b of ents) if(b.est === 'batiment' && !b.mort && b.camp === id){ if(b.arret && !b.arret.incident) aj(b.arret.par); if(b.retournee) aj(b.retournee.par); }
+  return L;
+}
+// Bâtiment de la liste le plus proche d'une unité engagée, à moins de IA_MODELES_COMMUNS.portee px ; null sinon.
+function plusProcheIA(liste, engages){
+  let best = null, bd = IA_MODELES_COMMUNS.portee;
+  for(const b of liste) for(const u of engages){ const d = dist(b, u); if(d < bd){ bd = d; best = b; } }
+  return best;
+}
+// Centre d'un black-out de zone : la cible près de nos unités engagées qui touche le plus de bâtiments connus (au moins
+// IA_MODELES_COMMUNS.zoneMin), comptés comme le fait lancerAttaque.
+function cibleZoneIA(id, cibles, engages, connu){
+  const A = ATTAQUES.zone, P = IA_MODELES_COMMUNS.portee;
+  let best = null, bn = IA_MODELES_COMMUNS.zoneMin - 1;
+  for(const b of cibles){
+    if(!engages.some(u => dist(b, u) < P)) continue;
+    let n = 0;
+    for(const e of ents) if(e === b || (e.est === 'batiment' && !e.mort && connu(e) && Math.hypot(e.x - b.x, e.y - b.y) <= A.rayon && !empechementCibleAttaque(id, e, true))) n++;
+    if(n > bn){ bn = n; best = b; }
+  }
+  return best;
+}
+// Cible d'un vol : le camp hostile qui a le plus de collecteurs connus (au moins 2) ; un de ses bâtiments visables, une
+// non-défense d'abord.
+function cibleVolIA(id, cibles, connu){
+  const n = {};
+  for(const u of ents) if(u.est === 'unite' && !u.mort && u.def.collecteur && CAMPS_JOUEURS.includes(u.camp) && hostile(id, u.camp) && connu(u)) n[u.camp] = (n[u.camp] || 0) + 1;
+  let camp = null, bn = 1;
+  for(const c of CAMPS_JOUEURS) if((n[c] || 0) > bn && !camps[c].vol){ bn = n[c]; camp = c; }
+  if(!camp) return null;
+  const L = cibles.filter(b => b.camp === camp);
+  return L.find(b => !b.def.arme) || L[0] || null;
+}
+// Cible d'un black-out hors assaut : une usine, une caserne ou un aéroport qui produit ; le camp visé par nos vagues
+// d'abord, puis le plus proche de notre QG.
+function cibleProductionIA(id, cibles){
+  const E = etatsIA[id] || {}, vise = E.campCible || (E.ultra && E.ultra.campCible) || null;
+  const qg = ents.find(e => e.est === 'batiment' && !e.mort && e.camp === id && e.type === 'qg');
+  let best = null, bs = Infinity;
+  for(const b of cibles){
+    if(!['usine', 'caserne', 'aeroport'].includes(b.type) || !b.file || !b.file.length) continue;
+    const s = (b.camp === vise ? 0 : 1e6) + (qg ? dist(b, qg) : 0);
+    if(s < bs){ bs = s; best = b; }
+  }
+  return best;
+}
+// Attaques : au plus une par réflexion, R.ecart s au moins entre deux, jamais pendant son incident ni laboratoire à
+// l'arrêt, jamais si la dérive dépasserait son plafond. 1) parade : black-out sur le laboratoire d'un camp qui nous
+// attaque ; 2) en assaut (au moins IA_MODELES_COMMUNS.assaut unités engagées) : black-out de zone, prise de contrôle,
+// brouillage, black-out d'une défense près de nos unités ; 3) sinon : vol, puis black-out d'un bâtiment qui produit.
+function attaquesModelesIA(id, R, M, lab){
+  if(!R.attaques.length || temps - M.attT < R.ecart || incidentEnCours(id) || aLArret(lab) || generationEnService(id) < 1) return;
+  const connu = connaissanceIA(id), cibles = [], base = [], engages = [];
+  for(const e of ents){
+    if(e.est !== 'batiment' || e.mort || !CAMPS_JOUEURS.includes(e.camp) || !hostile(id, e.camp)) continue;
+    if(!empechementCibleAttaque(id, e)) cibles.push(e);
+    if(!estAnnexe(e) && connu(e)) base.push(e);
+  }
+  if(!cibles.length) return;
+  const C = IA_MODELES_COMMUNS.contact;
+  for(const u of ents) if(u.est === 'unite' && !u.mort && u.camp === id && u.def.arme && !u.def.ouvrier && !(u.def.avion && enVol(u)) && base.some(b => dist(b, u) < C)) engages.push(u);
+  const assaut = engages.length >= IA_MODELES_COMMUNS.assaut, plafond = assaut ? R.plafondAssaut : R.plafond, n = niveauGardeFous(id);
+  const essayer = (cle, cible) => {
+    if(!cible || !R.attaques.includes(cle) || deriveDe(id) + hausseDerive(ATTAQUES[cle].derive, n) > plafond || empechementAttaque(lab, cle, cible)) return false;
+    if(!ordreModeleIA(id, {type:'attaqueModele', id:lab.id, cle, cibleId:cible.id})) return false;
+    M.attT = temps;
+    return true;
+  };
+  for(const c of campsAttaquantsIA(id)) if(essayer('blackout', cibles.find(b => b.camp === c && b.def.calcul && b.def.calcul.genre === 'laboratoire'))) return;
+  if(assaut){
+    if(essayer('zone', cibleZoneIA(id, cibles, engages, connu))) return;
+    if(essayer('controle', plusProcheIA(cibles.filter(b => ATTAQUES.controle.types.includes(b.type)), engages))) return;
+    const contact = new Set(cibles.filter(b => engages.some(u => dist(b, u) < IA_MODELES_COMMUNS.portee)).map(b => b.camp));
+    if(essayer('brouillage', cibles.find(b => contact.has(b.camp) && (estRadar(b) || estLanceur(b))))) return;
+    essayer('blackout', plusProcheIA(cibles.filter(b => b.def.arme), engages));
+  } else {
+    if(essayer('vol', cibleVolIA(id, cibles, connu))) return;
+    essayer('blackout', cibleProductionIA(id, cibles));
+  }
+}
+// Trêve du mode Surprises (décision du propriétaire du 11 décembre 2026, question 8 du cahier du lot IA 6) : les effets
+// d'attaques de modèle en cours entre camps devenus alliés s'arrêtent (arrêts et défenses retournées : comme une fin
+// d'effet, protection comprise ; vols et brouillages : comme une fin avant terme). Jamais un arrêt d'incident.
+function arreterAttaquesModeleTreve(){
+  const touches = new Set();
+  for(const b of ents){
+    if(b.est !== 'batiment' || b.mort) continue;
+    const E = b.arret || b.retournee;
+    if(!E || (b.arret && b.arret.incident) || !CAMPS_JOUEURS.includes(E.par) || hostile(E.par, b.camp)) continue;
+    finEffetBatiment(b); touches.add(b.camp);
+  }
+  for(const id of campsEnJeu()){
+    const C = camps[id];
+    if(C.vol && !hostile(C.vol.par, id)) finVol(id, 'Vol de ressources arrêté par la trêve');
+    if(C.brouille && !hostile(C.brouille.par, id)){ delete C.brouille; rabattreProtections(id); touches.add(id); }
+  }
+  for(const id of touches) notifier(id, 'Trêve : nos bâtiments touchés par un modèle allié repartent.', 'succes');
+}
 // Ordinateur dans le brouillard de guerre (décembre 2026, interrupteur BROUILLARD.iaAveugle, voir ordinateurAveugle).
 // Réponse du propriétaire du 28 novembre 2026 : « je préfère que le brouillard soit aussi pour lui sauf si impact sur
 // la difficulté (ennemis moins bons) ». Toute la réflexion d'un camp (majIACampVoyant, Ultra compris) lit le tableau
@@ -5716,7 +6005,10 @@ function menaceMajeureIA(id, menaces, armee, bats){
 // Interrupteur éteint ou brouillard décoché : majIACampVoyant est appelée telle quelle, rien ne change.
 let entsVraisIA = null;   // le vrai tableau des entités pendant la réflexion d'un ordinateur aveugle, sinon null
 function majIACamp(id, ia){
-  if(!ordinateurAveugle(id)) return majIACampVoyant(id, ia);
+  // (Lot IA 6, 12 décembre 2026 : les bâtiments d'IA de l'ordinateur sont gérés APRÈS la réflexion, sur le vrai tableau des
+  // entités, même pour un ordinateur aveugle : black-out de zone, pare-feu et « Couper un vol » lisent ents. Ce qu'il ne
+  // voit pas, il ne le vise pas : la règle des attaques le refuse. Réglage décoché, modelesIA ne fait rien.)
+  if(!ordinateurAveugle(id)){ majIACampVoyant(id, ia); modelesIA(id); return; }
   const vrais = ents, V = vueEquipe(equipeDe(id)), M = memoireVue[V.equipe] || {};
   const connus = vrais.filter(e => entiteVue(V, e) || (e.est === 'batiment' && (e.type === 'qg' || !!souvenirDans(M, e.id))));
   const n0 = connus.length;
@@ -5728,6 +6020,7 @@ function majIACamp(id, ia){
     ents = vrais;
     for(let i = n0; i < connus.length; i++) vrais.push(connus[i]);
   }
+  modelesIA(id);   // lot IA 6 : vrai tableau remis
 }
 function majIACampVoyant(id, ia){
   const C = camps[id], F = FACTIONS[C.faction];
@@ -8755,7 +9048,7 @@ function majBarreCalcul(C){
   const m = el('hGen'), S = sourcesDonnees(campJoueur);
   ecrireTexte(m, texteModeleBarre(B));
   if(m){ m.classList.toggle('manque', B.generation < B.acquise);
-    const t = B.acquise ? 'Modèle en service : ' + nomGeneration(B.generation) + ' · génération acquise : G' + B.acquise + (B.generation < B.acquise ? (B.laboCoupe ? (incidentEnCours(campJoueur) ? ' (laboratoire à l’arrêt : incident du modèle)' : ' (laboratoire à l’arrêt : black-out)') : B.labo ? ' (électricité insuffisante)' : ' (pas de laboratoire)') : '') : 'Aucun modèle : recherchez la génération 1 au laboratoire d’IA';
+    const t = B.acquise ? 'Modèle en service : ' + nomGeneration(B.generation) + ' · génération acquise : G' + B.acquise + (B.generation < B.acquise ? (B.laboCoupe ? (laboArretIncident(campJoueur) ? ' (laboratoire à l’arrêt : incident du modèle)' : ' (laboratoire à l’arrêt : black-out)') : B.labo ? ' (électricité insuffisante)' : ' (pas de laboratoire)') : '') : 'Aucun modèle : recherchez la génération 1 au laboratoire d’IA';
     if(m.title !== t) m.title = t; }
   const d = el('hDon');
   if(d){ const t = texteDebitDonnees(B, S); if(d.title !== t) d.title = t; }
@@ -12461,6 +12754,7 @@ function conclureAlliance(){
     if(camps[u.camp] && camps[u.camp].ia && u.est === 'unite' && o && o.type === 'attaqueDeplacement'){ u.ordre = null; u.chemin = null; }
   }
   projectiles = projectiles.filter(p => !(p.cible && allies(p.camp, p.cible.camp)));
+  if(calculActif()) arreterAttaquesModeleTreve();   // lot IA 6 (12 décembre 2026) : attaques de modèle entre alliés arrêtées
   notifier('tous', v => treveGenerale(v) || treve ? 'Tous les camps acceptent la trêve. Cessez-le-feu général : toutes les forces contre le vaisseau-mère !'
     : nomFaction(v === campJoueur ? adv : campJoueur, 'le', true) + ' accepte l’alliance. Cessez-le-feu : toutes les forces contre le vaisseau-mère !', 'succes');
 }
@@ -15194,7 +15488,7 @@ function brancherCaseGaleriesSalon(){
 // Case « Bâtiments d'IA » de l'hôte (11 décembre 2026, lot IA 7, décision du propriétaire), à côté des deux autres, sur
 // les deux écrans de préparation, décochée par défaut ; transmise aux invités par la description du salon et par les
 // données de lancement (debut.calcul). Elle vaut pour chaque joueur ; les ordinateurs n'en construisent pas (lot IA 6).
-const PHRASE_CALCUL_SALON = 'centrales, laboratoire, centres de données, modèles, attaques et dérive, pour chaque joueur ; les ordinateurs n’en construisent pas encore';
+const PHRASE_CALCUL_SALON = 'centrales, laboratoire, centres de données, modèles, attaques et dérive, pour chaque joueur et chaque ordinateur (sauf Facile)';
 function caseCalculSalon(){
   return `<label class="champ" style="flex-direction:row;align-items:center;gap:.5em"><input type="checkbox" id="salonCalcul"${calculEnLigne ? ' checked' : ''}>
     <span><b>Bâtiments d’IA</b> <span class="note">(${echapper(PHRASE_CALCUL_SALON)})</span></span></label>`;
