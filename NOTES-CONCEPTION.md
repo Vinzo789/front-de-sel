@@ -2103,6 +2103,39 @@ Couronne de Varenne et sur les Gorges de Varsèche ; duel réglage décoché **`
   l’incident est forcée à 0,04 s, jamais 40 s réelles ; quelques scènes atteignent 100 sans tirages fixés (stables, car
   elles ne comptent que des nombres).
 
+**Décisions du propriétaire sur les choix du lot** (11 décembre 2026, réponse point par point) : choix 1, 2, 3, 4, 6,
+9 et le point 11 (protection d’une pompe ou d’un immeuble capturé) **validés tels quels**. Modifiés, puis programmés et
+essayés :
+- **Point 5, proposition B** : une attaque coupée par l’incident de l’attaquant **ne donne aucune protection** à sa
+  cible. Appliqué à toutes les attaques coupées par un incident, pas seulement à celle qui porte la jauge à 100 (même
+  règle : « un incident est une panne, pas une attaque ») : black-out et prise de contrôle (`majAttaques`), vol et
+  brouillage (`rabattreProtections(camp, sansBonus)`, `finVol(…, sansBonus)` : la protection posée au lancement est
+  retirée, sauf ce qu’exige un autre effet encore en cours sur le même bâtiment). Coupée faute de modèle sans incident
+  (laboratoire détruit), une attaque donne toujours ses 90 s (témoin). **À savoir** : dans une partie à plus de deux
+  camps, le rabattement peut aussi raccourcir une protection gagnée contre un autre attaquant (même limite qu’au lot 3).
+- **Point 7** (« n’importe quel bâtiment », précisé « tout sauf le QG ») : une **galerie fermée** peut être arrêtée par
+  l’incident. Ruines, chantiers et bâtiments déjà à l’arrêt restent hors du tirage (ils ne sont pas en état de
+  s’arrêter). **L’attente de l’essai des candidats a été retournée** pour cette raison, et seulement pour elle.
+- **Point 8** : textes gardés ; l’infobulle de la jauge pendant l’incident dit ce qui est vraiment arrêté
+  (« laboratoire et 2 bâtiments à l’arrêt », ou « en cours » s’il n’y a rien).
+- **Point 10** : une panne de courant survenue pendant l’incident est **annoncée à sa fin** (pendant l’incident, le
+  laboratoire est arrêté et tous les centres avec lui : la panne n’est visible qu’ensuite). Pas d’alerte pendant.
+
+Essais : 6 attentes et 4 mutations ajoutées, une attente retournée (point 7). `testerBatimentsIA()` **315 / 315** à
+Port-Calmes, **314 / 314** sur la Couronne de Varenne et sur les Gorges de Varsèche ; duel décoché **`e396da9d`** ;
+`testerSauvegarde()` **33** ; `testerCollecteurs()` **14 / 14** ; `testerDeuxCibles()` **18 / 18**. L’essai du point 10
+laisse courir l’incident **40,5 s réelles** de jeu (réponse à une remarque de la relecture).
+
+**Point 12, essai à l’écran** (vraie partie `?calcul=1`, Port-Calmes, scène montée par script : laboratoire, quatre
+centrales, centre de données, G3, dérive 99,99) : l’incident s’est déclenché **de lui-même** par la hausse du modèle,
+avec le vrai tirage au hasard (centrale et centre de données, puis usine et centre de données à un second essai).
+À **1280 × 720** et à **1280 × 800** : fiche du laboratoire 183 pour 183, informations 183 pour 183, cartouche
+« incident » en rouge, attaques grisées, garde-fou encore commandable (il attend le laboratoire), aucune erreur dans la
+console. Fin d’incident (chronomètre avancé à 0,3 s : la fenêtre cachée ralentissait trop la partie) : jauge à 50,
+plus rien à l’arrêt, aucune protection, G3 de nouveau en service. **Remarque** : à 1280 × 720, la longue alerte de
+l’incident recouvre en partie le cartouche du haut tant qu’elle est affichée (comportement habituel des alertes,
+non corrigé). **Toujours non fait** : une partie entière jouée à la souris par une personne ; l’équilibrage.
+
 ### Lot IA 3 : attaques et défenses des modèles (9 décembre 2026, `?v=65`, publiée le 10 décembre 2026)
 
 Troisième lot des « bâtiments d’IA » (synthèse § 4). Toujours **hors ligne**, derrière le réglage « Bâtiments

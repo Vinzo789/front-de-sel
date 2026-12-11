@@ -1204,9 +1204,13 @@ function majCalcul(dt){
     // (Lot IA 3 : un bâtiment mis à l'arrêt par une attaque a déjà son alerte, qui nomme l'attaquant ; il n'est pas
     // recompté ici. Les centres arrêtés parce que le laboratoire subit un black-out le sont, avec leur cause.)
     const avant = arretsCalculVus[id] || 0, arretsCourant = B.arrets - B.coupes;
-    // (Lot IA 4 : pendant un incident, l'alerte de l'incident a déjà tout dit ; pas d'alerte « black-out » en plus.)
-    if(arretsCourant > avant && !incidentEnCours(id)) notifier(id, texteArretCalcul(B), 'alerte');
-    arretsCalculVus[id] = arretsCourant;
+    // (Lot IA 4 : tant que l'incident tient le laboratoire à l'arrêt, l'alerte de l'incident a déjà tout dit ; pas
+    // d'alerte « black-out » en plus, et le compte vu avant l'incident est gardé. Ainsi une vraie panne de courant
+    // survenue pendant l'incident, invisible tant que le laboratoire est arrêté, est annoncée à sa fin. Décision du
+    // propriétaire du 11 décembre 2026 ; avant, elle n'était jamais annoncée.)
+    const incLabo = incidentEnCours(id) && B.laboCoupe;
+    if(arretsCourant > avant && !incLabo) notifier(id, texteArretCalcul(B), 'alerte');
+    if(!incLabo) arretsCalculVus[id] = arretsCourant;
     // Modèle redescendu faute de courant (laboratoire fini, génération en service plus basse qu'au pas précédent).
     const gv = generationsVues[id];
     if(B.labo && !B.laboCoupe && gv !== undefined && B.generation < gv && B.generation < B.acquise) notifier(id, texteModeleReduit(B), 'alerte');
@@ -1427,19 +1431,22 @@ function oublierEffetsModele(b){ if(b.arret || b.retournee) finEffetBatiment(b);
 // Fin d'un vol ou d'un brouillage avant son terme (plafond, vol coupé, parade physique) : la protection posée au
 // lancement (durée prévue + PROTECTION_ATTAQUE) est rabattue à PROTECTION_ATTAQUE après la fin réelle (plus ce qui
 // reste de l'autre effet du camp, s'il court encore). Ne fait que baisser une valeur ; jamais appelée sans attaque.
-function rabattreProtections(camp){
+// (Lot IA 4 : sansBonus, pour un vol ou un brouillage coupé par un incident du modèle de l'attaquant (décision du
+// propriétaire du 11 décembre 2026) : pas de PROTECTION_ATTAQUE en plus ; une protection ramenée à 0 est retirée.)
+function rabattreProtections(camp, sansBonus){
   const C = camps[camp]; if(!C) return;
   const base = Math.max(0, C.vol ? C.vol.reste : 0, C.brouille ? C.brouille.reste : 0);
   for(let i = 0; i < ents.length; i++){ const e = ents[i]; if(e.est !== 'batiment' || e.mort || e.camp !== camp) continue;
     // (un bâtiment encore à l'arrêt ou retourné garde la protection de son propre effet)
     const max = PROTECTION_ATTAQUE + Math.max(base, e.arret ? e.arret.reste : 0, e.retournee ? e.retournee.reste : 0);
-    if(e.protege > max) e.protege = max; }
+    if(e.protege > max) e.protege = max;
+    if(sansBonus && e.protege !== undefined){ const m = max - PROTECTION_ATTAQUE; if(e.protege > m) e.protege = m; if(!(e.protege > 1e-9)) delete e.protege; } }
 }
 // Fin d'un vol : les deux camps sont prévenus du total pris.
-function finVol(camp, texte){
+function finVol(camp, texte, sansBonus){
   const C = camps[camp], V = C && C.vol;
   if(!V) return;
-  delete C.vol; rabattreProtections(camp);
+  delete C.vol; rabattreProtections(camp, sansBonus);
   notifier(camp, V.pris > 0 ? texte + ' : ' + V.pris + ' de minerai pris à notre camp.' : texte + ' : rien ne nous a été pris.', V.pris > 0 ? 'alerte' : undefined);
   notifier(V.par, texte + ' : ' + V.pris + ' de minerai pris.', V.pris > 0 ? 'succes' : undefined);
 }
@@ -1524,6 +1531,9 @@ function majAttaques(dt){
     if(coupe) perdus[E.par] = true;
     if(b.retournee) notifier(b.camp, b.def.nom + ' : de nouveau sous notre contrôle.', 'succes');
     finEffetBatiment(b);
+    // (Lot IA 4, décision du propriétaire du 11 décembre 2026 : une attaque coupée par un incident du modèle de
+    // l'attaquant ne donne aucune protection à sa cible.)
+    if(coupe && incidentEnCours(E.par)) delete b.protege;
   }
   for(const id of campsEnJeu()){
     const C = camps[id], R = C.rechargesModele;
@@ -1534,14 +1544,14 @@ function majAttaques(dt){
     }
     if(C.vol){
       C.vol.reste -= dt;
-      if(hors(C.vol.par)){ perdus[C.vol.par] = true; finVol(id, 'Vol de ressources interrompu'); }
+      if(hors(C.vol.par)){ perdus[C.vol.par] = true; finVol(id, 'Vol de ressources interrompu', incidentEnCours(C.vol.par)); }   // (lot IA 4 : sans protection après un incident)
       else if(!(C.vol.reste > 1e-9)) finVol(id, 'Vol de ressources terminé');
     }
     if(C.brouille){
       C.brouille.reste -= dt;
       const coupe = hors(C.brouille.par);
       if(coupe) perdus[C.brouille.par] = true;
-      if(coupe || !(C.brouille.reste > 1e-9)){ delete C.brouille; rabattreProtections(id); notifier(id, 'Brouillage terminé : radars et satellites de nouveau en service.', 'succes'); }
+      if(coupe || !(C.brouille.reste > 1e-9)){ const sans = coupe && incidentEnCours(C.brouille.par); delete C.brouille; rabattreProtections(id, sans); notifier(id, 'Brouillage terminé : radars et satellites de nouveau en service.', 'succes'); }
     }
   }
   for(const id in perdus) notifier(id, 'Plus aucun modèle en service : nos attaques en cours s’arrêtent.', 'alerte');
@@ -1666,14 +1676,15 @@ function ajouterDerive(camp, base){
   return apres - avant;
 }
 // Bâtiments que l'incident peut arrêter (lecture seule) : finis, debout, du camp, ni QG, ni laboratoire (il est arrêté à
-// part), ni galerie fermée, ni ruine, ni déjà à l'arrêt ou retourné. La protection contre les attaques ne compte pas.
+// part), ni ruine, ni déjà à l'arrêt ou retourné. La protection contre les attaques ne compte pas. (Une galerie fermée,
+// oui : décision du propriétaire du 11 décembre 2026, « n'importe quel bâtiment » sauf le QG ; elle était exclue avant.)
 function candidatsIncident(camp){
   const L = [];
   for(let i = 0; i < ents.length; i++){
     const b = ents[i];
     if(b.est !== 'batiment' || b.mort || b.enCours || b.ruine || b.camp !== camp || b.type === 'qg') continue;
     if(b.def.calcul && b.def.calcul.genre === 'laboratoire') continue;
-    if(galerieFermee(b) || b.arret || b.retournee) continue;
+    if(b.arret || b.retournee) continue;
     L.push(b);
   }
   return L;
@@ -1768,7 +1779,15 @@ function avancerGardeFou(camp, B, dt){
 function texteDeriveBarre(camp){ return incidentEnCours(camp) ? 'incident' : String(Math.floor(deriveDe(camp) + 1e-9)); }
 function texteAideDerive(camp, B){
   const n = niveauGardeFous(camp), v = deriveParSeconde(B.generation)*60*facteurDerive(n), f = x => String(Math.round(x*100)/100).replace('.', ',');
-  if(incidentEnCours(camp)) return 'Incident du modèle : laboratoire et bâtiments touchés à l’arrêt encore ' + secondesModele(camps[camp].incident) + ' s, attaques coupées ; la dérive repartira de ' + DERIVE.retour + '.';
+  if(incidentEnCours(camp)){
+    // (Relecture du 11 décembre 2026 : le texte dit ce qui est vraiment arrêté par l'incident, plus de « laboratoire »
+    // quand il n'y en a pas.)
+    let lab = false, k = 0;
+    for(let i = 0; i < ents.length; i++){ const e = ents[i]; if(e.est !== 'batiment' || e.mort || e.camp !== camp || !e.arret || !e.arret.incident) continue;
+      if(e.def.calcul && e.def.calcul.genre === 'laboratoire') lab = true; else k++; }
+    const quoi = [lab ? 'laboratoire' : '', k ? k + ' bâtiment' + (k > 1 ? 's' : '') : ''].filter(Boolean).join(' et ');
+    return 'Incident du modèle : ' + (quoi ? quoi + ' à l’arrêt' : 'en cours') + ' encore ' + secondesModele(camps[camp].incident) + ' s, attaques coupées ; la dérive repartira de ' + DERIVE.retour + '.';
+  }
   return 'Dérive du modèle : ' + f(deriveDe(camp)) + ' sur ' + DERIVE.max + ' · ' + (v > 0 ? '+' + f(v) + ' par minute (' + nomGeneration(B.generation) + ' en service)' : 'stable (aucun modèle G2 ou G3 en service)')
     + ' · garde-fous : ' + n + ' sur ' + (GARDE_FOUS.length - 1) + (n ? ' (hausses −' + Math.round((1 - facteurDerive(n))*100) + ' %)' : '')
     + '. Chaque attaque la fait monter aussi. Avertissements à ' + DERIVE.avertissements.join(' et ') + ' ; à ' + DERIVE.max + ', incident de ' + INCIDENT.duree + ' s.';

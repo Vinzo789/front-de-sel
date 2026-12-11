@@ -10688,7 +10688,7 @@ function testerBatimentsIA(){
     // réseau, notifier, productionCentrale et les fonctions mutées comme elle les a trouvés.
     { const a13 = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, notifier:window.notifier, prodC:window.productionCentrale};
       const o13 = {};
-      for(const k of ['facteurDerive', 'seuilsFranchis', 'candidatsIncident', 'majDerive', 'avancerGardeFou', 'commanderGardeFou', 'empechementGardeFou', 'lancerAttaque', 'majAttaques', 'empechementAttaque', 'empechementDefenseModele']) o13[k] = window[k];
+      for(const k of ['facteurDerive', 'seuilsFranchis', 'candidatsIncident', 'majDerive', 'avancerGardeFou', 'commanderGardeFou', 'empechementGardeFou', 'lancerAttaque', 'majAttaques', 'empechementAttaque', 'empechementDefenseModele', 'rabattreProtections', 'majCalcul']) o13[k] = window[k];
       optionCalcul = true; optionBrouillard = false;
       const prod = {J:20, I:20}, vus = []; let ecoute = false, M13 = null;
       const ecouter = f => { vus.length = 0; ecoute = true; try { return f(); } finally { ecoute = false; } };
@@ -10780,8 +10780,10 @@ function testerBatimentsIA(){
           const p = caseLibre('caserne', 'J'); camps.J.reserves = 9000; const ch = construireBatiment('J', 'caserne', p[0], p[1], []);
           ar.arret = {reste:20, par:'I'}; pr.protege = 50;
           const L = candidatsIncident('J');
-          verdict('lot IA 4, bâtiments que l’incident peut arrêter : ni le QG, ni le laboratoire (arrêté à part), ni une galerie fermée, ni un chantier, ni un bâtiment déjà à l’arrêt ; un bâtiment protégé contre les attaques, oui',
-            galerieFermee(G) && ch.enCours && L.includes(ce) && L.includes(pr) && !L.includes(G) && !L.includes(ch) && !L.includes(ar) && !L.includes(qgDe('J')) && !L.includes(lJ), L.map(b => b.type)); }
+          // (Décision du propriétaire du 11 décembre 2026, « n'importe quel bâtiment » sauf le QG : la galerie fermée, exclue
+          // jusque-là, devient possible ; cette attente a été retournée pour cette raison, et seulement pour elle.)
+          verdict('lot IA 4, bâtiments que l’incident peut arrêter : ni le QG, ni le laboratoire (arrêté à part), ni un chantier, ni un bâtiment déjà à l’arrêt ; une galerie fermée et un bâtiment protégé contre les attaques, oui',
+            galerieFermee(G) && ch.enCours && L.includes(ce) && L.includes(pr) && L.includes(G) && !L.includes(ch) && !L.includes(ar) && !L.includes(qgDe('J')) && !L.includes(lJ), L.map(b => b.type)); }
         { const S = scene(3, 1), lJ = S.lJ, ce = dernier('J', 'centrale');
           lJ.arret = {reste:20, par:'I'};
           const pris = ecouter(() => declencherIncident('J', [0.7, 0.7]));
@@ -10812,6 +10814,45 @@ function testerBatimentsIA(){
           const r = att('J', S.lJ, 'blackout', cas), posee = !!cas.arret, d = C.derive, res = C.reserves; avancer(0.1);
           verdict('lot IA 4, une attaque qui porte la dérive à 100 part quand même (prix payé, effet posé, jauge à 100 et pas au-delà) ; l’incident se déclenche au pas suivant et l’attaque s’arrête avec lui',
             r.ok === true && posee && d === 100 && res === 9000 - ATTAQUES.blackout.cout && C.incident > 39.8 && !cas.arret, {r, posee, d, res, inc:C.incident}); }
+        // Décisions du propriétaire du 11 décembre 2026. Point 5 (choix B) : une attaque coupée par l'incident de
+        // l'attaquant ne donne aucune protection à sa cible (black-out, vol, brouillage) ; témoin : coupée parce que le
+        // laboratoire de l'attaquant est détruit (pas d'incident), elle en donne une, comme au lot 3.
+        { const S = scene(3, null), cas = pose('caserne', 'I');
+          const r = att('J', S.lJ, 'blackout', cas); declencherIncident('J', [0, 0]); avancer(0.1);
+          verdict('lot IA 4, black-out coupé par l’incident de l’attaquant : la cible repart sans protection',
+            r.ok === true && !cas.arret && !('protege' in cas), {r, arret:cas.arret, protege:cas.protege}); }
+        { const S = scene(3, null), cas = pose('caserne', 'I');
+          const r = att('J', S.lJ, 'blackout', cas); tuer(S.lJ); avancer(0.1);
+          verdict('lot IA 4, témoin : black-out coupé parce que le laboratoire de l’attaquant est détruit : protection de 90 s, comme au lot 3',
+            r.ok === true && !cas.arret && cas.protege > PROTECTION_ATTAQUE - 0.2 && cas.protege <= PROTECTION_ATTAQUE, {r, protege:cas.protege}); }
+        for(const cle of ['vol', 'brouillage']){
+          const S = scene(3, null), us = pose(cle === 'brouillage' ? 'radar' : 'usine', 'I'), aI = () => ents.filter(e => e.est === 'batiment' && !e.mort && e.camp === 'I');
+          const r = att('J', S.lJ, cle, us), avant = aI().filter(e => e.protege > 0).length;
+          declencherIncident('J', [0, 0]); avancer(0.1);
+          const restes = aI().filter(e => 'protege' in e).map(e => e.type + ' ' + e.protege);
+          verdict('lot IA 4, ' + cle + ' coupé par l’incident de l’attaquant : le camp visé ne garde aucune protection (posée au lancement)',
+            r.ok === true && avant > 0 && !camps.I.vol && !camps.I.brouille && restes.length === 0, {r, avant, restes}); }
+        // Point 8 : l'infobulle de la jauge dit ce que l'incident arrête vraiment.
+        { const S = scene(3, null), C = camps.J; pose('usine', 'J'); pose('caserne', 'J'); avancer(0.1);
+          declencherIncident('J', [0, 0]); const h1 = texteAideDerive('J', bilanElectricite('J'));
+          for(const e of ents) if(e.camp === 'J' && e.arret && e.arret.incident) delete e.arret;
+          tuer(S.lJ); const h2 = texteAideDerive('J', bilanElectricite('J'));
+          verdict('lot IA 4, infobulle de la jauge pendant l’incident : « laboratoire et 2 bâtiments à l’arrêt » ; sans laboratoire ni bâtiment arrêté, « en cours »',
+            h1 === 'Incident du modèle : laboratoire et 2 bâtiments à l’arrêt encore 40 s, attaques coupées ; la dérive repartira de 50.'
+            && h2 === 'Incident du modèle : en cours encore 40 s, attaques coupées ; la dérive repartira de 50.', {h1, h2}); }
+        // Point 10 : une panne de courant survenue pendant l'incident (laboratoire arrêté par lui) est annoncée à la fin de
+        // l'incident ; aucune alerte de panne pendant. L'incident court ses 40 s réelles.
+        { const S = scene(3, null), lJ = S.lJ, cd = pose('centreDonnees', 'J'), C = camps.J; pose('usine', 'J'); pose('caserne', 'J');
+          prod.J = 500; avancer(0.2); const servi = bilanElectricite('J').servis.has(cd.id);
+          // (tirages choisis pour ne jamais prendre le centre de données : arrêté par l'incident, il ne compterait pas
+          // comme panne.)
+          const L = candidatsIncident('J'), i1 = L[0] === cd ? 1 : 0, L2 = L.filter((b, i) => i !== i1), i2 = L2[0] === cd ? 1 : 0;
+          const T = [(i1 + 0.5)/L.length, (i2 + 0.5)/L2.length];
+          const r = ecouter(() => { declencherIncident('J', T); const cdPris = !!cd.arret; prod.J = lJ.def.calcul.besoin + MODELES[3].elec; avancer(20);
+            const pendant = dits('J', /électricité insuffisante/).length; avancer(20.5); return {cdPris, pendant, inc:C.incident, labo:!!lJ.arret, apres:dits('J', /électricité insuffisante/).length}; });
+          const cdServi = bilanElectricite('J').servis.has(cd.id); prod.J = 20;
+          verdict('lot IA 4, panne de courant pendant l’incident : rien pendant, une alerte « électricité insuffisante » à la fin (centre de données resté à l’arrêt faute de courant)',
+            servi && !r.cdPris && r.pendant === 0 && r.inc === undefined && !r.labo && r.apres === 1 && !cdServi, {r, servi, cdServi}); }
         // --- 13.8 Garde-fous ---
         { const S = scene(1, null), lJ = S.lJ, C = camps.J;
           C.reserves = 199; C.donnees = 1000; const r1 = gf('J', lJ); C.reserves = 1000; C.donnees = 49; const r2 = gf('J', lJ); const rien = !lJ.gardeFou && C.reserves === 1000 && C.donnees === 49;
@@ -10969,7 +11010,12 @@ function testerBatimentsIA(){
           mut('garde-fou qui avance laboratoire à l’arrêt', 'avancerGardeFou', [['|| !B.servis.has(b.id)', '']], ctrlPauseGF);
           mut('données du garde-fou non prélevées', 'commanderGardeFou', [['C.donnees -= G.donnees;', '']], ctrlPaiementGF);
           mut('garde-fou pendant une recherche', 'empechementGardeFou', [['if(b.recherche) return MOTIF_LABO_OCCUPE_RECHERCHE;', '']], ctrlOccupe);
-          mut('seuil d’avertissement atteint sans avertir', 'seuilsFranchis', [['avant < s && s <= apres', 'avant < s && s < apres']], ctrlSeuil); }
+          mut('seuil d’avertissement atteint sans avertir', 'seuilsFranchis', [['avant < s && s <= apres', 'avant < s && s < apres']], ctrlSeuil);
+          // (Décisions du propriétaire du 11 décembre 2026 : points 5, 7 et 10.)
+          mut('protection donnée après un black-out coupé par l’incident', 'majAttaques', [['if(coupe && incidentEnCours(E.par)) delete b.protege;', '']], ctrlSansProtection);
+          mut('protection gardée après un vol coupé par l’incident', 'rabattreProtections', [['if(sansBonus && e.protege !== undefined)', 'if(false)']], ctrlSansProtectionVol);
+          mut('galerie fermée exclue de l’incident', 'candidatsIncident', [['if(b.arret || b.retournee) continue;', 'if(galerieFermee(b) || b.arret || b.retournee) continue;']], ctrlGalerieFermee);
+          mut('panne de courant pendant l’incident jamais annoncée', 'majCalcul', [['if(!incLabo) arretsCalculVus[id] = arretsCourant;', 'arretsCalculVus[id] = arretsCourant;']], ctrlPanneApres); }
       } catch(e){ verdict('section 13 (lot IA 4) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
       finally {
         for(const k in o13) window[k] = o13[k];
@@ -10985,6 +11031,16 @@ function testerBatimentsIA(){
       function ctrlRetour(){ const M = M13; calme('J'); M.C.derive = 100; M.C.incident = 0.04; avancer(0.1); const ok = !('incident' in M.C) && M.C.derive >= 50 && M.C.derive < 50.01; calme('J'); return ok; }
       function ctrlCandidats(){ const M = M13, L = candidatsIncident('J'); return L.includes(M.us) && !L.includes(M.qg) && !L.includes(M.lJ); }
       function ctrlTient(){ const M = M13; calme('J'); M.C.derive = 100; M.C.incident = 20; arretIncident(M.lJ, 'J'); arretIncident(M.us, 'J'); avancer(0.1); const ok = !!M.us.arret && !!M.lJ.arret; calme('J'); return ok; }
+      function ctrlSansProtection(){ const M = M13; calme('J'); const r = att('J', M.lJ, 'blackout', M.cas); declencherIncident('J', [0, 0]); avancer(0.1);
+        const ok = r.ok === true && !M.cas.arret && !('protege' in M.cas); calme('J'); return ok; }
+      function ctrlSansProtectionVol(){ const M = M13; calme('J'); const r = att('J', M.lJ, 'vol', M.cas); declencherIncident('J', [0, 0]); avancer(0.1);
+        const ok = r.ok === true && !camps.I.vol && ents.every(e => e.camp !== 'I' || !('protege' in e)); calme('J'); return ok; }
+      function ctrlGalerieFermee(){ const M = M13; M.G = M.G || pose('terrier', 'J'); calme('J'); return galerieFermee(M.G) && candidatsIncident('J').includes(M.G); }
+      function ctrlPanneApres(){ const M = M13; M.cd = M.cd || pose('centreDonnees', 'J'); calme('J'); prod.J = 500; avancer(0.1);
+        const r = ecouter(() => { declencherIncident('J', [0, 0]); if(M.cd.arret) return -1; prod.J = M.lJ.def.calcul.besoin + MODELES[3].elec; avancer(0.2);
+          M.C.incident = 0.3; for(const e of ents) if(e.camp === 'J' && e.arret && e.arret.incident) e.arret.reste = 0.3;
+          avancer(0.6); return dits('J', /électricité insuffisante/).length; });
+        prod.J = 20; calme('J'); avancer(0.1); return r === 1; }
       function ctrlCoupees(){ const M = M13; calme('J'); M.C.derive = 100; M.C.incident = 10; const m = empechementAttaque(M.lJ, 'blackout'); calme('J'); return /^Incident du modèle : attaques coupées encore 10 s\.$/.test(m || ''); }
       function ctrlRedemarrer(){ const M = M13; calme('J'); arretIncident(M.us, 'J'); const r = executerOrdre('J', {type:'defenseModele', id:M.lJ.id, cle:'redemarrer', cibleId:M.us.id}), ok = r.ok === false && !!M.us.arret && M.C.reserves === 9000; calme('J'); return ok; }
       function ctrlPauseGF(){ const M = M13; calme('J'); M.lJ.gardeFou = {niveau:1, reste:40}; prod.J = 1; try { avancer(1); return M.lJ.gardeFou.reste === 40; } finally { prod.J = 20; delete M.lJ.gardeFou; } }
