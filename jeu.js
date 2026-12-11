@@ -1218,6 +1218,7 @@ function majCalcul(dt){
     if(B.labo && !B.laboCoupe && gv !== undefined && B.generation < gv && B.generation < B.acquise) notifier(id, texteModeleReduit(B), 'alerte');
     generationsVues[id] = B.labo ? B.generation : undefined;
   }
+  majDelegues(dt);   // lot IA 5 : délégués des modèles (rien sans case cochée)
 }
 // Texte de l'alerte « modèle redescendu » (fonction pure du bilan).
 function texteModeleReduit(B){
@@ -1799,6 +1800,389 @@ function aideGardeFou(n){
   return 'Garde-fou ' + n + ' : ' + G.temps + ' s au laboratoire en service (pas de recherche pendant ce temps) ; payé à la commande, sans remboursement. Chaque garde-fou retire '
     + Math.round(REDUCTION_GARDE_FOU*100) + ' % des hausses de la dérive (modèle en service et attaques). Laboratoire détruit : le garde-fou en cours est perdu, les niveaux posés restent.';
 }
+// =====================================================================
+//  Lot IA 5 (11 décembre 2026, `?v=68`, synthèse § 5) : délégués des modèles. HORS LIGNE, derrière le réglage
+//  « Bâtiments d'IA ». Règles proposées par l'auteur du lot et validées par le propriétaire le 11 décembre 2026
+//  (« ok pour tes propositions ») :
+//    - quatre délégués, chacun à cocher dans la fiche du laboratoire, DÉCOCHÉS au départ, compris dans le prix de la
+//      génération (rien à payer) : logistique (G1), tactique (G2), défense (G3), lecture de la carte (G2, seulement
+//      avec le brouillard de guerre) ;
+//    - un délégué agit si la génération EN SERVICE est au moins la sienne (comme la dérive) ; coupés pendant un
+//      incident du modèle (incidentEnCours) et laboratoire à l'arrêt (génération en service 0) ;
+//    - un délégué ne contredit jamais un ordre du joueur : il ne commande que des unités sans ordre (ou celles qu'il a
+//      lui-même déplacées, marquées u.delegue) ; tout ordre du joueur sur une unité lève la marque (appliquerOrdre) ;
+//    - un délégué ne dépense jamais rien (ni construction, ni production, ni pouvoir, ni attaque) ; aucune dérive ;
+//    - seulement pour un camp tenu par un joueur (l'ordinateur : lot IA 6 ; en ligne : lot IA 7) ;
+//    - aucune triche : avec le brouillard, un délégué ne réagit qu'aux ennemis que l'équipe voit.
+//  Gestes repris d'Ultra (section 7 ter), réécrits pour le joueur : collecteur coincé qui cède le passage
+//  (degagerCollecteursUltra), collecteur menacé qui rentre au dépôt (defendreUltra), ouvrier sans ordre qui répare
+//  (economieIA), esquive des zones annoncées (esquiverZonesUltra), repli des blessés (replierBlessesUltra), défense
+//  proportionnée de la base (defendreUltra).
+//  État, créé seulement quand il sert (une partie sans délégué se sauvegarde comme au lot 4) :
+//    camp  : delegues = {clé: true} (cases cochées) ; carte = {alerteT, suivi:{id: distance}, reperes:[{x, y, n, t}]}
+//            (lecture de la carte : prochaine alerte permise, ennemis suivis, dernières positions vues) ;
+//    unité : delegue = {de (clé du délégué), genre, ordre (l'ordre qu'il a donné, ou null), x, y (point de départ),
+//            t (heure de la prise), reprise (ordre de récolte à rendre, collecteurs seulement)}.
+//  Réflexion toutes les DELEGUE.periode s, aux créneaux du temps de jeu (rien à garder en mémoire). Aucun tirage au
+//  hasard. Chiffres : valeurs de départ reprises d'Ultra, non mesurées.
+// =====================================================================
+const DELEGUES = {
+  logistique:{nom:'Logistique', court:'Logistique', gen:1},
+  tactique:  {nom:'Tactique', court:'Tactique', gen:2},
+  defense:   {nom:'Défense', court:'Défense', gen:3},
+  carte:     {nom:'Lecture de la carte', court:'Carte', gen:2, brouillard:true},
+};
+const CLES_DELEGUES = Object.keys(DELEGUES);
+// Genres de marque posés sur une unité, et le délégué qui les pose.
+const GENRES_DELEGUE = {abri:'logistique', passage:'logistique', reparer:'logistique', esquive:'tactique', repli:'tactique', defense:'defense', retour:null};
+const DELEGUE = {
+  periode:0.5,            // s entre deux réflexions
+  menace:320,             // px : unité ennemie armée qui menace un collecteur ou son champ (ULTRA : 320)
+  reprise:400,            // px : plus aucune menace à cette distance du collecteur ni de son champ : il reprend
+  abriMin:6,              // s au moins à l'abri avant de reprendre la récolte
+  cede:5, recule:12,      // s d'immobilité d'un collecteur vide / plein avant de céder le passage (ULTRA.COLLECTEUR_CEDE, _RECULE)
+  reparation:1400,        // px : bâtiment entamé à réparer par un ouvrier sans ordre (comme l'ordinateur)
+  repliPv:0.3, reprisePv:0.8, repliMax:45,   // repli des blessés (ULTRA.REPLI_PV, REPRISE_PV, REPLI_MAX)
+  rayonBase:600, groupe:320, proportion:1.6, poursuite:1100,   // défense (ULTRA.RAYON_BASE, GROUPE_MENACE, DEFENSE_PROPORTION)
+  approche:1300,          // px : groupe ennemi suivi par la lecture de la carte (ULTRA.APPROCHE)
+  approcheGain:30,        // px gagnés vers la base en DELEGUE.suivi s : l'unité « approche »
+  approcheMin:3,          // unités qui approchent ensemble pour une alerte
+  alertePause:45,         // s entre deux alertes « armée ennemie en approche »
+  suivi:2,                // s entre deux relevés des distances
+  repere:60,              // s pendant lesquels une dernière position vue reste sur la minicarte
+  repereCase:320,         // px : côté de la case qui regroupe les ennemis vus en un repère
+  reperesMax:48,
+};
+const MOTIF_SANS_DELEGUES = 'Les délégués ne servent qu’avec le réglage « Bâtiments d’IA », hors ligne.';
+const MOTIF_CARTE_SANS_BROUILLARD = 'La lecture de la carte ne sert qu’avec le brouillard de guerre.';
+// Cases cochées d'un camp (lecture seule) : l'objet, ou null.
+function deleguesDe(camp){ const C = camps[camp], D = C && C.delegues; return D && typeof D === 'object' ? D : null; }
+function delegueCoche(camp, cle){ const D = deleguesDe(camp); return !!(D && D[cle] === true); }
+// Raison pour laquelle ce délégué ne peut pas être coché maintenant, ou null (fonction pure). Décocher est toujours permis.
+function empechementDelegue(camp, cle){
+  if(!calculActif()) return MOTIF_SANS_DELEGUES;
+  if(!Object.prototype.hasOwnProperty.call(DELEGUES, cle)) return 'Délégué inconnu.';
+  const D = DELEGUES[cle];
+  if(generationAcquise(camp) < D.gen) return 'Délégué ' + D.nom.toLowerCase() + ' : génération ' + D.gen + ' à rechercher d’abord.';
+  if(D.brouillard && !brouillardActif()) return MOTIF_CARTE_SANS_BROUILLARD;
+  return null;
+}
+// Le délégué agit-il à l'instant ? (lecture seule) Coché, camp d'un joueur, pas d'incident, génération EN SERVICE au
+// moins la sienne, et le brouillard pour la lecture de la carte.
+function delegueActif(camp, cle){
+  const C = camps[camp], D = DELEGUES[cle];
+  if(!calculActif() || !C || C.ia || C.elimine || !D || !delegueCoche(camp, cle) || incidentEnCours(camp)) return false;
+  if(D.brouillard && !brouillardActif()) return false;
+  return generationEnService(camp) >= D.gen;
+}
+// État d'un délégué en mots (fonction pure), pour sa case : actif, en attente, coupé, ou décoché.
+function etatDelegue(camp, cle){
+  const D = DELEGUES[cle];
+  if(!delegueCoche(camp, cle)) return 'décoché';
+  if(incidentEnCours(camp)) return 'coupé : incident du modèle (' + secondesModele(camps[camp].incident) + ' s)';
+  if(D.brouillard && !brouillardActif()) return 'sans effet : pas de brouillard de guerre';
+  const g = generationEnService(camp);
+  return g >= D.gen ? 'actif' : 'en attente : G' + D.gen + ' en service requise (' + nomGeneration(g) + ' en service)';
+}
+// Ce que fait chaque délégué (textes de l'infobulle et du guide).
+const AIDES_DELEGUES = {
+  logistique:'collecteurs coincés qui cèdent le passage ; collecteurs menacés qui rentrent au dépôt puis reprennent ; ouvriers sans ordre qui réparent le bâtiment entamé le plus proche',
+  tactique:'unités sans ordre qui sortent d’une zone de tir annoncée ; blessées (moins de 30 % de leurs points de vie) qui vont se faire réparer, puis reviennent à 80 %',
+  defense:'unités sans ordre qui vont à la rencontre des ennemis armés à moins de ' + DELEGUE.rayonBase + ' px d’un bâtiment (environ ' + String(DELEGUE.proportion).replace('.', ',') + ' fois leur force), puis rentrent',
+  carte:'alerte « armée ennemie en approche » et repère de la dernière position vue sur la carte réduite (' + DELEGUE.repere + ' s), seulement ce que vous avez vu',
+};
+function aideDelegue(camp, cle){
+  const D = DELEGUES[cle];
+  return 'Délégué ' + D.nom.toLowerCase() + ' (G' + D.gen + (D.brouillard ? ', brouillard de guerre' : '') + ') : ' + AIDES_DELEGUES[cle]
+    + '. Ne contredit jamais vos ordres, ne dépense rien ; coupé pendant un incident du modèle. État : ' + etatDelegue(camp, cle) + '.';
+}
+// Coche ou décoche un délégué (ordre « delegue », après validerOrdre). Décoché : ses marques sont levées (les unités
+// gardent l'ordre en cours) et, pour la lecture de la carte, ses repères effacés. Rien ne reste écrit sans case cochée.
+function commanderDelegue(camp, cle, actif){
+  const C = camps[camp];
+  if(actif){ (C.delegues || (C.delegues = {}))[cle] = true; return true; }
+  if(C.delegues){ delete C.delegues[cle]; if(!Object.keys(C.delegues).length) delete C.delegues; }
+  for(const u of ents) if(u.camp === camp){ if(u.delegue && u.delegue.de === cle) delete u.delegue; if(cle === 'logistique') delete u.delegueImmobile; }
+  if(cle === 'carte') delete C.carte;
+  return true;
+}
+// Un ordre du joueur sur ces entités : le délégué les lâche (appelé par appliquerOrdre).
+function lacherDelegues(liste){ for(const u of liste) if(u && u.delegue) delete u.delegue; }
+// L'unité est-elle libre pour un délégué ? Sans ordre (et pas un collecteur garé par le joueur), ou déjà tenue par un
+// délégué. Une marque dont l'ordre a été remplacé par un autre (autre que null) est levée ici.
+function librePourDelegue(u){
+  if(u.mort || u.dans || u.demo) return false;
+  const m = u.delegue;
+  if(m){ if(u.ordre && u.ordre !== m.ordre && u.ordre !== m.reprise){ delete u.delegue; return false; } return true; }
+  return !u.ordre && !u.gare;
+}
+// Pose la marque et l'ordre d'un délégué. Le point de départ est gardé d'une marque à l'autre (retour).
+function ordreDelegue(u, de, genre, ordre, plus){
+  const m0 = u.delegue, p = m0 ? {x:m0.x, y:m0.y} : (u.repos ? {x:u.repos.x, y:u.repos.y} : {x:u.x, y:u.y});
+  u.ordre = ordre; u.chemin = null; if(ordre) u.cible = null;
+  u.delegue = Object.assign({de, genre, ordre, x:p.x, y:p.y, t:temps}, plus || null);
+  return u.delegue;
+}
+// Pose la seule marque, sans toucher à l'ordre ni à la cible (unité déjà aux prises avec la menace).
+function marquerDelegue(u, de, genre){
+  const m0 = u.delegue, p = m0 ? {x:m0.x, y:m0.y} : (u.repos ? {x:u.repos.x, y:u.repos.y} : {x:u.x, y:u.y});
+  u.delegue = {de, genre, ordre:u.ordre || null, x:p.x, y:p.y, t:temps};
+}
+// Renvoie l'unité à son point de départ (marque « retour ») ; déjà sur place : la marque est levée.
+function renvoyerDelegue(u){
+  const m = u.delegue;
+  if(!m) return;
+  if(Math.hypot(u.x - m.x, u.y - m.y) < 40){ delete u.delegue; if(u.ordre === m.ordre) u.ordre = null; return; }
+  const p = pointLibre(m.x, m.y);
+  ordreDelegue(u, m.de, 'retour', {type:'aller', x:p.x, y:p.y});
+}
+// Ennemis armés au sol (et hélicoptères) qu'un camp voit : ceux du brouillard seulement s'il est coché. Ni les avions
+// en vol, ni le camp neutre, ni les envahisseurs du mode Surprises (le vaisseau a ses propres règles).
+function ennemisVusDelegue(camp){
+  const V = brouillardActif() ? vueEquipe(equipeDe(camp)) : null, L = [];
+  for(const e of ents){
+    if(e.est !== 'unite' || e.mort || e.demo || e.camp === 'N' || e.camp === 'X' || !hostile(camp, e.camp) || !e.def.arme || e.def.ouvrier) continue;
+    if(e.def.avion && enVol(e)) continue;
+    if(V && !entiteVue(V, e)) continue;
+    L.push(e);
+  }
+  return {L, V};
+}
+// Zones de tir annoncées qui menacent un camp (marqueurs des pouvoirs et des missiles de galerie adverses, rayon de
+// charge du vaisseau-mère), avec la portée réelle des impacts (mêmes débords qu'analyserUltra).
+function zonesDelegue(camp){
+  const debord = {frappe:0, essaim:50, marteau:80}, Z = [];
+  for(const f of effets){
+    if(f.type === 'marqueur' && f.pouvoir && f.camp && f.camp !== camp && !allies(camp, f.camp)) Z.push({x:f.x, y:f.y, r:f.r + (debord[f.pouvoir] || 80) + 15});
+    else if(f.type === 'chargeSol') Z.push({x:f.x, y:f.y, r:f.rayon + 15});
+  }
+  return Z;
+}
+// Direction d'un point vu depuis un autre, en mots (fonction pure) : « au nord », « au sud-est »… (y vers le bas).
+function directionCardinale(dx, dy){
+  if(!dx && !dy) return 'tout près';
+  const N = ['à l’est', 'au sud-est', 'au sud', 'au sud-ouest', 'à l’ouest', 'au nord-ouest', 'au nord', 'au nord-est'];
+  return N[((Math.round(Math.atan2(dy, dx)/(Math.PI/4)) % 8) + 8) % 8];
+}
+// Groupes d'ennemis voisins (fonction pure) : chaque intrus à moins de r px d'un membre rejoint son groupe.
+function groupesDelegue(intrus, r){
+  const groupes = [], vu = new Set();
+  for(const m of intrus){
+    if(vu.has(m)) continue;
+    const membres = [m]; vu.add(m);
+    for(let k = 0; k < membres.length; k++) for(const n of intrus) if(!vu.has(n) && dist(membres[k], n) < r){ vu.add(n); membres.push(n); }
+    let force = 0; for(const e of membres) force += Math.max(80, valeurCombat(e));
+    groupes.push({membres, force, tete:barycentre(membres)});
+  }
+  return groupes.sort((a, b) => b.force - a.force);
+}
+// Pas de jeu (appelé par majCalcul) : une réflexion par créneau de DELEGUE.periode s pour chaque camp d'un joueur.
+function majDelegues(dt){
+  if(!calculActif()) return;
+  const P = DELEGUE.periode;
+  if(Math.floor(temps/P) === Math.floor((temps - dt)/P)) return;
+  for(const id of campsEnJeu()){
+    if(!deleguesDe(id)) continue;
+    const C = camps[id];
+    if(C.ia || C.elimine) continue;
+    const actifs = CLES_DELEGUES.filter(k => delegueActif(id, k));
+    if(!actifs.length) continue;
+    reflechirDelegues(id, actifs, dt);
+  }
+}
+function reflechirDelegues(camp, actifs, dt){
+  const uns = [], bats = [];
+  for(const e of ents) if(e.camp === camp && !e.mort){ if(e.est === 'unite') uns.push(e); else if(!e.def.immeuble && !e.def.extracteur) bats.push(e); }
+  // Marques finies : retour arrivé, réparation finie ; collecteurs à l'abri ou qui cédaient le passage quand la
+  // logistique ne tourne plus (ils reprennent seuls leur récolte, comme tout collecteur sans ordre).
+  for(const u of uns){
+    const m = u.delegue;
+    if(!m) continue;
+    if((m.genre === 'retour' || m.genre === 'reparer') && u.ordre !== m.ordre) delete u.delegue;
+    else if((m.genre === 'abri' || m.genre === 'passage') && !actifs.includes('logistique')) delete u.delegue;
+  }
+  const vus = ennemisVusDelegue(camp);
+  if(actifs.includes('logistique')) delegueLogistique(camp, uns, vus.L);
+  let pris = new Set();
+  if(actifs.includes('tactique')) pris = delegueTactique(camp, uns);
+  if(actifs.includes('defense')) delegueDefense(camp, uns, bats, vus.L, pris);
+  if(actifs.includes('carte')) delegueCarte(camp, bats, vus);
+}
+// --- Logistique (G1) ---
+function delegueLogistique(camp, uns, ennemis){
+  const menaceSur = (x, y, r) => ennemis.some(e => Math.hypot(e.x - x, e.y - y) < r);
+  for(const c of uns){
+    if(!c.def.collecteur || c.mort || c.gare) continue;
+    const m = c.delegue;
+    if(m && (m.de !== 'logistique' || !librePourDelegue(c))) continue;
+    // Collecteur à l'abri : il attend au dépôt tant que lui ou son champ est menacé (DELEGUE.abriMin s au moins), puis
+    // reprend sa récolte (son ordre d'avant, ou une nouvelle s'il n'a plus de champ).
+    if(m && m.genre === 'abri'){
+      const R = m.reprise, n = R && R.noeud;
+      const menace = menaceSur(c.x, c.y, DELEGUE.reprise) || (n && menaceSur(n.x, n.y, DELEGUE.reprise));
+      if(menace || temps - m.t < DELEGUE.abriMin){ if(!c.ordre) c.inactifT = 0; continue; }
+      delete c.delegue; c.ordre = R && (!n || n.reste > 0) ? R : null; c.chemin = null;
+      continue;
+    }
+    // Collecteur qui a cédé le passage ou reculé : arrivé, il reprend son ordre de récolte.
+    if(m && m.genre === 'passage'){
+      if(c.ordre === m.ordre && temps - m.t < 12) continue;
+      const R = m.reprise; delete c.delegue; delete c.delegueImmobile;
+      c.ordre = R && (!R.noeud || R.noeud.reste > 0) ? R : null; c.chemin = null;
+      continue;
+    }
+    const o = c.ordre;
+    if(!o || o.type !== 'recolter') { delete c.delegueImmobile; continue; }
+    // Menace armée à moins de DELEGUE.menace px du collecteur ou de son champ : retour au bord du dépôt.
+    const n = o.noeud;
+    if(menaceSur(c.x, c.y, DELEGUE.menace) || (n && !o.retour && dist(c, n) < 200 && menaceSur(n.x, n.y, DELEGUE.menace))){
+      const d = depotProche(c);
+      if(d && dist(c, d) > 150){
+        const dx = c.x - d.x, dy = c.y - d.y, dd = Math.hypot(dx, dy) || 1, k = (d.rayon || 60) + 50;
+        const p = pointLibre(d.x + dx/dd*k, d.y + dy/dd*k);
+        ordreDelegue(c, 'logistique', 'abri', {type:'aller', x:p.x, y:p.y}, {reprise:o});
+        delete c.delegueImmobile;
+        continue;
+      }
+    }
+    // Collecteur coincé (immobile sans charger ni décharger, loin de son champ et de la file du dépôt).
+    if(c.travaille){ delete c.delegueImmobile; continue; }
+    const r = c.delegueImmobile;
+    if(!r || Math.hypot(c.x - r.x, c.y - r.y) > 8){ c.delegueImmobile = {x:c.x, y:c.y, t:temps}; continue; }
+    if(n && dist(c, n) < 120) continue;
+    if(o.retour){ const d = depotProche(c); if(d && distBord(c, d) < 150) continue; }
+    const duree = temps - r.t;
+    if(!o.retour && duree >= DELEGUE.cede){
+      const d = depotProche(c);
+      if(!d) continue;
+      const dx = c.x - d.x, dy = c.y - d.y, dd = Math.hypot(dx, dy) || 1, k = (d.rayon || 60) + 50;
+      const p = pointLibre(d.x + dx/dd*k, d.y + dy/dd*k);
+      ordreDelegue(c, 'logistique', 'passage', {type:'aller', x:p.x, y:p.y}, {reprise:o});
+      delete c.delegueImmobile;
+    } else if(o.retour && duree >= DELEGUE.recule && n){
+      const dx = n.x - c.x, dy = n.y - c.y, dd = Math.hypot(dx, dy) || 1, k = Math.min(160, dd);
+      const p = pointLibre(c.x + dx/dd*k, c.y + dy/dd*k);
+      ordreDelegue(c, 'logistique', 'passage', {type:'aller', x:p.x, y:p.y}, {reprise:o});
+      delete c.delegueImmobile;
+    }
+  }
+  // Ouvriers sans ordre : le bâtiment entamé le plus proche (moins de 90 % de ses PV, à moins de DELEGUE.reparation px).
+  for(const u of uns){
+    if(!u.def.ouvrier || !librePourDelegue(u)) continue;
+    const m = u.delegue;
+    if(m && (m.de !== 'logistique' || u.ordre === m.ordre)) continue;   // réparation en cours
+    if(m) delete u.delegue;
+    const b = batimentAReparer(u, DELEGUE.reparation);
+    if(b) ordreDelegue(u, 'logistique', 'reparer', {type:'reparer', bat:b});
+  }
+}
+// --- Tactique (G2) --- Rend l'ensemble des unités qu'il tient (la défense ne les prend pas).
+function delegueTactique(camp, uns){
+  const pris = new Set(), zones = zonesDelegue(camp);
+  const karsk = camps[camp].faction === 'karsk';
+  const reparateurs = uns.filter(r => r.def.repare && !r.mort);
+  for(const u of uns){
+    if(u.def.ouvrier || u.def.collecteur || u.def.avion || !(u.def.arme || u.def.repare) || !librePourDelegue(u)) continue;
+    const m = u.delegue;
+    if(m && m.de !== 'tactique' && m.de !== 'defense' && m.genre !== 'retour') continue;
+    // Esquive : dans une zone annoncée, sortir du cercle par le plus court (hélicoptères en vol : rien).
+    if(!enVol(u)){
+      const z = zones.find(z => Math.hypot(u.x - z.x, u.y - z.y) <= z.r + 10);
+      if(z){
+        const dx = u.x - z.x, dy = u.y - z.y, d = Math.hypot(dx, dy), k = (z.r + 40)/(d || 1);
+        const p = pointLibre(z.x + (d ? dx : 1)*k, z.y + dy*k);
+        if(!(m && m.genre === 'esquive' && u.ordre && Math.hypot(u.ordre.x - p.x, u.ordre.y - p.y) < 30)) ordreDelegue(u, 'tactique', 'esquive', {type:'aller', x:p.x, y:p.y});
+        pris.add(u); continue;
+      }
+      if(m && m.genre === 'esquive'){
+        // Sortie de zone faite (ou en cours) : on attend qu'aucune zone ne la recouvre plus, puis retour.
+        if(u.ordre === m.ordre){ pris.add(u); continue; }
+        renvoyerDelegue(u); pris.add(u); continue;
+      }
+    }
+    if(!u.def.arme) continue;   // (réparateurs : esquive seulement)
+    // Repli d'une unité blessée vers un réparateur adapté (Karsk : le dépôt le plus proche, faute de réparateur).
+    if(m && m.genre === 'repli'){
+      if(u.pv >= u.pvMax*DELEGUE.reprisePv || temps - m.t > DELEGUE.repliMax) renvoyerDelegue(u);
+      pris.add(u); continue;
+    }
+    if(u.pv < u.pvMax*DELEGUE.repliPv && !u.def.aerien){
+      const genre = u.def.forme === 'infanterie' ? 'infanterie' : 'vehicules';
+      const rep = plusProche(u, reparateurs.filter(r => r.def.soigne === genre));
+      const abri = rep || (karsk ? depotProche(u) : null);
+      if(abri && dist(u, abri) > 120){
+        const p = pointLibre(abri.x + (abri.est === 'batiment' ? (abri.rayon || 60) + 30 : 40), abri.y);
+        ordreDelegue(u, 'tactique', 'repli', {type:'aller', x:p.x, y:p.y});
+        pris.add(u); continue;
+      }
+    }
+  }
+  return pris;
+}
+// --- Défense (G3) --- Ennemis armés vus à moins de DELEGUE.rayonBase px d'un bâtiment : groupes, et pour chacun
+// environ DELEGUE.proportion fois sa force en défenseurs sans ordre, les plus proches d'abord (au plus à
+// DELEGUE.poursuite px). Plus de menace pour eux : ils rentrent à leur point de départ.
+function delegueDefense(camp, uns, bats, ennemis, pris){
+  const intrus = ennemis.filter(e => bats.some(b => dist(b, e) < DELEGUE.rayonBase));
+  const groupes = groupesDelegue(intrus, DELEGUE.groupe);
+  const libres = uns.filter(u => u.def.arme && !u.def.ouvrier && !u.def.collecteur && !u.def.avion && !pris.has(u) && libreDefense(u));
+  const engages = new Set();
+  for(const g of groupes){
+    const besoin = DELEGUE.proportion*g.force;
+    const cand = libres.filter(u => !engages.has(u) && g.membres.some(e => peutCibler(u, e) && efficacite(u.def.arme, e) > 0))
+      .map(u => ({u, d:dist(u, g.tete)})).filter(c => c.d <= DELEGUE.poursuite).sort((a, b) => a.d - b.d);
+    let engage = 0;
+    for(const {u} of cand){
+      if(engage >= besoin) break;
+      engages.add(u); engage += valeurCombat(u);
+      const m = u.delegue;
+      if(u.cible && g.membres.includes(u.cible)){ if(!m || m.genre !== 'defense') marquerDelegue(u, 'defense', 'defense'); continue; }
+      if(m && m.genre === 'defense' && u.ordre && u.ordre.type === 'attaqueDeplacement' && Math.hypot(u.ordre.x - g.tete.x, u.ordre.y - g.tete.y) <= 120) continue;
+      ordreDelegue(u, 'defense', 'defense', {type:'attaqueDeplacement', x:g.tete.x, y:g.tete.y});
+    }
+  }
+  for(const u of libres) if(!engages.has(u) && u.delegue && u.delegue.genre === 'defense') renvoyerDelegue(u);
+}
+function libreDefense(u){
+  if(!librePourDelegue(u)) return false;
+  const m = u.delegue;
+  return !m || m.genre === 'defense' || (m.genre === 'retour' && m.de === 'defense');
+}
+// --- Lecture de la carte (G2, brouillard) --- Repères des dernières positions vues, et alerte d'approche.
+function delegueCarte(camp, bats, vus){
+  const C = camps[camp], K = C.carte || (C.carte = {alerteT:0, suivi:{}, reperes:[]}), V = vus.V;
+  if(!V) return;
+  // Repères : les cases vues sont oubliées, puis les ennemis vus à l'instant y sont reposés (une case de
+  // DELEGUE.repereCase px par groupe) ; les autres restent DELEGUE.repere s.
+  const cases = new Map(), T = DELEGUE.repereCase;
+  for(const e of vus.L){
+    const k = Math.floor(e.x/T) + Math.floor(e.y/T)*1000, c = cases.get(k);
+    if(c){ c.x += e.x; c.y += e.y; c.n++; } else cases.set(k, {x:e.x, y:e.y, n:1});
+  }
+  K.reperes = K.reperes.filter(r => temps - r.t <= DELEGUE.repere && !pointVu(V, r.x, r.y, 0));
+  for(const c of cases.values()) K.reperes.push({x:Math.round(c.x/c.n), y:Math.round(c.y/c.n), n:c.n, t:temps});
+  if(K.reperes.length > DELEGUE.reperesMax) K.reperes.splice(0, K.reperes.length - DELEGUE.reperesMax);
+  // Alerte : toutes les DELEGUE.suivi s, distance de chaque ennemi vu (à moins de DELEGUE.approche px) au plus proche
+  // de nos bâtiments ; au moins DELEGUE.approcheMin unités qui se sont rapprochées de DELEGUE.approcheGain px : alerte
+  // (pas plus d'une toutes les DELEGUE.alertePause s).
+  const S = DELEGUE.suivi;
+  if(Math.floor(temps/S) === Math.floor((temps - DELEGUE.periode)/S) || !bats.length) return;
+  const suivi = {}, proches = [];
+  for(const e of vus.L){
+    let d = Infinity; for(const b of bats){ const x = dist(b, e); if(x < d) d = x; }
+    if(d > DELEGUE.approche) continue;
+    const avant = K.suivi[e.id];
+    suivi[e.id] = Math.round(d);
+    if(typeof avant === 'number' && d < avant - DELEGUE.approcheGain) proches.push(e);
+  }
+  K.suivi = suivi;
+  if(proches.length >= DELEGUE.approcheMin && temps >= K.alerteT){
+    const qg = bats.find(b => b.type === 'qg') || bats[0], g = barycentre(proches);
+    notifier(camp, texteApprocheDelegue(proches.length, directionCardinale(g.x - qg.x, g.y - qg.y)), 'alerte');
+    K.alerteT = temps + DELEGUE.alertePause;
+  }
+}
+function texteApprocheDelegue(n, ou){ return 'Lecture de la carte : armée ennemie en approche ' + ou + ' (' + n + ' unités vues).'; }
 function brouillardActif(){
   return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionBrouillard === true : brouillardEnLigne === true);
 }
@@ -8226,6 +8610,7 @@ const COULEUR_ALERTE_MINI = '#ff4fd8';    // magenta vif
 const COULEUR_EXTRACTEUR_MINI = '#9ea6ab';   // extracteur neutre : gris (25 novembre 2026) ; immeuble neutre de même (lot 4)
 const COULEUR_RUINE_MINI = '#4a4e52';        // immeuble en ruine : gris sombre (28 novembre 2026, lot 4)
 const COULEUR_SOUVENIR_MINI = '#8b8f94';     // bâtiment adverse gardé en mémoire (brouillard de guerre) : gris
+const COULEUR_REPERE_MINI = '#ffffff';       // dernière position vue d'un groupe ennemi (lecture de la carte, lot IA 5) : croix blanche
 // Voile du brouillard sur la minicarte : tout est assombri, sauf les disques de vue et les zones des satellites,
 // dont le cadre est tracé en clair. Calque de travail à la taille de la minicarte, réutilisé.
 const miniVoile = document.createElement('canvas'); miniVoile.width = 240; miniVoile.height = 168;
@@ -8284,6 +8669,7 @@ function dessinerMinicarte(){
     else g.fillRect(e.x*ECH-1, e.y*ECH-1, 2.5, 2.5);
   }
   for(const e of effetsAffiches()) if(e.type === 'marqueur'){ g.strokeStyle = COULEUR_ALERTE_MINI; rond(g, e.x*ECH, e.y*ECH, e.r*ECH); g.stroke(); }
+  dessinerReperesMinicarte(g);   // lecture de la carte (lot IA 5) : rien sans ce délégué coché
   // Galerie adverse en cycle de tir (novembre 2026) : marque clignotante à son emplacement, tant qu'elle est
   // ouverte (b.galT non nul). Le point visé n'est pas montré. Sans galerie, rien n'est dessiné.
   // (Brouillard de guerre : seulement une galerie que le joueur voit ou a déjà vue.)
@@ -8299,6 +8685,23 @@ function dessinerMinicarte(){
     for(let i = 0; i < coins.length; i++){ const p = coins[i]; if(i) g.lineTo(p.x*ECH, p.y*ECH); else g.moveTo(p.x*ECH, p.y*ECH); }
     g.closePath(); g.stroke();
   }
+}
+// Repères de la lecture de la carte (lot IA 5) : dernière position vue d'un groupe ennemi qui n'est plus en vue, croix
+// blanche qui pâlit en DELEGUE.repere s ; le nombre d'unités vues à côté quand il y en avait plus d'une. (Ni losange, pris
+// par le minerai, ni orange, couleur d'un camp.)
+function dessinerReperesMinicarte(g){
+  const camp = campLocal(), C = camps[camp], K = C && C.carte;
+  if(!K || !K.reperes || !K.reperes.length || !vueLocaleCourante || !delegueCoche(camp, 'carte')) return;
+  g.save(); g.lineWidth = 1.5; g.font = '9px sans-serif';
+  for(const r of K.reperes){
+    const age = temps - r.t;
+    if(age < 0.01 || age > DELEGUE.repere || pointVuLocal(r.x, r.y)) continue;
+    const x = r.x*ECH, y = r.y*ECH;
+    g.globalAlpha = Math.max(0.25, 1 - age/DELEGUE.repere); g.strokeStyle = COULEUR_REPERE_MINI; g.fillStyle = COULEUR_REPERE_MINI;
+    g.beginPath(); g.moveTo(x - 3, y - 3); g.lineTo(x + 3, y + 3); g.moveTo(x + 3, y - 3); g.lineTo(x - 3, y + 3); g.stroke();
+    if(r.n > 1) g.fillText(String(r.n), x + 5, y - 3);
+  }
+  g.restore();
 }
 
 // =====================================================================
@@ -8504,6 +8907,17 @@ function construirePanneau(){
     infos.innerHTML = `${htmlVignette('batiment', e.type, factionVignette(e), 'vign')}<h3>${e.def.nom}${suffixeCamp(e)}</h3>
       <div class="barrePv"><i id="ipv"></i></div><div class="ligne" id="ipvt"></div><div class="ligne" id="ietat"></div>
       <div class="ligne" id="idef"></div><div class="desc">${e.def.desc}</div>`;
+  } else if(e.def.calcul && e.def.calcul.genre === 'laboratoire' && mien && calculActif() && !e.enCours){
+    // Laboratoire d'IA à soi (lot IA 5) : les quatre délégués à cocher (rafraichirDelegues) prennent la place de la
+    // description, qui reste dans l'infobulle de la barre de construction et dans le guide (la fiche était pleine).
+    infos.innerHTML = `${htmlVignette('batiment', e.type, factionVignette(e), 'vign')}<h3>${e.def.nom}${suffixeCamp(e)}</h3>
+      <div class="barrePv"><i id="ipv"></i></div><div class="ligne" id="ipvt"></div><div class="ligne" id="ietat"></div>
+      <div class="deleg" id="ideleg"><span class="t">Délégués :</span>${CLES_DELEGUES.map(k => `<label data-cle="${k}"><input type="checkbox">${DELEGUES[k].court}</label>`).join('')}</div>`;
+    const id = e.id;
+    for(const l of infos.querySelectorAll('#ideleg label')){
+      const inp = l.querySelector('input'), cle = l.dataset.cle;
+      inp.onchange = () => { ordonner({type:'delegue', id, cle, actif:inp.checked}); rafraichirDelegues(); };
+    }
   } else {
     infos.innerHTML = `${htmlVignette('batiment', e.type, factionVignette(e), 'vign')}<h3>${e.def.nom}${suffixeCamp(e)}</h3><div class="desc">${e.def.desc}</div>
       <div class="barrePv"><i id="ipv"></i></div><div class="ligne" id="ipvt"></div><div class="ligne" id="ietat"></div>`;
@@ -8733,8 +9147,25 @@ function galerieViseeValide(){
   const b = mode && mode.type === 'galerie' ? entiteParId(mode.id) : null;
   return !!(b && !b.mort && estGalerie(b) && b.camp === campLocal() && selection.includes(b));
 }
+// Cases des délégués de la fiche du laboratoire (lot IA 5) : cochée selon l'état du camp ; grisée avec sa raison quand
+// elle ne peut pas être cochée (décocher reste permis) ; verte quand le délégué agit, orange quand il est coché sans agir.
+function rafraichirDelegues(){
+  const z = el('ideleg'), e = selection[0];
+  if(!z || !e) return;
+  for(const l of z.querySelectorAll('label')){
+    const cle = l.dataset.cle, inp = l.querySelector('input'), coche = delegueCoche(e.camp, cle), raison = coche ? null : empechementDelegue(e.camp, cle);
+    if(inp.checked !== coche) inp.checked = coche;
+    if(inp.disabled !== !!raison) inp.disabled = !!raison;
+    const actif = delegueActif(e.camp, cle);
+    if(l.classList.contains('actif') !== actif) l.classList.toggle('actif', actif);
+    if(l.classList.contains('coupe') !== (coche && !actif)) l.classList.toggle('coupe', coche && !actif);
+    const t = (raison ? raison + ' ' : '') + aideDelegue(e.camp, cle);
+    if(l.title !== t) l.title = t;
+  }
+}
 function rafraichirPanneau(){
   const e = selection[0];
+  rafraichirDelegues();   // (lot IA 5 : rien sans la fiche d'un laboratoire à soi)
   if(e && selection.length === 1){
     const k = e.pv/e.pvMax, b = el('ipv');
     if(b){
@@ -9640,7 +10071,9 @@ function ordonner(ordre){
 // =====================================================================
 const TYPES_ORDRES = ['droit', 'attaqueDeplacement', 'arret', 'ralliement', 'construire', 'produire', 'retirer',
   'pouvoir', 'pause', 'abandon', 'alliance', 'proposerTreve', 'fabriquerMissile', 'tirGalerie', 'fabriquerMunition', 'repondreInterception',
-  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite', 'rechercherModele', 'attaqueModele', 'defenseModele', 'gardeFou'];
+  'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite', 'rechercherModele', 'attaqueModele', 'defenseModele', 'gardeFou', 'delegue'];
+// Lot IA 5 : 'delegue' {id (laboratoire), cle (DELEGUES), actif (vrai : cocher, faux : décocher)} ; HORS LIGNE seulement :
+// pas de code réseau (CODES_ORDRES), ordreVersReseau rend null ; refusé sans le réglage. Décocher est toujours permis.
 // Lot IA 4 : 'gardeFou' {id (laboratoire)} ; HORS LIGNE seulement : pas de code réseau (CODES_ORDRES), ordreVersReseau
 // rend null ; refusé sans le réglage.
 // Lot IA 3 : 'attaqueModele' {id (laboratoire), cle (ATTAQUES), cibleId (bâtiment visé)} ; 'defenseModele' {id
@@ -9908,6 +10341,18 @@ function validerOrdre(camp, o){
       const m = empechementGardeFou(b);
       return m ? non(m, m === MOTIF_RESERVES ? 'reserves' : 'calcul', 'alerte') : {bat:b};
     }
+    // Délégués (lot IA 5) : cocher demande la génération acquise (et le brouillard pour la lecture de la carte).
+    case 'delegue': {
+      if(!calculActif()) return non(MOTIF_SANS_DELEGUES, 'calcul', 'alerte');
+      const l = entitesDeLOrdre(camp, [o.id], 'batiment');
+      if(typeof l === 'string') return non(l, 'entites');
+      const b = l[0];
+      if(!b.def.calcul || b.def.calcul.genre !== 'laboratoire') return non('Ce bâtiment n’est pas un laboratoire d’IA.', 'type', 'alerte');
+      if(b.enCours) return non('Le laboratoire est encore en construction.', 'calcul', 'alerte');
+      if(typeof o.cle !== 'string' || !Object.prototype.hasOwnProperty.call(DELEGUES, o.cle) || typeof o.actif !== 'boolean') return non('Délégué inconnu.', 'invalide');
+      const m = o.actif ? empechementDelegue(camp, o.cle) : null;
+      return m ? non(m, 'calcul', 'alerte') : {bat:b};
+    }
     // Attaques et défenses des modèles (lot IA 3) : mêmes contrôles que le moteur (empechementAttaque,
     // empechementDefenseModele), avant tout prélèvement. La cible est le vrai bâtiment (jamais un souvenir).
     case 'attaqueModele': case 'defenseModele': {
@@ -9983,6 +10428,7 @@ function cibleOrdre(camp, o, cible){
 function appliquerOrdre(camp, o, v){
   const fait = (retour, plus) => Object.assign({ok:true}, retour ? {retour} : null, plus || null);
   if(v.avis) notifier(camp, v.avis);   // ordre accepté mais transformé (galerie adverse fermée) : on le dit
+  if(v.entites) lacherDelegues(v.entites);   // lot IA 5 : un ordre du joueur reprend la main sur ses unités (rien sans délégué)
   switch(o.type){
     // Brouillard de guerre (décembre 2026) : un ennemi que l'équipe ne voit pas et ne connaît pas ne peut pas être
     // désigné (clic sur la minicarte, ordre d'un invité) : l'ordre devient un déplacement vers le point. Décoché :
@@ -10030,6 +10476,7 @@ function appliquerOrdre(camp, o, v){
     case 'lancerSatellite': return commanderSatellite(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'satellite'};
     case 'rechercherModele': return commanderRecherche(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'calcul'};
     case 'gardeFou': return commanderGardeFou(v.bat) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'calcul'};
+    case 'delegue': return commanderDelegue(camp, o.cle, o.actif) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'calcul'};
     case 'attaqueModele': return lancerAttaque(v.bat, o.cle, v.cible) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Attaque refusée.', code:'calcul'};
     case 'defenseModele': return lancerDefenseModele(v.bat, o.cle, v.cible) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Défense refusée.', code:'calcul'};
     case 'repondreInterception': return repondreInterception(camp, o.oui, o.cle) ? fait() : {ok:false, motif:'Réponse refusée.', code:'etat'};

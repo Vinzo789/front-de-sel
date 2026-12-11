@@ -298,7 +298,23 @@ const Sauvegarde = (() => {
       if(e.protege !== undefined && (e.est !== 'batiment' || typeof e.protege !== 'number' || !(e.protege > 0)
         || e.protege > Math.max(ATTAQUES.vol.duree, ATTAQUES.brouillage.duree)*PARE_FEU.deux + PROTECTION_ATTAQUE)) throw new Error('protection illisible');
     };
-    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); }); } }
+    // Délégués (lot IA 5) : marque d'une unité tenue par un délégué. Délégué connu et coché par le camp de l'unité ; genre
+    // connu, posé par ce délégué (« retour » : par n'importe lequel) ; point de départ sur la carte et heure lisibles ; ordre
+    // objet ou null ; reprise (ordre de récolte à rendre) seulement sur un collecteur. delegueImmobile (collecteur suivi
+    // par la logistique) : {x, y, t} lisibles.
+    const fini = v => typeof v === 'number' && isFinite(v);
+    const voirDelegue = e => {
+      const m = e.delegue, q = e.delegueImmobile;
+      if(m !== undefined){
+        const C = r.camps[e.camp], D = obj(C) && obj(C.delegues) ? C.delegues : null, has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+        if(e.est !== 'unite' || !obj(m) || typeof m.de !== 'string' || !has(DELEGUES, m.de) || !D || D[m.de] !== true
+          || typeof m.genre !== 'string' || !has(GENRES_DELEGUE, m.genre) || (GENRES_DELEGUE[m.genre] !== null && GENRES_DELEGUE[m.genre] !== m.de)
+          || !fini(m.x) || !fini(m.y) || m.x < 0 || m.y < 0 || m.x > LARG || m.y > HAUT || !fini(m.t) || m.t < 0 || m.t > r.temps
+          || !(m.ordre === null || obj(m.ordre)) || !(m.reprise === undefined || (obj(m.reprise) && e.def.collecteur))) throw new Error('délégué illisible');
+      }
+      if(q !== undefined && (e.est !== 'unite' || !e.def.collecteur || !obj(q) || !fini(q.x) || !fini(q.y) || !fini(q.t) || q.t < 0 || q.t > r.temps)) throw new Error('délégué illisible');
+    };
+    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); voirDelegue(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); voirDelegue(u); }); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');
@@ -334,6 +350,20 @@ const Sauvegarde = (() => {
       if(C.derive !== undefined && (typeof C.derive !== 'number' || !isFinite(C.derive) || C.derive < 0 || C.derive > DERIVE.max || C.donnees === undefined)) throw new Error('dérive illisible');
       if(C.gardeFous !== undefined && (!Number.isInteger(C.gardeFous) || C.gardeFous < 1 || C.gardeFous >= GARDE_FOUS.length || C.donnees === undefined)) throw new Error('garde-fou illisible');
       if(C.incident !== undefined && (typeof C.incident !== 'number' || !(C.incident > 0) || C.incident > INCIDENT.duree || C.donnees === undefined || C.derive !== DERIVE.max)) throw new Error('incident illisible');
+      // Lot IA 5 : délégués cochés (objet non vide de clés de DELEGUES, chacune à true ; jamais sans stock de données) ;
+      // lecture de la carte (prochaine alerte, distances suivies, repères), bornée, seulement avec ce délégué coché.
+      if(C.delegues !== undefined){
+        const D = C.delegues;
+        if(!obj(D) || C.donnees === undefined || !Object.keys(D).length || Object.keys(D).some(k => !Object.prototype.hasOwnProperty.call(DELEGUES, k) || D[k] !== true)) throw new Error('délégués illisibles');
+      }
+      if(C.carte !== undefined){
+        const K = C.carte, fin = v => typeof v === 'number' && isFinite(v);
+        if(!obj(K) || !obj(C.delegues) || C.delegues.carte !== true || !fin(K.alerteT) || K.alerteT < 0 || K.alerteT > r.temps + DELEGUE.alertePause
+          || !obj(K.suivi) || Object.keys(K.suivi).some(k => !/^[1-9][0-9]*$/.test(k) || !fin(K.suivi[k]) || K.suivi[k] < 0 || K.suivi[k] > DELEGUE.approche)
+          || !tab(K.reperes) || K.reperes.length > DELEGUE.reperesMax
+          || K.reperes.some(q => !obj(q) || !fin(q.x) || !fin(q.y) || !Number.isInteger(q.n) || q.n < 1 || !fin(q.t) || q.t > r.temps || q.t < r.temps - DELEGUE.repere - DELEGUE.periode))
+          throw new Error('lecture de la carte illisible');
+      }
       if(C.brouille !== undefined){
         const Q = C.brouille;
         if(!obj(Q) || C.donnees === undefined || !campConnu(Q.par) || Q.par === id || typeof Q.reste !== 'number' || !(Q.reste > 0) || Q.reste > ATTAQUES.brouillage.duree*PARE_FEU.deux) throw new Error('brouillage illisible');
@@ -378,9 +408,11 @@ const Sauvegarde = (() => {
       // Sans le réglage, aucun bâtiment d'IA ni stock de données (une sauvegarde modifiée ne doit pas en glisser).
       // (Lot IA 3 : ni effet d'attaque, ni protection, ni recharge, ni vol, ni brouillage.)
       // (Lot IA 4 : ni dérive, ni garde-fou, ni incident.)
-      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && ((e.def && e.def.calcul) || e.arret !== undefined || e.retournee !== undefined || e.protege !== undefined || e.gardeFou !== undefined))
+      // (Lot IA 5 : ni délégué coché, ni lecture de la carte, ni marque de délégué sur une unité.)
+      if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && ((e.def && e.def.calcul) || e.arret !== undefined || e.retournee !== undefined || e.protege !== undefined || e.gardeFou !== undefined
+          || e.delegue !== undefined || e.delegueImmobile !== undefined))
         || Object.keys(r.camps).some(id => { const C = r.camps[id]; return C.donnees !== undefined || C.generation !== undefined || C.rechargesModele !== undefined || C.vol !== undefined || C.brouille !== undefined
-          || C.derive !== undefined || C.gardeFous !== undefined || C.incident !== undefined; })))
+          || C.derive !== undefined || C.gardeFous !== undefined || C.incident !== undefined || C.delegues !== undefined || C.carte !== undefined; })))
         throw new Error('bâtiments d’IA sans le réglage');
     }
     catch(err){ throw new Error('Sauvegarde illisible (' + (err && err.message || err) + ').'); }

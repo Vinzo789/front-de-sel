@@ -11051,6 +11051,338 @@ function testerBatimentsIA(){
       function ctrlPaiementGF(){ const M = M13; calme('J'); delete M.lJ.gardeFou; M.C.donnees = 1000; const r = gf('J', M.lJ), ok = r.ok === true && M.C.donnees === 950 && M.C.reserves === 8800; delete M.lJ.gardeFou; calme('J'); return ok; }
       function ctrlOccupe(){ const M = M13; calme('J'); M.lJ.recherche = {gen:3, reste:10}; try { return empechementGardeFou(M.lJ) === MOTIF_LABO_OCCUPE_RECHERCHE; } finally { M.lJ.recherche = null; } }
       function ctrlSeuil(){ const M = M13; calme('J'); M.C.derive = 55; const n = ecouter(() => { att('J', M.lJ, 'blackout', M.cas); return dits('J', /^Dérive du modèle à 60 /).length; }); calme('J'); return n === 1; } }
+    // ---------- 14. Lot IA 5 (11 décembre 2026, version 68) : délégués des modèles ----------
+    // Scènes posées à la main : duel, unités de départ des deux camps retirées, ordinateurs immobiles, électricité fixée
+    // par l'essai, génération posée ; tout le reste est le code du jeu. Les délégués réfléchissent dans le pas de jeu
+    // (avancer) ; seuls l'immobilité d'un collecteur (posée), l'alerte d'approche (heure de jeu posée, ennemis déplacés entre
+    // deux réflexions, rien d'autre ne bouge) et quelques contrôles des mutations appellent leur fonction directement.
+    // Aucune scène ne porte la dérive à 100 (incident posé à la main, sans tirage). Section à part : son propre try /
+    // finally, qui remet option, brouillard, galeries, mode réseau, notifier, productionCentrale et les fonctions mutées.
+    { const a14 = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, notifier:window.notifier, prodC:window.productionCentrale};
+      const o14 = {};
+      for(const k of ['delegueActif', 'librePourDelegue', 'lacherDelegues', 'delegueDefense', 'ennemisVusDelegue', 'delegueLogistique', 'delegueTactique', 'delegueCarte', 'commanderDelegue', 'zonesDelegue']) o14[k] = window[k];
+      optionCalcul = true; optionBrouillard = false; optionGaleries = false;
+      const prod = {J:20, I:20}, vus = []; let ecoute = false;
+      const ecouter = f => { vus.length = 0; ecoute = true; try { return f(); } finally { ecoute = false; } };
+      const dits = (camp, motif) => vus.filter(v => v[0] === camp && motif.test(v[1]));
+      const val = (o, k) => o ? o[k] : undefined;
+      window.productionCentrale = b => prod[b.camp] !== undefined ? prod[b.camp] : 20;
+      window.notifier = (camp, texte, genre) => { if(ecoute) vus.push([camp, texte, genre]); return a14.notifier(camp, texte, genre); };
+      const pose = (type, camp) => { camps[camp].reserves = 9000; const b = poserFini(type, camp); camps[camp].reserves = 9000; return b; };
+      const unite = (type, camp, p, costaud) => { const q = pointLibre(p.x, p.y), u = creerUnite(type, camp, q.x, q.y); if(!ents.includes(u)) ents.push(u); if(costaud){ u.pvMax = 1e6; u.pv = 1e6; } return u; };
+      const retirer = u => { const i = ents.indexOf(u); if(i >= 0) ents.splice(i, 1); u.mort = true; };
+      const ord = u => u.ordre ? u.ordre.type : null, mq = u => u.delegue ? u.delegue.genre : null;
+      const coch = (lab, cle, actif) => executerOrdre('J', {type:'delegue', id:lab.id, cle, actif});
+      // Point à k px du bâtiment b vers le QG ennemi (négatif : à l'opposé), décalé de lat px sur le côté, ramené dans la
+      // carte (à 80 px des bords au moins).
+      const pt = (b, k, lat) => { const qI = qgDe('I'), d = Math.hypot(qI.x - b.x, qI.y - b.y) || 1, x = (qI.x - b.x)/d, y = (qI.y - b.y)/d;
+        return {x:Math.max(80, Math.min(LARG - 80, b.x + x*k - y*(lat || 0))), y:Math.max(80, Math.min(HAUT - 80, b.y + y*k + x*(lat || 0)))}; };
+      // Scène : duel, unités retirées, une centrale et un laboratoire au joueur (génération g), délégués cochés (cles).
+      const scene = (g, cles, brou) => { prod.J = 20; prod.I = 20; optionBrouillard = !!brou; lancer(duel);
+        for(const u of ents.filter(e => e.est === 'unite')) retirer(u);
+        camps.J.reserves = 9000; camps.I.reserves = 9000; pose('centrale', 'J'); const lJ = pose('laboratoire', 'J'); camps.J.generation = g;
+        for(const k of cles || []) commanderDelegue('J', k, true);
+        return {lJ, C:camps.J}; };
+      // Scène de défense : une usine au joueur ; un intrus costaud à 350 px vers l'ennemi ; n défenseurs sans ordre à 350 px
+      // de l'autre côté (environ 700 px de l'intrus).
+      const sceneDefense = (cles, n, brou) => { const S = scene(3, cles, brou), us = pose('usine', 'J');
+        S.us = us; S.en = unite('conscrit', 'I', pt(us, 350), true);
+        S.L = []; for(let k = 0; k < n; k++) S.L.push(unite('lynx', 'J', pt(us, -350, (k - (n - 1)/2)*55)));
+        return S; };
+      const engages = S => S.L.filter(u => mq(u) === 'defense');
+      // Intrus hors de vue à moins de 600 px de l'usine (brouillard), ou null.
+      const placeCachee = S => { const V0 = vueEquipe(equipeDe('J'));
+        for(let a = 0; a < 48; a++){ const p = pointLibre(S.us.x + Math.cos(a/48*Math.PI*2)*560, S.us.y + Math.sin(a/48*Math.PI*2)*560);
+          if(Math.hypot(p.x - S.us.x, p.y - S.us.y) < 590 && !pointVu(V0, p.x, p.y, S.en.rayon + 30)) return p; }
+        return null; };
+      // Scène de lecture de la carte (brouillard) : trois intrus costauds à 1 000 px d'une usine, un éclaireur costaud du
+      // joueur à 150 px derrière eux (il les voit).
+      const sceneCarte = () => { const S = scene(2, ['carte'], true), us = pose('usine', 'J'); S.us = us;
+        S.E = [0, 1, 2].map(k => unite('conscrit', 'I', pt(us, 1000, (k - 1)*40), true)); S.ecl = unite('operateur', 'J', pt(us, 1150), true);
+        return S; };
+      // Déplacement de tous les acteurs de la scène de k px vers l'usine (sans pas de jeu).
+      const glisser = (S, k) => { const qI = qgDe('I'), d = Math.hypot(qI.x - S.us.x, qI.y - S.us.y) || 1, x = (qI.x - S.us.x)/d, y = (qI.y - S.us.y)/d;
+        for(const e of S.E.concat([S.ecl])){ e.x -= x*k; e.y -= y*k; e.chemin = null; if(e.repos){ e.repos.x -= x*k; e.repos.y -= y*k; } } };
+      const batsDe = camp => ents.filter(e => e.est === 'batiment' && e.camp === camp && !e.mort && !e.def.immeuble && !e.def.extracteur);
+      const carteA = t => { temps = t; delegueCarte('J', batsDe('J'), ennemisVusDelegue('J')); };
+      try {
+        // --- 14.1 Chiffres ---
+        verdict('lot IA 5, délégués de la synthèse (§ 5) et des propositions validées le 11 décembre 2026 : logistique G1, tactique G2, défense G3, lecture de la carte G2 avec le brouillard seulement ; seuils repris d’Ultra (repli sous 30 % des PV, retour à 80 %, 45 s au plus ; défense à 600 px des bâtiments, 1,6 fois la menace, groupes de 320 px ; collecteur coincé 5 s vide, 12 s plein ; approche à 1 300 px) ; poursuite 1 100 px, repères 60 s',
+          CLES_DELEGUES.join() === 'logistique,tactique,defense,carte' && CLES_DELEGUES.map(k => DELEGUES[k].gen).join() === '1,2,3,2' && DELEGUES.carte.brouillard === true
+          && !DELEGUES.logistique.brouillard && !DELEGUES.tactique.brouillard && !DELEGUES.defense.brouillard
+          && DELEGUE.repliPv === ULTRA.REPLI_PV && DELEGUE.reprisePv === ULTRA.REPRISE_PV && DELEGUE.repliMax === ULTRA.REPLI_MAX && DELEGUE.repliPv === 0.3 && DELEGUE.reprisePv === 0.8
+          && DELEGUE.rayonBase === ULTRA.RAYON_BASE && DELEGUE.rayonBase === 600 && DELEGUE.proportion === ULTRA.DEFENSE_PROPORTION && DELEGUE.proportion === 1.6 && DELEGUE.groupe === ULTRA.GROUPE_MENACE
+          && DELEGUE.cede === ULTRA.COLLECTEUR_CEDE && DELEGUE.recule === ULTRA.COLLECTEUR_RECULE && DELEGUE.approche === ULTRA.APPROCHE && DELEGUE.poursuite === 1100 && DELEGUE.repere === 60,
+          [DELEGUES, DELEGUE]);
+        // --- 14.2 Fonctions pures ---
+        { const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [0, 0]].map(p => directionCardinale(p[0], p[1])).join('|');
+          const D = UNITES.conscrit, f = (x, y) => ({x, y, est:'unite', def:D, pv:D.pv, pvMax:D.pv});
+          const P = [f(0, 0), f(300, 0), f(600, 0), f(2000, 0), f(2000, 330)], G = groupesDelegue(P, 320);
+          verdict('lot IA 5, fonctions pures : huit directions (y vers le bas : « au nord » vers le haut) et « tout près » ; groupes d’intrus de proche en proche à moins de 320 px (3, 1, 1), triés par force, tête au barycentre ; texte de l’alerte d’approche',
+            dirs === 'à l’est|au sud-est|au sud|au sud-ouest|à l’ouest|au nord-ouest|au nord|au nord-est|tout près' && G.map(g => g.membres.length).join() === '3,1,1'
+            && G[0].tete.x === 300 && G[0].tete.y === 0 && G[0].force === 3*Math.max(80, valeurCombat(P[0])) && P.length === 5
+            && texteApprocheDelegue(4, 'au nord') === 'Lecture de la carte : armée ennemie en approche au nord (4 unités vues).', {dirs, G:G.map(g => [g.membres.length, g.tete, g.force])}); }
+        // --- 14.3 Cocher et décocher (ordre « delegue ») ---
+        { const S = scene(0, []), lJ = S.lJ, C = S.C, us = pose('usine', 'J');
+          const r0 = coch(lJ, 'logistique', true), d0 = 'delegues' in C;
+          C.generation = 1; const r1 = coch(lJ, 'logistique', true), r2 = coch(lJ, 'tactique', true), r3 = coch(lJ, 'carte', true);
+          C.generation = 3; const r4 = coch(lJ, 'tactique', true), r5 = coch(lJ, 'defense', true), r6 = coch(lJ, 'carte', true);
+          optionBrouillard = true; const r7 = coch(lJ, 'carte', true); optionBrouillard = false;
+          const etat1 = JSON.stringify(C.delegues);
+          const r8 = executerOrdre('J', {type:'delegue', id:lJ.id, cle:'pilote', actif:true}), r9 = executerOrdre('J', {type:'delegue', id:lJ.id, cle:'defense', actif:'oui'}), r10 = coch(us, 'defense', true);
+          C.generation = 0; const r11 = coch(lJ, 'tactique', false), r12 = coch(lJ, 'carte', false); C.carte = {alerteT:0, suivi:{}, reperes:[]};
+          const r13 = coch(lJ, 'carte', false), avant14 = JSON.stringify(C.delegues), r14 = coch(lJ, 'logistique', false), r15 = coch(lJ, 'defense', false);
+          verdict('lot IA 5, cases à cocher : décochées au départ ; cocher demande la génération acquise (logistique G1, tactique G2, défense G3, carte G2 et le brouillard) ; refus pour un délégué inconnu, une valeur qui n’est pas vrai / faux, un autre bâtiment qu’un laboratoire ; décocher toujours permis (même sans la génération) ; tout décoché : plus aucun champ, ni cases ni lecture de la carte',
+            r0.ok === false && /génération 1 à rechercher/.test(r0.motif) && !d0 && r1.ok === true && r2.ok === false && /génération 2 à rechercher/.test(r2.motif) && r3.ok === false && /génération 2 à rechercher/.test(r3.motif)
+            && r4.ok && r5.ok && r6.ok === false && r6.motif === MOTIF_CARTE_SANS_BROUILLARD && r7.ok === true && etat1 === '{"logistique":true,"tactique":true,"defense":true,"carte":true}'
+            && r8.ok === false && r9.ok === false && r10.ok === false && r11.ok && r12.ok && r13.ok && !('carte' in C) && avant14 === '{"logistique":true,"defense":true}' && r14.ok && r15.ok && !('delegues' in C) && !('carte' in C),
+            {r0, r1, r2, r3, r4, r5, r6, r7, etat1, r8, r9, r10, r11, r12, r13, avant14, r14, r15, C:C.delegues});
+          // Jamais en ligne, jamais sans le réglage.
+          C.generation = 3; const mr = modeReseau; let rH = null; modeReseau = 'hote'; try { rH = coch(lJ, 'defense', true); } finally { modeReseau = mr; }
+          optionCalcul = false; let rS = null; try { rS = coch(lJ, 'defense', true); } finally { optionCalcul = true; }
+          verdict('lot IA 5, jamais en ligne ni sans le réglage : l’ordre « delegue » n’a pas de code réseau, l’hôte le refuse ; sans le réglage il est refusé (« … réglage … ») ; rien d’écrit',
+            ordreVersReseau({type:'delegue', id:lJ.id, cle:'defense', actif:true}) === null && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'delegue') && rH.ok === false && rS.ok === false && rS.motif === MOTIF_SANS_DELEGUES
+            && !('delegues' in C), {rH, rS}); }
+        // --- 14.4 Quand un délégué agit ---
+        { const S = scene(3, ['logistique', 'tactique', 'defense']), C = S.C, ac = () => CLES_DELEGUES.map(k => delegueActif('J', k) ? 1 : 0).join('');
+          const a0 = ac(), e0 = etatDelegue('J', 'defense');
+          prod.J = S.lJ.def.calcul.besoin + MODELES[1].elec; const a1 = ac(), g1 = generationEnService('J'), e1 = etatDelegue('J', 'tactique'); prod.J = 20;
+          S.lJ.arret = {reste:20, par:'I'}; const a2 = ac(); delete S.lJ.arret;
+          C.derive = 100; C.incident = 20; const a3 = ac(), e3 = etatDelegue('J', 'logistique'); delete C.incident; delete C.derive;
+          C.ia = true; const a4 = ac(); C.ia = false;
+          commanderDelegue('J', 'carte', true); const a5 = ac(), e5 = etatDelegue('J', 'carte'); optionBrouillard = true; const a6 = ac(), e6 = etatDelegue('J', 'carte'); optionBrouillard = false;
+          verdict('lot IA 5, un délégué agit si sa case est cochée et la génération EN SERVICE au moins la sienne : G3 en service, tous ; G3 acquise mais G1 en service faute de courant, la logistique seule (« en attente : G2 en service requise (G1 en service) ») ; laboratoire à l’arrêt : aucun ; incident du modèle : aucun (« coupé : incident du modèle (20 s) ») ; camp tenu par l’ordinateur : aucun ; lecture de la carte : seulement avec le brouillard',
+            a0 === '1110' && e0 === 'actif' && a1 === '1000' && g1 === 1 && e1 === 'en attente : G2 en service requise (G1 en service)' && a2 === '0000' && a3 === '0000' && e3 === 'coupé : incident du modèle (20 s)'
+            && a4 === '0000' && a5 === '1110' && e5 === 'sans effet : pas de brouillard de guerre' && a6 === '1111' && e6 === 'actif' && etatDelegue('I', 'defense') === 'décoché', {a0, e0, a1, g1, e1, a2, a3, e3, a4, a5, e5, a6, e6}); }
+        // --- 14.5 Logistique (G1) ---
+        { const S = scene(1, []), us = pose('usine', 'J'); us.pv = us.pvMax*0.5;
+          const o = unite('technicien', 'J', pt(us, -300, 120)), o2 = unite('technicien', 'J', pt(us, -300, -120)), loin = pt(us, 900, -300);
+          executerOrdre('J', {type:'droit', ids:[o2.id], x:loin.x, y:loin.y}); const oj = o2.ordre;
+          avancer(1); const t0 = ord(o);
+          coch(S.lJ, 'logistique', true); avancer(1); const t1 = ord(o), b1 = val(o.ordre, 'bat') === us, m1 = mq(o), j1 = o2.ordre === oj && !o2.delegue;
+          us.pv = us.pvMax; avancer(2); const t2 = ord(o), m2 = mq(o);
+          verdict('lot IA 5, logistique : un ouvrier sans ordre va réparer le bâtiment entamé (rien sans le délégué) ; un ouvrier en route sur ordre du joueur n’est pas détourné ; réparation finie : ni ordre ni marque',
+            t0 === null && t1 === 'reparer' && b1 && m1 === 'reparer' && j1 && t2 === null && m2 === null, {t0, t1, b1, m1, j1, t2, m2}); }
+        { const S = scene(1, ['logistique']), qJ = qgDe('J'), n = noeudProche(qJ);
+          const c = unite('collecteur', 'J', {x:n.x + 30, y:n.y}, true); avancer(2.5);
+          const R = c.ordre, r0 = ord(c) === 'recolter', loinDepot = dist(c, depotProche(c));
+          // Témoin : délégué décoché, aucun détour.
+          commanderDelegue('J', 'logistique', false); const en = unite('grele', 'I', {x:c.x, y:c.y + 150}, true); avancer(0.6); const tem = ord(c) === 'recolter' && !c.delegue;
+          commanderDelegue('J', 'logistique', true); avancer(0.6);
+          const m1 = mq(c), o1 = ord(c), rep1 = val(c.delegue, 'reprise') === R;
+          avancer(10); const m2 = mq(c), o2 = ord(c);
+          retirer(en); avancer(DELEGUE.abriMin + 1); const m3 = mq(c), o3 = ord(c);
+          verdict('lot IA 5, logistique : un collecteur menacé (unité armée à moins de 320 px) rentre au bord du dépôt (rien sans le délégué) ; il y attend, sans reprendre seul, tant que la menace reste ; menace partie, il reprend sa récolte (son ordre d’avant)',
+            r0 && loinDepot > 150 && tem && m1 === 'abri' && o1 === 'aller' && rep1 && m2 === 'abri' && o2 === null && m3 === null && o3 === 'recolter' && c.ordre === R, {r0, loinDepot, tem, m1, o1, rep1, m2, o2, m3, o3});
+          // Un ordre du joueur reprend la main : collecteur garé, il ne bouge plus, même menacé.
+          ordreDelegue(c, 'logistique', 'abri', {type:'aller', x:c.x + 200, y:c.y}, {reprise:c.ordre}); const m4 = mq(c);
+          executerOrdre('J', {type:'arret', ids:[c.id]}); const m5 = mq(c), g5 = c.gare === true;
+          const en2 = unite('grele', 'I', {x:c.x, y:c.y + 150}, true); avancer(1); const m6 = mq(c), o6 = ord(c); retirer(en2);
+          verdict('lot IA 5, logistique : un ordre du joueur (« Arrêt ») lève la marque du délégué ; le collecteur garé n’est plus touché, même menacé',
+            m4 === 'abri' && m5 === null && g5 && m6 === null && o6 === null, {m4, m5, g5, m6, o6}); }
+        { const S = scene(1, ['logistique']), qJ = qgDe('J'), n = noeudProche(qJ);
+          const c = unite('collecteur', 'J', pt(qJ, -400, 200)), R = ordreRecolte(n); c.ordre = R; c.travaille = false;
+          const pose5 = s => { c.ordre = R; R.retour = false; delete c.delegue; c.delegueImmobile = {x:c.x, y:c.y, t:temps - s}; delegueLogistique('J', [c], []); };
+          pose5(DELEGUE.cede - 1); const t0 = mq(c);
+          pose5(DELEGUE.cede + 0.1); const m1 = mq(c), o1 = ord(c), rep = val(c.delegue, 'reprise') === R, loinChamp = dist(c, n) > 120, loinDepot = distBord(c, depotProche(c)) >= 150;
+          c.ordre = null; delegueLogistique('J', [c], []); const m2 = mq(c), o2 = c.ordre === R;
+          c.ordre = R; R.retour = true; c.charge = 5; delete c.delegue; c.delegueImmobile = {x:c.x, y:c.y, t:temps - DELEGUE.recule + 1}; delegueLogistique('J', [c], []); const t3 = mq(c);
+          c.delegueImmobile = {x:c.x, y:c.y, t:temps - DELEGUE.recule - 0.1}; delegueLogistique('J', [c], []); const m3 = mq(c), vers = !!c.ordre && Math.hypot(c.ordre.x - n.x, c.ordre.y - n.y) < dist(c, n);
+          verdict('lot IA 5, logistique : un collecteur vide immobile depuis 5 s (loin de son champ et du dépôt) cède le passage vers le dépôt, plein depuis 12 s il recule vers son champ (rien avant) ; arrivé, il reprend son ordre de récolte',
+            loinChamp && loinDepot && t0 === null && m1 === 'passage' && o1 === 'aller' && rep && m2 === null && o2 && t3 === null && m3 === 'passage' && vers, {loinChamp, loinDepot, t0, m1, o1, rep, m2, o2, t3, m3, vers}); }
+        // --- 14.6 Tactique (G2) ---
+        { const S = scene(2, []), us = pose('usine', 'J');
+          const L = unite('lynx', 'J', pt(us, -400, 0)), L2 = unite('lynx', 'J', pt(us, -400, 60)); avancer(0.5); const P0 = {x:L.x, y:L.y};
+          const loin = pt(us, 900, 300); executerOrdre('J', {type:'droit', ids:[L2.id], x:loin.x, y:loin.y}); const oj = L2.ordre;
+          const z = effet('marqueur', {x:L.x + 30, y:L.y, camp:'I', r:100, duree:30, pouvoir:'frappe'});
+          avancer(0.6); const t0 = ord(L);
+          coch(S.lJ, 'tactique', true); avancer(0.6);
+          const m1 = mq(L), o1 = ord(L), hors = L.ordre ? Math.hypot(L.ordre.x - z.x, L.ordre.y - z.y) : 0, j1 = L2.ordre === oj && !L2.delegue, O = L.delegue ? {x:L.delegue.x, y:L.delegue.y} : P0;
+          const i = effets.indexOf(z); if(i >= 0) effets.splice(i, 1);
+          avancer(8); const m2 = mq(L), retour = Math.hypot(L.x - O.x, L.y - O.y);
+          verdict('lot IA 5, tactique : une unité sans ordre dans la zone annoncée d’une frappe ennemie en sort par le plus court (hors du cercle et de la portée réelle des impacts, à moins de 260 px du centre ; rien sans le délégué) ; une unité en route sur ordre du joueur n’est pas détournée ; la zone levée, elle revient à sa place',
+            t0 === null && m1 === 'esquive' && o1 === 'aller' && hors > 115 && hors < 260 && j1 && m2 === null && retour < 45, {t0, m1, o1, hors, j1, m2, retour, O, P0}); }
+        { const S = scene(2, ['tactique']), us = pose('usine', 'J');
+          const L = unite('lynx', 'J', pt(us, -350, 0)), op = unite('operateur', 'J', pt(us, -350, 80)), A = unite('atelier', 'J', pt(us, -350, -600)); avancer(0.5);
+          const P0 = {x:L.x, y:L.y}; L.pv = L.pvMax*0.2; op.pv = op.pvMax*0.2; avancer(0.6);
+          const m1 = mq(L), versA = L.ordre ? Math.hypot(L.ordre.x - A.x, L.ordre.y - A.y) : 0, mo = mq(op), oo = ord(op), O = L.delegue ? {x:L.delegue.x, y:L.delegue.y} : P0;
+          L.pv = L.pvMax*0.85; avancer(0.6); const m2 = mq(L), vers0 = L.ordre ? Math.hypot(L.ordre.x - O.x, L.ordre.y - O.y) : -1;
+          // Repli qui dure plus de 45 s : retour quand même.
+          L.pv = L.pvMax*0.2; delete L.delegue; L.ordre = null; L.chemin = null; L.x = O.x; L.y = O.y; avancer(0.6); const m3 = mq(L);
+          if(L.delegue){ L.delegue.t = temps - DELEGUE.repliMax - 1; L.delegue.x = L.x + 200; L.delegue.y = L.y; } avancer(0.6); const m4 = mq(L);
+          verdict('lot IA 5, tactique : une unité sans ordre sous 30 % de ses PV va vers un réparateur adapté (véhicule : atelier) ; un fantassin sans mécanicien ni dépôt (Halden) reste ; à 80 % elle revient à sa place ; au-delà de 45 s de repli aussi',
+            m1 === 'repli' && versA < 140 && mo === null && oo === null && m2 === 'retour' && vers0 >= 0 && vers0 < 60 && m3 === 'repli' && m4 === 'retour', {m1, versA, mo, oo, m2, vers0, m3, m4}); }
+        // --- 14.7 Défense (G3) ---
+        { const S = sceneDefense([], 6); avancer(0.6); const t0 = engages(S).length;
+          const loin = pt(S.us, 900, 500), P = unite('lynx', 'J', pt(S.us, -300, 0)); executerOrdre('J', {type:'droit', ids:[P.id], x:loin.x, y:loin.y}); const oj = P.ordre;
+          coch(S.lJ, 'defense', true); avancer(0.6);
+          const E = engages(S), n1 = E.length, o1 = n1 === 1 && ord(E[0]) === 'attaqueDeplacement', proche = n1 === 1 && S.L.every(u => dist(u, S.en) >= dist(E[0], S.en) - 1), j1 = P.ordre === oj && !P.delegue;
+          // Menace plus forte : trois chars de plus.
+          const gros = [0, 1, 2].map(k => unite('grele', 'I', pt(S.us, 380, (k - 1)*45), true)); avancer(0.6);
+          const force = groupesDelegue([S.en].concat(gros), DELEGUE.groupe)[0].force, n2 = engages(S).length, v2 = engages(S).reduce((s, u) => s + valeurCombat(u), 0);
+          for(const g of gros) retirer(g); retirer(S.en); avancer(0.6); const n3 = engages(S).length, r3 = S.L.filter(u => mq(u) === 'retour').length;
+          verdict('lot IA 5, défense : intrus armé à moins de 600 px d’un bâtiment : le défenseur sans ordre le plus proche y va (attaque-déplacement), un seul suffit (1,6 fois la menace) ; rien sans le délégué ; une unité en route sur ordre du joueur n’est pas prise ; menace plus forte : plus de défenseurs, au moins 1,6 fois sa force ou tous ; menace partie : plus aucun en défense, ils rentrent',
+            t0 === 0 && n1 === 1 && o1 && proche && j1 && n2 > 1 && (v2 >= 1.6*force || n2 === 6) && n3 === 0 && r3 >= 1, {t0, n1, o1, proche, j1, n2, v2, force, n3, r3}); }
+        { // Brouillard : intrus à moins de 600 px d'un bâtiment mais hors de vue : personne ne bouge ; vu, il est reçu.
+          const S = sceneDefense(['defense'], 3, true), place = placeCachee(S);
+          let n1 = -1, n2 = -1;
+          if(place){ S.en.x = place.x; S.en.y = place.y; S.en.repos = null; avancer(0.6); n1 = engages(S).length;
+            S.en.x = S.us.x + (S.en.x - S.us.x)*0.5; S.en.y = S.us.y + (S.en.y - S.us.y)*0.5; avancer(0.6); n2 = engages(S).length; }
+          verdict('lot IA 5, défense avec le brouillard : un intrus à moins de 600 px d’un bâtiment mais que l’équipe ne voit pas n’attire personne ; vu, il est reçu (aucune triche)',
+            !!place && n1 === 0 && n2 >= 1, {place, n1, n2}); }
+        // --- 14.8 Coupés pendant l'incident ---
+        { const S = scene(3, ['logistique', 'tactique', 'defense']), C = S.C, us = pose('usine', 'J'); us.pv = us.pvMax*0.5;
+          const o = unite('technicien', 'J', pt(us, -300, 0)); C.derive = 100; C.incident = 20; avancer(1); const t0 = ord(o), r0 = C.incident > 18;
+          delete C.incident; C.derive = 50; avancer(0.6); const t1 = ord(o);
+          verdict('lot IA 5, délégués coupés pendant un incident du modèle (laboratoire laissé en service : seul l’incident compte) : l’ouvrier sans ordre ne bouge pas ; l’incident fini, il va réparer',
+            r0 && t0 === null && t1 === 'reparer', {t0, r0, t1}); }
+        // --- 14.9 Lecture de la carte (G2, brouillard) ---
+        { const S = sceneCarte(); avancer(0.6); const K0 = S.C.carte, n0 = K0 ? K0.reperes.length : -1, vu0 = S.E.every(e => entiteVue(vueEquipe(equipeDe('J')), e));
+          // Alerte d'approche : trois relevés, 2 s d'écart, 60 px plus près à chaque fois.
+          const t0 = Math.ceil(temps/2)*2 + 10, qJ = qgDe('J'); let dir = null;
+          const al = ecouter(() => { const r = [];
+            carteA(t0); r.push(dits('J', /^Lecture de la carte/).length); glisser(S, 60);
+            carteA(t0 + 2); r.push(dits('J', /^Lecture de la carte/).length); const g = barycentre(S.E); dir = directionCardinale(g.x - qJ.x, g.y - qJ.y); glisser(S, 60);
+            carteA(t0 + 4); r.push(dits('J', /^Lecture de la carte/).length); return r.join(); });
+          const texte = vus.filter(v => /^Lecture de la carte/.test(v[1])).map(v => v[1] + ' / ' + v[2]).join();
+          // Immobiles : pas d'alerte, même après la pause.
+          const al2 = ecouter(() => { carteA(t0 + 60); carteA(t0 + 62); return dits('J', /^Lecture de la carte/).length; });
+          verdict('lot IA 5, lecture de la carte : trois ennemis vus qui se rapprochent de la base (60 px en 2 s) donnent une alerte « armée ennemie en approche » avec leur direction et leur nombre, une seule en 45 s ; immobiles, aucune',
+            vu0 && n0 >= 1 && al === '0,1,1' && texte === texteApprocheDelegue(3, dir) + ' / alerte' && al2 === 0, {vu0, n0, al, texte, dir, al2});
+          // Repères : ennemis sortis de la vue, leur dernière position reste ; plus de 60 s, ou position revue sans eux : effacée.
+          temps = t0 + 70; avancer(0.6); const pos = barycentre(S.E), sens = qgDe('I').x > pos.x ? 1 : -1;
+          for(const e of S.E){ e.x = Math.max(40, Math.min(LARG - 40, e.x + 2000*sens)); e.repos = null; e.chemin = null; } retirer(S.ecl); avancer(0.6);
+          const R = S.C.carte.reperes.filter(r => Math.hypot(r.x - pos.x, r.y - pos.y) < 120), nR = R.reduce((s, r) => s + r.n, 0), vuR = R.some(r => pointVu(vueEquipe(equipeDe('J')), r.x, r.y, 0));
+          for(const r of R) r.t = temps - DELEGUE.repere - 0.1; avancer(0.6); const r2 = S.C.carte.reperes.some(r => R.includes(r));
+          const r3 = {x:pos.x, y:pos.y, n:2, t:temps}; S.C.carte.reperes.push(r3); unite('operateur', 'J', pos, true); avancer(0.6); const r4 = S.C.carte.reperes.includes(r3);
+          verdict('lot IA 5, lecture de la carte : un groupe sorti de la vue laisse ses repères à sa dernière position vue (3 unités en tout) ; plus de 60 s : effacés ; position revue sans ennemi : effacée',
+            R.length >= 1 && nR === 3 && vuR === false && !r2 && !r4, {R, nR, vuR, r2, r4});
+          optionBrouillard = false; const sans = delegueActif('J', 'carte');
+          verdict('lot IA 5, lecture de la carte sans le brouillard : sans effet', sans === false, sans); }
+        // --- 14.10 Sauvegarde et reprise, refus ---
+        { const S = scene(3, ['logistique', 'tactique', 'defense', 'carte'], true), C = S.C; pose('usine', 'J'); avancer(0.5);
+          C.carte = {alerteT:temps + 10, suivi:{}, reperes:[{x:500, y:400, n:2, t:temps}]};
+          const sv1 = Sauvegarde.capturer('ia5a'), t1 = JSON.stringify(sv1), e1 = JSON.stringify(sv1.etat);
+          const D4 = '"delegues":{"logistique":true,"tactique":true,"defense":true,"carte":true}', KR = '"reperes":[{"x":500,"y":400,"n":2,"t":', AL = '"alerteT":', SU = '"suivi":{}';
+          const une = (t, s) => t.split(s).length === 2;
+          verdict('lot IA 5, sauvegarde : cases cochées et lecture de la carte écrites une fois ; repères uniques',
+            [D4, KR, AL, SU].every(s => une(t1, s)), [D4, KR, AL, SU].filter(s => !une(t1, s)));
+          optionCalcul = false; lancer(duel); reinitialiserPartie();
+          let err = null; try { Sauvegarde.restaurer(JSON.parse(t1)); enJeu = true; } catch(e){ err = e.message; }
+          verdict('lot IA 5, reprise : mêmes cases, même lecture de la carte ; sauvegarde refaite identique',
+            !err && optionCalcul === true && JSON.stringify(camps.J.delegues) === '{"logistique":true,"tactique":true,"defense":true,"carte":true}' && camps.J.carte.reperes.length === 1
+            && JSON.stringify(Sauvegarde.capturer('ia5a').etat) === e1, err);
+          const refus = (nom, base, t, motif) => { const avant = photoEtat(); let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; }
+            verdict('lot IA 5, sauvegarde refusée pour la bonne raison, rien de changé : ' + nom, !!e && motif.test(e) && t !== base && photoEtat() === avant, e); };
+          const mD = /délégués illisibles/, mK = /lecture de la carte illisible/, mM = /délégué illisible/;
+          refus('délégué inconnu', t1, t1.replace(D4, D4.slice(0, -1) + ',"pilote":true}'), mD);
+          refus('case à « false »', t1, t1.replace(D4, D4.replace('"tactique":true', '"tactique":false')), mD);
+          refus('cases vides', t1, t1.replace(D4, '"delegues":{}'), mD);
+          refus('cases qui ne sont pas un objet', t1, t1.replace(D4, '"delegues":true'), mD);
+          refus('prochaine alerte illisible', t1, t1.replace(AL, AL + '"x","alerteX":'), mK);
+          refus('distance suivie négative', t1, t1.replace(SU, '"suivi":{"12":-5}'), mK);
+          refus('distance suivie d’une clé qui n’est pas un identifiant', t1, t1.replace(SU, '"suivi":{"abc":5}'), mK);
+          refus('repère sans unité (n = 0)', t1, t1.replace('"n":2,', '"n":0,'), mK);
+          refus('repère trop vieux (plus de 60 s)', t1, t1.replace(KR, KR + '-1e9,"t0":'), mK);
+          refus('lecture de la carte sans sa case cochée', t1, t1.replace(D4, '"delegues":{"logistique":true,"tactique":true,"defense":true}'), mK);
+          // Témoin : les plus grandes valeurs permises passent.
+          { let e = null; reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(t1)); enJeu = true;
+            camps.J.carte.alerteT = temps + DELEGUE.alertePause; camps.J.carte.suivi = {'7':DELEGUE.approche}; camps.J.carte.reperes[0].t = temps - DELEGUE.repere - DELEGUE.periode + 0.01;
+            const tB = JSON.stringify(Sauvegarde.capturer('bornes')); try { Sauvegarde.restaurer(JSON.parse(tB)); enJeu = true; } catch(x){ e = x.message; }
+            verdict('lot IA 5, témoin des refus : prochaine alerte à +45 s, distance suivie de 1 300 px, repère de 60,49 s : acceptés', e === null, e);
+            reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(t1)); enJeu = true; }
+          // Marques sur les unités : un lynx en défense, un collecteur à l'abri (avec sa reprise) et suivi.
+          const L = unite('lynx', 'J', pt(qgDe('J'), -200, 0)), c = unite('collecteur', 'J', pt(qgDe('J'), -250, 120)), n = noeudProche(c), R = ordreRecolte(n);
+          ordreDelegue(L, 'defense', 'defense', {type:'attaqueDeplacement', x:600, y:600}); L.delegue.x = 1234.25; L.delegue.t = 0.125;
+          c.ordre = R; ordreDelegue(c, 'logistique', 'abri', {type:'aller', x:700, y:700}, {reprise:R}); c.delegueImmobile = {x:c.x, y:c.y, t:0.25};
+          const sv2 = Sauvegarde.capturer('ia5b'), t2 = JSON.stringify(sv2), e2 = JSON.stringify(sv2.etat), ids = {L:L.id, c:c.id, us:ents.find(e => e.type === 'usine' && e.camp === 'J').id};
+          const MD = '"de":"defense","genre":"defense"', MA = '"de":"logistique","genre":"abri"', X = '"x":1234.25', T = '"t":0.125', TI = '"t":0.25';
+          const rep = (id, est) => '"id":' + id + ',"est":"' + est + '",', P = {L:rep(ids.L, 'unite'), us:rep(ids.us, 'batiment')}, dansEnt = (r, champ) => t2.replace(r, r + champ + ',');
+          verdict('lot IA 5, sauvegarde des marques : repères uniques', [MD, MA, X, T, TI, P.L, P.us].every(s => une(t2, s)), [MD, MA, X, T, TI, P.L, P.us].filter(s => !une(t2, s)));
+          optionCalcul = false; lancer(duel); reinitialiserPartie(); err = null;
+          try { Sauvegarde.restaurer(JSON.parse(t2)); enJeu = true; } catch(e){ err = e.message; }
+          const E = id => ents.find(e => e.id === id), L2 = E(ids.L), c2 = E(ids.c);
+          verdict('lot IA 5, reprise des marques : l’ordre du délégué est toujours l’ordre de l’unité (même objet), la reprise du collecteur est son ancien ordre de récolte ; sauvegarde refaite identique',
+            !err && !!L2 && !!L2.delegue && L2.delegue.ordre === L2.ordre && L2.ordre.type === 'attaqueDeplacement' && !!c2 && c2.delegue.ordre === c2.ordre && c2.delegue.reprise.type === 'recolter' && c2.delegue.reprise !== c2.ordre
+            && JSON.stringify(Sauvegarde.capturer('ia5b').etat) === e2, err);
+          refus('genre de marque inconnu', t2, t2.replace(MD, '"de":"defense","genre":"pilote"'), mM);
+          refus('marque posée par un autre délégué que le sien', t2, t2.replace(MD, '"de":"logistique","genre":"defense"'), mM);
+          refus('marque d’un délégué décoché', t2, t2.replace(D4, '"delegues":{"logistique":true,"tactique":true,"carte":true}'), mM);
+          refus('point de départ hors de la carte', t2, t2.replace(X, '"x":-5'), mM);
+          refus('heure de la marque dans le futur', t2, t2.replace(T, '"t":1e9'), mM);
+          refus('reprise sur une unité qui n’est pas un collecteur', t2, t2.replace(MD, MD + ',"reprise":{"type":"recolter"}'), mM);
+          refus('marque sur un bâtiment', t2, dansEnt(P.us, '"delegue":{"de":"defense","genre":"defense","ordre":null,"x":10,"y":10,"t":0}'), mM);
+          refus('collecteur suivi : champ posé sur un lynx', t2, dansEnt(P.L, '"delegueImmobile":{"x":1,"y":1,"t":0}'), mM);
+          refus('collecteur suivi : heure illisible', t2, t2.replace(TI, '"t":"x"'), mM);
+          // Sans le réglage : partie décochée ; des cases glissées sur un camp, une marque sur une unité.
+          { optionCalcul = false; lancer(duel); const tS = JSON.stringify(Sauvegarde.capturer('sans')), PJ = '"J":{"id":"J",';
+            const u = ents.find(e => e.camp === 'J' && e.est === 'unite' && e.def.arme), PU = rep(u.id, 'unite');
+            const lire = t => { let e = null; try { Sauvegarde.restaurer(JSON.parse(t)); } catch(x){ e = x.message; } return e; };
+            const s0 = lire(tS), s1 = lire(tS.replace(PJ, PJ + '"donnees":0,"delegues":{"defense":true},')), s2 = lire(tS.replace(PU, PU + '"delegueImmobile":{"x":1,"y":1,"t":0},')),
+              s3 = lire(tS.replace(PJ, PJ + '"donnees":0,"delegues":{"defense":true},').replace(PU, PU + '"delegue":{"de":"defense","genre":"defense","ordre":null,"x":10,"y":10,"t":0},'));
+            verdict('lot IA 5, partie sans le réglage : la sauvegarde intacte est acceptée ; des cases cochées ou une marque de délégué glissées sont refusées (« sans le réglage » ou leur raison)',
+              tS.split(PJ).length === 2 && tS.split(PU).length === 2 && s0 === null && /sans le réglage/.test(s1 || '') && /délégué illisible|sans le réglage/.test(s2 || '') && /sans le réglage/.test(s3 || ''), [s0, s1, s2, s3]);
+            optionCalcul = false; reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(t1)); enJeu = true; } }
+        // --- 14.11 Rien sans délégué, rien sans le réglage ---
+        { sceneDefense([], 3); avancer(2); const t = JSON.stringify(Sauvegarde.capturer('rien').etat);
+          verdict('lot IA 5, partie sans délégué coché (G3, intrus près de la base) : aucun champ du lot (« delegues », « carte », « delegue », « delegueImmobile ») ni dans le jeu ni dans la sauvegarde',
+            !/"(delegues|carte|delegue|delegueImmobile)":/.test(t) && ents.every(e => !('delegue' in e) && !('delegueImmobile' in e)) && !('delegues' in camps.J), t.match(/"(delegues|carte|delegue|delegueImmobile)":.{0,30}/));
+          sceneDefense(['defense'], 3); optionCalcul = false; let n = -1; try { avancer(1); n = ents.filter(e => 'delegue' in e).length; } finally { optionCalcul = true; }
+          verdict('lot IA 5, réglage décoché en cours de partie (case cochée restée au camp) : les délégués ne font rien', n === 0, n); }
+        // --- 14.12 Textes ---
+        { scene(3, ['defense']);
+          const hD = aideDelegue('J', 'defense'), hC = aideDelegue('J', 'carte'), hL = aideDelegue('J', 'logistique');
+          verdict('lot IA 5, infobulles : ce que fait le délégué, sa génération, « Ne contredit jamais vos ordres, ne dépense rien ; coupé pendant un incident du modèle. », et son état',
+            /^Délégué défense \(G3\) : unités sans ordre qui vont à la rencontre des ennemis armés à moins de 600 px d’un bâtiment \(environ 1,6 fois leur force\), puis rentrent\. Ne contredit jamais vos ordres, ne dépense rien ; coupé pendant un incident du modèle\. État : actif\.$/.test(hD)
+            && /^Délégué lecture de la carte \(G2, brouillard de guerre\) : .* \(60 s\), seulement ce que vous avez vu\. .* État : décoché\.$/.test(hC) && /^Délégué logistique \(G1\) : collecteurs coincés .* État : décoché\.$/.test(hL), {hD, hC, hL}); }
+        // --- 14.13 Mutations du lot IA 5 (chacune doit faire échouer SON contrôle) ---
+        { const mut = (nom, nomFn, remplacements, ctrl) => {
+            const t0 = ctrl(); let p = null;
+            try { window[nomFn] = fonctionModifiee(nomFn, remplacements); p = ctrl(); } catch(e){ p = 'erreur : ' + e.message; }
+            finally { window[nomFn] = o14[nomFn]; }
+            const t1 = ctrl();
+            verdict('mutation « ' + nom + ' » (lot IA 5) : le contrôle échoue, témoin intact avant et après', t0 === true && p === false && t1 === true, {t0, p, t1}); };
+          mut('génération acquise au lieu de la génération en service', 'delegueActif', [['return generationEnService(camp) >= D.gen;', 'return generationAcquise(camp) >= D.gen;']], ctrlEnService);
+          mut('délégués non coupés pendant l’incident', 'delegueActif', [[' || incidentEnCours(camp)) return false;', ') return false;']], ctrlIncident);
+          mut('lecture de la carte sans brouillard', 'delegueActif', [['if(D.brouillard && !brouillardActif()) return false;', '']], ctrlCarteBrouillard);
+          mut('ordre du joueur contredit', 'librePourDelegue', [['return !u.ordre && !u.gare;', 'return !u.gare;']], ctrlOrdreJoueur);
+          mut('ordre du joueur qui ne lâche pas l’unité', 'lacherDelegues', [['if(u && u.delegue) delete u.delegue;', ';']], ctrlLacher);
+          mut('défense sans proportion', 'delegueDefense', [['if(engage >= besoin) break;', '']], ctrlProportion);
+          mut('brouillard ignoré par les délégués', 'ennemisVusDelegue', [['if(V && !entiteVue(V, e)) continue;', '']], ctrlVu);
+          mut('collecteur qui ne reprend pas sa récolte', 'delegueLogistique', [['delete c.delegue; c.ordre = R && (!n || n.reste > 0) ? R : null; c.chemin = null;', 'delete c.delegue; c.ordre = null; c.chemin = null;']], ctrlReprise);
+          mut('blessé qui ne revient pas à 80 %', 'delegueTactique', [['if(u.pv >= u.pvMax*DELEGUE.reprisePv || temps - m.t > DELEGUE.repliMax) renvoyerDelegue(u);', 'if(temps - m.t > DELEGUE.repliMax) renvoyerDelegue(u);']], ctrlRetour80);
+          mut('zone d’esquive sans la portée réelle des impacts', 'zonesDelegue', [['r:f.r + (debord[f.pouvoir] || 80) + 15', 'r:f.r']], ctrlZone);
+          mut('alerte d’approche sans pause', 'delegueCarte', [['&& temps >= K.alerteT', '']], ctrlPause);
+          mut('repère gardé sur une position revue', 'delegueCarte', [[' && !pointVu(V, r.x, r.y, 0)', '']], ctrlRepere);
+          mut('décocher garde les marques', 'commanderDelegue', [['if(u.delegue && u.delegue.de === cle) delete u.delegue; ', '']], ctrlDecocher); }
+      } catch(e){ verdict('section 14 (lot IA 5) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+      finally {
+        for(const k in o14) window[k] = o14[k];
+        window.productionCentrale = a14.prodC; window.notifier = a14.notifier;
+        optionCalcul = a14.opt; optionBrouillard = a14.brou; optionGaleries = a14.gal; modeReseau = a14.mr;
+      }
+      // Contrôles rejoués par les mutations (chacun monte sa propre scène).
+      function ctrlEnService(){ scene(3, ['tactique']); prod.J = 3; const ok = generationEnService('J') === 1 && delegueActif('J', 'tactique') === false; prod.J = 20; return ok && delegueActif('J', 'tactique') === true; }
+      function ctrlIncident(){ const S = scene(3, ['defense']); S.C.derive = 100; S.C.incident = 20; const ok = delegueActif('J', 'defense') === false; delete S.C.incident; return ok && delegueActif('J', 'defense') === true; }
+      function ctrlCarteBrouillard(){ scene(2, ['carte'], false); const a = delegueActif('J', 'carte'); optionBrouillard = true; const b = delegueActif('J', 'carte'); optionBrouillard = false; return a === false && b === true; }
+      function ctrlOrdreJoueur(){ const S = sceneDefense(['defense'], 1), P = S.L[0], loin = pt(S.us, 900, -400); executerOrdre('J', {type:'droit', ids:[P.id], x:loin.x, y:loin.y}); const oj = P.ordre;
+        avancer(0.6); return P.ordre === oj && !P.delegue; }
+      function ctrlLacher(){ const S = sceneDefense(['defense'], 1), L = S.L[0]; ordreDelegue(L, 'defense', 'defense', {type:'aller', x:L.x + 100, y:L.y}); executerOrdre('J', {type:'arret', ids:[L.id]}); return !L.delegue && L.ordre === null; }
+      function ctrlProportion(){ const S = sceneDefense(['defense'], 6); avancer(0.6); return engages(S).length === 1; }
+      function ctrlVu(){ const S = sceneDefense(['defense'], 3, true), place = placeCachee(S);
+        if(!place) return null; S.en.x = place.x; S.en.y = place.y; S.en.repos = null; avancer(0.6); return engages(S).length === 0; }
+      function ctrlReprise(){ scene(1, ['logistique']); const qJ = qgDe('J'), n = noeudProche(qJ), c = unite('collecteur', 'J', pt(qJ, -250, 0)), R = ordreRecolte(n); c.ordre = R;
+        ordreDelegue(c, 'logistique', 'abri', {type:'aller', x:c.x, y:c.y}, {reprise:R}); c.delegue.t = temps - DELEGUE.abriMin - 1; c.ordre = null;
+        delegueLogistique('J', [c], []); return c.ordre === R && !c.delegue; }
+      function ctrlRetour80(){ scene(2, ['tactique']); const L = unite('lynx', 'J', pt(qgDe('J'), -300, 0)); ordreDelegue(L, 'tactique', 'repli', {type:'aller', x:L.x + 200, y:L.y}); L.delegue.x += 300;
+        L.pv = L.pvMax*0.85; delegueTactique('J', [L]); return mq(L) === 'retour'; }
+      function ctrlZone(){ scene(2, ['tactique']); const L = unite('lynx', 'J', pt(qgDe('J'), -300, 0)), r = 60;
+        effet('marqueur', {x:L.x + r + 40, y:L.y, camp:'I', r, duree:30, pouvoir:'marteau'}); delegueTactique('J', [L]); return mq(L) === 'esquive'; }
+      function ctrlPause(){ const S = sceneCarte(), t0 = Math.ceil(temps/2)*2 + 10;
+        return ecouter(() => { carteA(t0); glisser(S, 60); carteA(t0 + 2); glisser(S, 60); carteA(t0 + 4); return dits('J', /^Lecture de la carte/).length; }) === 1; }
+      function ctrlRepere(){ const S = sceneCarte(); avancer(0.6); const r = {x:S.us.x, y:S.us.y, n:2, t:temps - 5}; S.C.carte.reperes.push(r); avancer(0.6); return !S.C.carte.reperes.includes(r); }
+      function ctrlDecocher(){ const S = sceneDefense(['defense'], 1), L = S.L[0]; ordreDelegue(L, 'defense', 'defense', {type:'aller', x:L.x + 100, y:L.y});
+        const r = coch(S.lJ, 'defense', false); return r.ok === true && !L.delegue && !('delegues' in S.C); } }
     // ---------- 10. Modèles 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.infoModele === 'function'){
       const infos = {}; let err = null;
