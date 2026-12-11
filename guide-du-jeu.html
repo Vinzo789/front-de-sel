@@ -47,7 +47,7 @@ nav.sommaire li{margin:2px 0}
 <main>
 
 <h1>ORDRE AND COMMAND<small>IA RISE</small></h1>
-<p class="doux">Guide illustré du jeu · version des fichiers 67 · rédigé le 9 décembre 2026</p>
+<p class="doux">Guide illustré du jeu · version des fichiers 68 · rédigé le 9 décembre 2026</p>
 
 <div class="encadre">
 <b>Comment lire ce guide.</b> Il décrit ce que le jeu fait réellement : les chiffres viennent du programme du jeu
@@ -447,8 +447,8 @@ dès que le courant revient.</li>
 rouge veut dire « G2 en service, G3 acquise ».</li>
 <li>Un modèle en service sert à <b>lancer des attaques</b> contre les bâtiments ennemis, et sa génération compte dans
 la force de ces attaques (voir plus bas, « Attaques et défenses des modèles »). En échange, un modèle G2 ou G3 en
-service <b>dérive</b> (voir plus bas, « Dérive des modèles et garde-fous »). Les délégués viendront avec un lot
-suivant, sans date.</li>
+service <b>dérive</b> (voir plus bas, « Dérive des modèles et garde-fous »). Il permet aussi de cocher des
+<b>délégués</b>, qui aident vos unités (voir plus bas, « Délégués des modèles »).</li>
 </ul>
 <h3>D'où viennent les données</h3>
 <table>
@@ -576,7 +576,37 @@ service : les attaques sont coupées, celles en cours s'arrêtent, et <b>leurs c
 sa fin.</li>
 <li>L'ordinateur n'a pas encore de laboratoire : il n'a donc pas de dérive.</li>
 </ul>
-<p class="doux">Pas encore dans le jeu : les délégués, l'ordinateur qui se sert des modèles, et tout cela en ligne.</p>
+<h3>Délégués des modèles</h3>
+<p>La fiche de <b>votre laboratoire</b> porte quatre cases « Délégués », <b>décochées au départ</b>. Un délégué coché
+aide vos unités : il ne touche qu'aux unités <b>sans ordre</b>, ne contredit jamais un ordre que vous donnez (votre
+ordre reprend aussitôt la main, « Arrêt » compris), ne dépense rien et ne fait pas monter la dérive. Survoler une case
+dit ce que fait le délégué et son état.</p>
+<table>
+<tr><th>Délégué</th><th>Génération</th><th>Ce qu'il fait</th></tr>
+<tr><td>Logistique</td><td>G1</td><td>Un collecteur coincé cède le passage (vide depuis 5 s) ou recule vers son champ
+(plein depuis 12 s) ; un collecteur menacé par des ennemis armés (lui ou son champ) rentre au bord du dépôt, puis
+reprend sa récolte quand la menace est partie ; un ouvrier sans ordre répare le bâtiment entamé le plus proche.</td></tr>
+<tr><td>Tactique</td><td>G2</td><td>Une unité sans ordre sort du cercle annoncé d'un pouvoir ou d'un missile de galerie
+ennemi ; une unité blessée (moins de 30 % de ses points de vie) va se faire réparer auprès d'un réparateur
+adapté (véhicules ou infanterie ; Karsk sans réparateur : le dépôt le plus proche ; jamais les hélicoptères), puis revient à sa place à 80 % (ou au bout
+de 45 s).</td></tr>
+<tr><td>Défense</td><td>G3</td><td>Des ennemis armés à moins de 600 px d'un de vos bâtiments : les unités sans ordre les
+plus proches vont à leur rencontre, environ 1,6 fois leur force, puis rentrent à leur place.</td></tr>
+<tr><td>Lecture de la carte</td><td>G2</td><td>Avec le brouillard de guerre seulement. Alerte « armée ennemie en
+approche » (direction et nombre) quand au moins trois ennemis vus se rapprochent de votre base, une fois toutes les
+45 s au plus ; sur la carte réduite, une croix blanche marque la dernière position vue d'ennemis sortis de la vue,
+pendant 60 s. Il ne dit que ce que vous avez vu.</td></tr>
+</table>
+<ul>
+<li>Cocher demande la génération <b>acquise</b> ; un délégué n'agit qu'avec une génération <b>en service</b> au moins
+égale à la sienne (une case active est en vert ; « en attente » faute de courant, par exemple).</li>
+<li>Les délégués sont <b>coupés pendant un incident du modèle</b> (case en orange) et quand le laboratoire est à
+l'arrêt ; ils reprennent ensuite d'eux-mêmes.</li>
+<li>Hors ligne seulement ; les cases cochées sont gardées dans la sauvegarde.</li>
+<li>Les seuils (30 %, 600 px, 1,6 fois…) reprennent ceux de l'ordinateur Ultra ; ils n'ont pas encore été mesurés en
+partie.</li>
+</ul>
+<p class="doux">Pas encore dans le jeu : l'ordinateur qui se sert des modèles (et de ses délégués), et tout cela en ligne.</p>
 
 <!-- ================================================================ -->
 <h2 id="reglages">14. Réglages de l'escarmouche</h2>

@@ -1922,6 +1922,114 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
+### Lot IA 5 : délégués des modèles (11 décembre 2026, `?v=68`, non publié)
+
+Cinquième lot des « bâtiments d’IA » (synthèse § 5), sur l’accord du propriétaire (« on peut lancer le lot 5 »), avec
+les propositions de `lot-ia-5-questions.md` acceptées telles quelles (« ok pour tes propositions »). Toujours **hors
+ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. Les seuils reprennent ceux de l’ordinateur Ultra ;
+**aucun n’a été mesuré ni équilibré en jouant**. L’ordinateur n’a pas de délégués (lot IA 6) ; rien en ligne (lot IA 7).
+
+- **Quatre délégués** (`DELEGUES`, `DELEGUE`, `CLES_DELEGUES`), une case chacun dans la fiche du laboratoire,
+  **décochées au départ** :
+  - **Logistique (G1)** (`delegueLogistique`) : un collecteur vide immobile depuis 5 s (loin de son champ et de la
+    file du dépôt) cède le passage vers le dépôt, plein depuis 12 s il recule vers son champ, puis reprend son ordre
+    de récolte ; un collecteur dont lui-même ou le champ est menacé par une unité ennemie armée (320 px) rentre au
+    bord du dépôt, y attend (6 s au moins, tant que la menace reste à moins de 400 px), puis reprend sa récolte ; un
+    ouvrier sans ordre répare le bâtiment entamé le plus proche (1 400 px, la règle de l’ordinateur).
+  - **Tactique (G2)** (`delegueTactique`, `zonesDelegue`) : une unité sans ordre dans le cercle annoncé d’un pouvoir
+    ou d’un missile de galerie ennemi (ou la charge du vaisseau-mère) en sort par le plus court, avec les mêmes
+    débords qu’Ultra, puis revient ; une unité armée sous 30 % de ses PV va vers un réparateur adapté (véhicules ou
+    infanterie ; Karsk sans réparateur : le dépôt le plus proche ; hélicoptères exclus), puis revient à sa place à
+    80 % ou au bout de 45 s.
+  - **Défense (G3)** (`delegueDefense`, `groupesDelegue`) : ennemis armés vus à moins de 600 px d’un bâtiment,
+    regroupés (320 px) ; pour chaque groupe, les défenseurs sans ordre les plus proches (1 100 px au plus) y vont en
+    attaque-déplacement jusqu’à environ 1,6 fois sa force (valeur de combat) ; plus de menace : ils rentrent.
+  - **Lecture de la carte (G2, brouillard seulement)** (`delegueCarte`) : toutes les 2 s, distance de chaque ennemi
+    vu (à moins de 1 300 px) au plus proche de nos bâtiments ; au moins 3 qui se sont rapprochés de 30 px : alerte
+    « Lecture de la carte : armée ennemie en approche au nord (N unités vues). », une toutes les 45 s au plus ;
+    repères des dernières positions vues (une croix blanche par case de 320 px sur la carte réduite, avec le nombre,
+    qui s’efface en 60 s, ou dès que la position est revue). **Aucune triche** : seulement ce que l’équipe voit.
+- **Règles communes** : un délégué n’agit que coché, pour un camp tenu par un joueur, avec une génération **en
+  service** au moins la sienne (`delegueActif`) ; coupé pendant un incident du modèle (`incidentEnCours`) et
+  laboratoire à l’arrêt (génération en service 0). Cocher demande la génération **acquise** (`empechementDelegue`) ;
+  décocher est toujours permis et lève les marques du délégué. Un délégué ne prend que des unités **sans ordre**
+  (`librePourDelegue`) ; tout ordre du joueur sur une unité lève sa marque (`lacherDelegues`, une ligne dans
+  `appliquerOrdre`), « Arrêt » compris (un collecteur garé n’est plus touché). Rien n’est dépensé ; pas de dérive en
+  plus ; aucun tirage au hasard (réflexion par créneaux de 0,5 s, `majDelegues`, appelée à la fin de `majCalcul`).
+- **Marques** : une unité prise par un délégué porte `delegue` {de, genre, ordre, x, y, t, reprise?} : le délégué,
+  ce qu’il fait (abri, passage, reparer, esquive, repli, defense, retour), l’ordre qu’il a donné (le même objet que
+  l’ordre de l’unité), son point de départ, l’heure, et pour un collecteur son ordre de récolte d’avant. Un
+  collecteur suivi pour l’immobilité porte `delegueImmobile` {x, y, t}. Sur le camp : `delegues` (cases cochées) et
+  `carte` {alerteT, suivi, reperes}. Rien n’est écrit sans case cochée.
+- **Ordre** `delegue` {id du laboratoire, cle, actif} : `TYPES_ORDRES`, `validerOrdre`, `appliquerOrdre` ; **pas de
+  code réseau**, refusé sans le réglage, donc en ligne.
+- **Sauvegarde** (`sauvegarde.js`) : tout est sauvegardé et repris (l’ordre de la marque reste le même objet que
+  l’ordre de l’unité, grâce au codec qui garde les liens) ; chaque valeur est contrôlée (« délégués illisibles »,
+  « lecture de la carte illisible », « délégué illisible ») ; sans le réglage : refusés.
+- **Affichage** : dans la fiche de son propre laboratoire, les quatre cases **remplacent la description** (les neuf
+  boutons occupent déjà toute la colonne d’actions) ; case active en vert, coupée par un incident en orange,
+  grisée avec sa raison quand elle ne peut pas être cochée ; infobulle « Délégué défense (G3) : … Ne contredit jamais
+  vos ordres, ne dépense rien ; coupé pendant un incident du modèle. État : actif. ». Croix blanches sur la carte
+  réduite (`dessinerReperesMinicarte`). Menu : le texte de la case « Bâtiments d’IA » annonce les délégués (« Cinq
+  premiers lots »).
+
+**Vérifié** (11 décembre 2026, navigateur intégré, serveur local sans cache du port 8768, pages neuves, `?v=68`) :
+- Avant d’écrire les essais, la suite **inchangée** a été rejouée sur le moteur modifié : **315 / 315** à Port-Calmes.
+- `testerBatimentsIA()` : **373 / 373** à Port-Calmes (315 avant ce lot), **372 / 372** sur la Couronne de Varenne et
+  sur les Gorges de Varsèche (314 avant). **58 attentes ajoutées** (section 14), **aucune attente existante
+  modifiée** : chiffres ; fonctions pures ; cocher / décocher (générations, brouillard, refus, rien d’écrit tout
+  décoché, jamais en ligne ni sans le réglage) ; quand un délégué agit (génération en service, laboratoire à l’arrêt,
+  incident, ordinateur, brouillard) ; logistique (ouvrier qui répare, collecteur menacé qui rentre puis reprend,
+  « Arrêt » qui le libère, collecteur coincé qui cède ou recule) ; tactique (esquive et retour, repli et retour à
+  80 % ou après 45 s) ; défense (un seul défenseur suffit, plus pour une menace plus forte, retour ; intrus caché par
+  le brouillard ignoré) ; délégués coupés pendant l’incident ; lecture de la carte (alerte, texte, pause, immobiles
+  sans alerte, repères gardés hors de vue puis effacés) ; sauvegarde puis reprise identique (avec marques), témoin
+  des plus grandes valeurs, **19 sauvegardes abîmées refusées chacune pour sa raison**, partie sans le réglage ; rien
+  d’écrit sans délégué ; infobulles ; **13 mutations** qui font chacune échouer leur contrôle (génération acquise au
+  lieu d’en service, pas de coupure pendant l’incident, carte sans brouillard, ordre du joueur contredit, ordre du
+  joueur qui ne lâche pas l’unité, défense sans proportion, brouillard ignoré, collecteur qui ne reprend pas, blessé
+  qui ne revient pas à 80 %, zone sans la portée réelle des impacts, alerte sans pause, repère gardé sur une position
+  revue, décocher qui garde les marques).
+- Réglage décoché : duel de référence **`30e17252`** identique (germe 4242, 300 s) ; `testerSauvegarde()` **33
+  réussis** ; `testerCollecteurs()` **14 / 14** ; `testerDeuxCibles()` **18 / 18** (Port-Calmes).
+- À l’écran, partie réelle à Port-Calmes (`?calcul=1`, scène montée par script : deux centrales, laboratoire, G3) :
+  fiche du laboratoire avec les quatre cases, **contenu 183 pour un cadre de 183** à 1280 × 800 et à 1280 × 720
+  (colonne d’actions 183 / 183 aussi) ; cases vertes quand actives, orange pendant un incident, « Carte » grisée sans
+  brouillard avec sa raison ; **clic de souris** sur « Défense » : case décochée dans le jeu. Brouillard posé par
+  script : deux croix blanches sur la carte réduite (l’une avec « 4 », l’autre plus pâle). Aucune erreur dans la
+  console.
+- Guide refait en version 68 (nouvelle partie « Délégués des modèles » au § 13).
+
+**Non vérifié** : une partie jouée à la souris du début à la fin avec les délégués ; leur comportement dans une
+grosse bataille (embouteillages, allers-retours d’unités) ; le coût en temps de calcul sur la grande carte à 8 camps ;
+l’alerte d’approche et les croix dans une vraie partie avec brouillard (seulement par la suite d’essais et par
+script) ; les autres suites (galeries, défense, brouillard, satellites, confort, règles, immeubles, pompes, Ultra, en
+ligne) : seules des fonctions du réglage « Bâtiments d’IA » ont changé, plus une ligne dans `appliquerOrdre` (sans
+effet sans marque) ; **l’équilibrage** (aucun chiffre n’a été joué) ; aucune relecture par Fable 5.2 pour l’instant.
+
+**Défaut noté hors du lot, non corrigé** : dans `analyserUltra` (et repris tel quel dans `zonesDelegue`, pour garder
+le même comportement), le débord de la frappe de précision vaut 0 dans la table, mais `debord[f.pouvoir] || 80`
+donne 80, puisque 0 compte comme « rien » : la zone évitée autour d’une frappe est donc 80 px plus large que prévu
+(prudence en plus, pas de plantage). Correction possible : `?? 80` aux deux endroits, à décider.
+
+**Choix faits sans le propriétaire, à valider** :
+1. **Ordre de récolte** : un collecteur qui récolte sur ordre est traité comme « au travail normal » : le délégué
+   logistique peut le détourner (abri, passage) et lui rend ensuite son ordre de récolte. Un collecteur garé par
+   « Arrêt » n’est jamais touché.
+2. **L’esquive ne vaut que pour les unités sans ordre** : une unité que vous déplacez traverse une zone annoncée
+   si vous l’y envoyez.
+3. **Hélicoptères exclus du repli** (ils esquivent seulement au sol) ; les avions ne sont pris par aucun délégué.
+4. **Marques** : une unité prise garde la trace du délégué et de son point de départ ; tout ordre de votre part
+   la lâche, y compris « Arrêt ».
+5. **Croix blanches** sur la carte réduite pour les repères, avec le nombre d’unités, de plus en plus pâles.
+6. **Les quatre cases remplacent la description** du laboratoire dans la fiche (faute de place ailleurs).
+7. **Seuils** repris d’Ultra (et quelques-uns ajoutés : 6 s d’abri au moins, 400 px pour reprendre, 1 400 px pour
+   réparer, 1 100 px de poursuite, 3 unités et 30 px en 2 s pour l’alerte, cases de 320 px) : rien n’a été mesuré.
+8. **L’ordinateur** n’a pas de délégués (lot IA 6) ; **en ligne** rien (lot IA 7 : pas de code réseau).
+
+**Limites** : les sauvegardes v67 s’affichent « ancienne version » (règle habituelle) ; les captures du guide datent
+de la v63 (pas de cases « Délégués » dans les images).
+
 ### Lot IA 4 : dérive des modèles et garde-fous (11 décembre 2026, `?v=66`, publiée le 11 décembre 2026 avec la v67)
 
 Quatrième lot des « bâtiments d’IA » (synthèse § 3), sur l’accord du propriétaire (« On peut lancer le lot suivant,
