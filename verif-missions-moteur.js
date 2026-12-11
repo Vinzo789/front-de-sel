@@ -9113,9 +9113,10 @@ function testerSatellites(){
       const b = poserFini('lanceur', 'J'); b.sat.stock = 2; camps.J.reserves = 5000;
       const r2 = executerOrdre('J', {type:'lancerSatellite', id:b.id});
       verdict('brouillard décoché : ordre de lancement refusé, rien de prélevé, aucune zone de satellite', r2.ok === false && camps.J.reserves === 5000 && zonesSatellites('A').length === 0, r2);
-      verdict('le lanceur n’entre pas dans la liste énumérable des bâtiments (table du jeu en ligne d’avant), mais en fin de table du codec',
-        !Object.keys(BATIMENTS).includes('lanceur') && tablesReseau().batiments.join() === Object.keys(BATIMENTS).join() && tablesReseau().batimentsCodec.slice(-1)[0] === 'lanceur' &&
-        tablesReseau().batimentsCodec.slice(0, -1).join() === Object.keys(BATIMENTS).concat(['extracteur', 'immeuble']).join()); }
+      // (Lot IA 7, 11 décembre 2026 : les trois bâtiments d'IA viennent maintenant après le lanceur ; indices d'avant inchangés.)
+      verdict('le lanceur n’entre pas dans la liste énumérable des bâtiments (table du jeu en ligne d’avant), mais en fin de table du codec d’avant (seuls les trois bâtiments d’IA du lot IA 7 viennent après lui)',
+        !Object.keys(BATIMENTS).includes('lanceur') && tablesReseau().batiments.join() === Object.keys(BATIMENTS).join() && tablesReseau().batimentsCodec.slice(-4)[0] === 'lanceur' &&
+        tablesReseau().batimentsCodec.slice(0, -4).join() === Object.keys(BATIMENTS).concat(['extracteur', 'immeuble']).join() && tablesReseau().batimentsCodec.slice(-3).join() === 'centrale,laboratoire,centreDonnees'); }
     // ---------- 2. Brouillard coché : construction ----------
     optionBrouillard = true;
     lancer(duel); camps.J.reserves = 5000;
@@ -9326,6 +9327,220 @@ async function testerBrouillardEnLigne(cle){
 }
 window.testerBrouillardEnLigne = testerBrouillardEnLigne;
 // <<< essais du lanceur de satellites
+
+// >>> essais des bâtiments d'IA en ligne (lot IA 7, 11 décembre 2026)
+// ---------------------------------------------------------------------
+//  testerBatimentsIAEnLigne : page ?echo&calcul=1&perte=0&verif (hôte et invité dans la même page, réglage coché).
+//  Appel : window.RES = null; testerBatimentsIAEnLigne('bia').then(r => window.RES = r)   → aussi RESULTATS.bia
+//  Mené à l'horloge réelle, sur le modèle de testerBrouillardEnLigne. Vérifie : réglages du salon (case, chaîne
+//  hôte → données de lancement → invité) ; codec (table, section IA complète aller-retour, absente sans réglage,
+//  tronquée refusée) ; l'invité construit une centrale, recherche, attaque, se défend, coche un délégué, pose un
+//  garde-fou, et voit l'état de l'hôte (données, génération, dérive, effets, recherche, garde-fou) ; section forgée
+//  bornée ; réglage décoché : ordres refusés chez l'invité et chez l'hôte, rien sur le réseau ; dérive d'un camp tenu
+//  par l'ordinateur gelée en ligne ; sauvegarde de l'hôte reprise en ligne avec la case prise de la sauvegarde ;
+//  mutations : chaque contrôle sait échouer.
+// ---------------------------------------------------------------------
+async function testerBatimentsIAEnLigne(cle){
+  const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
+  const finir = () => { const res = {verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)}; if(cle) RESULTATS[cle] = res; return res; };
+  if(modeReseau !== 'echo' || !echo.pret || !mondes){ verdict('page ?echo&calcul=1&perte=0&verif prête', false, {modeReseau, pret:echo.pret}); return finir(); }
+  if(cle) RESULTATS[cle] = 'en cours';
+  const attendre = (cond, maxS) => new Promise(ok => { const t0 = performance.now(); const voir = () => { let v = false; try { v = cond(); } catch(e){} if(v) ok(true); else if(performance.now() - t0 > maxS*1000) ok(false); else setTimeout(voir, 100); }; voir(); });
+  const dansH = fn => dansMonde(mondes.hote, fn);
+  const iI = id => invite.index.get(id);
+  let pilote = true, pasFaits = 0; const debutP = performance.now(), erreursPas = [];
+  echo.piloteExterne = true;
+  const arretPilote = Reseau.minuteur(50, () => {
+    const du = Math.min(4, Math.floor((performance.now() - debutP)/50) - pasFaits); pasFaits += Math.max(0, du);
+    if(!pilote || !echo.pret || !mondes) return;
+    try { for(let k = 0; k < du; k++) pasEcho(0.05); } catch(e){ if(erreursPas.length < 3) erreursPas.push(e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  });
+  const ce0 = calculEnLigne;
+  try {
+    verdict('la partie d’essai avance (4 s de jeu)', await attendre(() => dansH(() => temps) > 4 && invite.index.size > 0, 60));
+    // 1. Réglages du salon.
+    verdict('réglage de l’hôte transmis : bâtiments d’IA actifs chez l’hôte et chez l’invité, stock de données de chaque camp chez les deux',
+      calculEnLigne === true && dansH(() => calculActif() && campsEnJeu().every(id => camps[id].donnees === 0 || camps[id].donnees > 0)) === true && calculActif() === true
+      && CAMPS_JOUEURS.filter(id => camps[id] && !camps[id].elimine && campsEnJeu().includes(id)).every(id => typeof camps[id].donnees === 'number'));
+    { const ce = calculEnLigne; let R1, R0, D1, D0, Dx, A1, A0, h1, h0;
+      try {
+        calculEnLigne = true; R1 = reglagesSalon(); h1 = caseCalculSalon();
+        calculEnLigne = false; R0 = reglagesSalon(); h0 = caseCalculSalon();
+        D1 = reglagesDuDebut({calcul:true}); D0 = reglagesDuDebut({}); Dx = reglagesDuDebut({calcul:'oui'});
+        appliquerReglagesInvite({calcul:true}); A1 = calculEnLigne; appliquerReglagesInvite({}); A0 = calculEnLigne;
+      } finally { calculEnLigne = ce; }
+      verdict('salon : case « Bâtiments d’IA » de l’hôte (cochée ou non selon le réglage, texte décidé), branchée ; réglages publiés « calcul » seulement cochée ; relus strictement (booléen vrai seul) ; appliqués chez l’invité',
+        /id="salonCalcul" checked/.test(h1) && /id="salonCalcul">/.test(h0) && h1.includes(PHRASE_CALCUL_SALON) && /salonCalcul/.test(String(brancherCaseGaleriesSalon))
+        && R1.calcul === true && !('calcul' in R0) && D1.calcul === true && !('calcul' in D0) && !('calcul' in Dx) && A1 === true && A0 === false,
+        {R1, R0, D1, D0, Dx, A1, A0});
+      verdict('salon : texte des réglages et message de début disent « bâtiments d’IA » seulement cochée',
+        /bâtiments d’IA : oui/.test(texteReglages(reglagesDuDebut({calcul:true}))) && !/IA/.test(texteReglages(reglagesDuDebut({}))) && /bâtiments d’IA/.test(messageReglagesEnLigne(reglagesDuDebut({calcul:true})) || '')); }
+    // 2. Codec.
+    { const T = Reseau.Codec.types(), B = T && T.batiments;
+      verdict('codec : centrale, laboratoire et centre de données en fin de table, après le lanceur (indices d’avant inchangés)',
+        !!B && B.slice(-4).join() === 'lanceur,centrale,laboratoire,centreDonnees' && B.slice(0, -3).join() === tablesReseau().batimentsCodec.slice(0, -3).join(), B); }
+    { const r = dansH(() => {
+        const e = fabriquerInstantane(), C = Reseau.Codec;
+        e.ia = {camps:[{camp:'I', generation:2, gardeFous:1, donnees:1234.5, derive:61.25, incident:12.5, vol:{par:'J', reste:33.3, pris:120}, brouille:{par:'J', reste:7.5}, delegues:5,
+                         recharges:[[0, 80.5], [5, 44]], reperes:[[1000, 2000, 4, 12], [33.5, 77.25, 1, 0]]},
+                        {camp:'J', generation:0, gardeFous:0, donnees:0, derive:0, incident:null, vol:null, brouille:null, delegues:0, recharges:[], reperes:[]}],
+                 bats:[{id:4242, arret:{par:'J', reste:19.9, incident:true}, retournee:null, protege:88.8, recherche:{gen:3, reste:100.1}, gardeFou:{niveau:2, reste:3.5}},
+                       {id:4243, arret:null, retournee:{par:'I', reste:24}, protege:null, recherche:null, gardeFou:null}]};
+        const o = C.encoder(e, null), d = C.decoder(o, null);
+        const sans = Object.assign({}, e); delete sans.ia;
+        const o0 = C.encoder(sans, null), d0 = C.decoder(o0, null);
+        let dt = null; try { dt = C.decoder(o.slice(0, o.length - 1), null); } catch(x){ dt = {exception:x.message}; }
+        return {d:d.ia, drap:o[11], drap0:o0[11], ia0:'ia' in d0, err0:d0.erreur || null, dt:dt && (dt.erreur || dt.exception || 'lu'), n:o.length, n0:o0.length, memeReste:d0.batiments && d.batiments && d0.batiments.length === d.batiments.length};
+      });
+      const c = r.d && r.d.camps[0], b = r.d && r.d.bats[0];
+      verdict('codec : section IA complète relue à l’identique (aux arrondis du format : dixièmes de seconde, centièmes de dérive, positions)',
+        !!c && c.camp === 'I' && c.generation === 2 && c.gardeFous === 1 && c.donnees === 1234.5 && c.derive === 61.25 && c.incident === 12.5 && c.vol.par === 'J' && c.vol.reste === 33.3 && c.vol.pris === 120
+        && c.brouille.par === 'J' && c.brouille.reste === 7.5 && c.delegues === 5 && JSON.stringify(c.recharges) === '[[0,80.5],[5,44]]' && c.reperes.length === 2 && Math.abs(c.reperes[0][0] - 1000) < 0.2 && Math.abs(c.reperes[1][1] - 77.25) < 0.2 && c.reperes[0][2] === 4 && c.reperes[0][3] === 12
+        && r.d.camps[1].camp === 'J' && r.d.camps[1].vol === null && r.d.camps[1].reperes.length === 0
+        && !!b && b.id === 4242 && b.arret.par === 'J' && b.arret.reste === 19.9 && b.arret.incident === true && b.retournee === null && b.protege === 88.8 && b.recherche.gen === 3 && b.recherche.reste === 100.1 && b.gardeFou.niveau === 2 && b.gardeFou.reste === 3.5
+        && r.d.bats[1].retournee.par === 'I' && r.d.bats[1].arret === null, r);
+      verdict('codec : bit 16 de l’en-tête posé seulement avec la section ; sans elle, octets d’avant (pas de section relue) ; section tronquée refusée sans exception',
+        (r.drap & 16) === 16 && (r.drap0 & 16) === 0 && r.ia0 === false && r.err0 === null && r.n > r.n0 && r.memeReste && r.dt === 'invalide', r); }
+    // 3. L'invité construit une centrale ; l'hôte lui pose un laboratoire.
+    dansH(() => { for(const id of campsEnJeu()) if(camps[id].ia) etatIA(id).active = false; });   // ordinateurs immobiles
+    const libre = type => dansH(() => { const q = ents.find(e => e.camp === 'I' && e.type === 'qg');
+      for(let d = 4; d < 18; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(type, q.c + dc, q.r + dr, false)) return [q.c + dc, q.r + dr]; return null; });
+    dansH(() => { camps.I.reserves = 20000; camps.I.donnees = 2000;
+      if(!ents.some(e => e.camp === 'I' && e.type === 'usine' && !e.mort)){   // la centrale demande l'usine de blindés
+        const q = ents.find(e => e.camp === 'I' && e.type === 'qg');
+        for(let d = 4, fait = false; d < 18 && !fait; d++) for(let dc = -d; dc <= d && !fait; dc++) for(let dr = -d; dr <= d && !fait; dr++)
+          if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide('usine', q.c + dc, q.r + dr, false)){ const u = construireBatiment('I', 'usine', q.c + dc, q.r + dr, []); u.enCours = false; u.progres = 1; u.pv = u.pvMax; fait = true; }
+      } });
+    await attendre(() => camps.I.reserves > 15000 && camps.I.donnees > 1500 && ents.some(e => e.camp === 'I' && e.type === 'usine' && !e.enCours), 15);
+    verdict('invité : centrale, laboratoire et centre de données dans sa liste de construction', TYPES_CALCUL.every(t => batimentsConstructibles(faction('I')).includes(t)));
+    const pC = libre('centrale'), rC = ordonner({type:'construire', bat:'centrale', c:pC[0], r:pC[1]});
+    const chantier = await attendre(() => dansH(() => ents.some(e => e.camp === 'I' && e.type === 'centrale')), 15);
+    verdict('invité : son ordre de construction de la centrale est accepté par l’hôte', chantier, rC);
+    const ids = dansH(() => { const c = ents.find(e => e.camp === 'I' && e.type === 'centrale'); c.enCours = false; c.progres = 1; c.pv = c.pvMax;
+      const p = (() => { const q = ents.find(e => e.camp === 'I' && e.type === 'qg'); for(let d = 4; d < 18; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide('laboratoire', q.c + dc, q.r + dr, false)) return [q.c + dc, q.r + dr]; })();
+      const l = construireBatiment('I', 'laboratoire', p[0], p[1], []); l.enCours = false; l.progres = 1; l.pv = l.pvMax;
+      // Camp de l'hôte : centrale et laboratoire finis, modèle G1 (des cibles pour l'invité, et un auteur d'arrêt valable).
+      camps.J.reserves = 20000; camps.J.generation = 1;
+      const poserJ = type => { const q = ents.find(e => e.camp === 'J' && e.type === 'qg');
+        for(let d = 4; d < 18; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(type, q.c + dc, q.r + dr, false)){
+          const x = construireBatiment('J', type, q.c + dc, q.r + dr, []); x.enCours = false; x.progres = 1; x.pv = x.pvMax; return x; } };
+      const cJ = poserJ('centrale'), lJ = poserJ('laboratoire'), kJ = poserJ('caserne');   // (la caserne : cible du black-out, sans couper le modèle de J)
+      return {cen:c.id, lab:l.id, cenJ:cJ.id, labJ:lJ.id, casJ:kJ.id}; });
+    const vus = await attendre(() => iI(ids.cen) && iI(ids.cen).type === 'centrale' && !iI(ids.cen).enCours && iI(ids.lab) && iI(ids.lab).type === 'laboratoire' && !iI(ids.lab).enCours, 15);
+    verdict('invité : il reçoit la centrale et le laboratoire terminés (types transmis par le codec)', vus);
+    // 4. Recherche.
+    const rR = ordonner({type:'rechercherModele', id:ids.lab});
+    const enRech = await attendre(() => dansH(() => { const l = entiteParId(ids.lab); return l && l.recherche && l.recherche.gen === 1; }), 15);
+    verdict('invité : son ordre de recherche (G1) est accepté par l’hôte, 300 prélevés', enRech && rR && rR.ok !== false, rR);
+    const vuRech = await attendre(() => { const l = iI(ids.lab); return l && l.recherche && l.recherche.gen === 1 && l.recherche.reste > 0 && l.recherche.reste <= MODELES[1].temps; }, 15);
+    verdict('invité : il voit la recherche en cours (génération, secondes restantes)', vuRech, iI(ids.lab) && iI(ids.lab).recherche);
+    dansH(() => { entiteParId(ids.lab).recherche.reste = 0.2; });
+    const g1 = await attendre(() => generationAcquise('I') === 1 && iI(ids.lab) && !iI(ids.lab).recherche, 15);
+    verdict('invité : génération 1 acquise, vue chez lui comme chez l’hôte, laboratoire libre', g1 && dansH(() => generationAcquise('I')) === 1, {I:generationAcquise('I')});
+    const dH = dansH(() => camps.I.donnees);
+    verdict('invité : son stock de données suit celui de l’hôte (à 1 près : un dixième de seconde de retard)', Math.abs(camps.I.donnees - dH) < 1.5, {I:camps.I.donnees, H:dH});
+    // 5. Attaque de l'invité (black-out) sur un bâtiment de l'hôte.
+    await attendre(() => generationEnService('I') >= 1 && dansH(() => generationEnService('J') >= 1), 10);
+    const idCible = dansH(() => { const L = entiteParId(ids.lab), c = entiteParId(ids.casJ); return c && !empechementAttaque(L, 'blackout', c) ? c.id : null; });
+    const rA = idCible ? ordonner({type:'attaqueModele', id:ids.lab, cle:'blackout', cibleId:idCible}) : null;
+    const pose = await attendre(() => dansH(() => { const c = entiteParId(idCible); return c && c.arret && c.arret.par === 'I'; }), 15);
+    verdict('invité : son attaque (black-out) est acceptée par l’hôte et posée sur le bâtiment visé', !!idCible && pose, {idCible, rA, gen:dansH(() => generationEnService('I'))});
+    const vuArret = await attendre(() => { const c = iI(idCible); return c && c.arret && c.arret.par === 'I' && c.arret.reste > 0; }, 15);
+    const rech = await attendre(() => rechargeModele('I', 'blackout') > 0 && deriveDe('I') > 0, 15);
+    verdict('invité : il voit l’arrêt du bâtiment visé, sa recharge et sa dérive (comme chez l’hôte)', vuArret && rech && Math.abs(deriveDe('I') - dansH(() => deriveDe('I'))) < 0.5,
+      {arret:iI(idCible) && iI(idCible).arret, rech:rechargeModele('I', 'blackout'), dI:deriveDe('I'), dH:dansH(() => deriveDe('I'))});
+    // 6. Défense de l'invité : redémarrer sa centrale arrêtée par l'hôte.
+    dansH(() => { const c = entiteParId(ids.cen); c.arret = {reste:25, par:'J'}; c.cible = null; });
+    const vuSien = await attendre(() => iI(ids.cen) && iI(ids.cen).arret && iI(ids.cen).arret.par === 'J', 15);
+    const rD = ordonner({type:'defenseModele', id:ids.lab, cle:'redemarrer', cibleId:ids.cen});
+    const relance = await attendre(() => dansH(() => !entiteParId(ids.cen).arret) && iI(ids.cen) && !iI(ids.cen).arret, 15);
+    verdict('invité : il voit sa centrale arrêtée ; sa défense « Redémarrer » est acceptée par l’hôte, l’arrêt disparaît chez les deux, protection vue', vuSien && relance && iI(ids.cen).protege > 0, {rD, p:iI(ids.cen) && iI(ids.cen).protege});
+    // 7. Délégué et garde-fou.
+    const rG = ordonner({type:'delegue', id:ids.lab, cle:'logistique', actif:true});
+    const coche = await attendre(() => dansH(() => delegueCoche('I', 'logistique')) && delegueCoche('I', 'logistique'), 15);
+    verdict('invité : il coche le délégué « logistique » ; coché chez l’hôte et vu coché chez lui', coche, rG);
+    const rT = ordonner({type:'delegue', id:ids.lab, cle:'tactique', actif:true});
+    verdict('invité : délégué « tactique » (G2) refusé chez lui, avec le motif', rT && rT.ok === false && /génération 2/.test(rT.motif || ''), rT);
+    const rF = ordonner({type:'gardeFou', id:ids.lab});
+    const gf = await attendre(() => iI(ids.lab) && iI(ids.lab).gardeFou && iI(ids.lab).gardeFou.niveau === 1 && dansH(() => !!entiteParId(ids.lab).gardeFou), 15);
+    verdict('invité : son garde-fou est accepté par l’hôte, il voit le garde-fou en cours', gf, rF);
+    dansH(() => { entiteParId(ids.lab).gardeFou.reste = 0.2; });
+    verdict('invité : garde-fou posé, vu chez lui (niveau 1)', await attendre(() => niveauGardeFous('I') === 1 && !iI(ids.lab).gardeFou, 15), niveauGardeFous('I'));
+    // 8. Section forgée : chaque valeur bornée, rien hors des camps de joueurs, recherche seulement sur un laboratoire.
+    { const r = (() => { appliquerIAInvite({camps:[{camp:'Z', donnees:9}, {camp:'N', donnees:9}, {camp:'I', generation:9, gardeFous:7, donnees:-5, derive:1e9, incident:1e9, vol:{par:'Z', reste:5, pris:5}, brouille:{par:'J', reste:1e9}, delegues:255, recharges:[[99, 5], [0, 1e9]], reperes:[]}],
+        bats:[{id:ids.cen, recherche:{gen:1, reste:5}, gardeFou:{niveau:1, reste:5}, arret:{par:'Q', reste:5}, protege:-3}, {id:ids.lab, recherche:{gen:7, reste:5}}]});
+        const C = camps.I, c = entiteParId(ids.cen), l = entiteParId(ids.lab);
+        return {Z:'Z' in camps, N:camps.N && 'donnees' in camps.N, gen:C.generation, gf:'gardeFous' in C, d:C.donnees, der:C.derive, inc:C.incident, vol:'vol' in C, br:C.brouille && C.brouille.reste,
+          del:Object.keys(C.delegues || {}).sort().join(), rec:JSON.stringify(C.rechargesModele), cRech:'recherche' in c, cGf:'gardeFou' in c, cArr:'arret' in c, cPro:c.protege, lRech:l.recherche}; })();
+      verdict('invité : section forgée bornée (camps inconnus ou neutres ignorés, génération et garde-fous hors bornes à 0, données ≥ 0, dérive ≤ 100, incident ≤ 40 s, auteur inconnu refusé, durées ≤ 600 s, clés inconnues ignorées, ni recherche ni garde-fou hors d’un laboratoire)',
+        r.Z === false && !r.N && r.gen === 0 && r.gf === false && r.d === 0 && r.der === DERIVE.max && r.inc === INCIDENT.duree && r.vol === false && r.br === DUREE_IA_MAX && r.del === 'carte,defense,logistique,tactique'
+        && r.rec === '{"blackout":600}' && !r.cRech && !r.cGf && !r.cArr && r.cPro === 0 && r.lRech === null, r);
+      verdict('invité : l’instantané suivant remet l’état de l’hôte', await attendre(() => generationAcquise('I') === 1 && niveauGardeFous('I') === 1 && camps.I.donnees > 0, 10)); }
+    // 9. Dérive d'un camp tenu par l'ordinateur : gelée en ligne (en attendant le lot IA 6) ; celle d'un joueur monte.
+    const ctrlGel = () => dansH(() => { const k = campsEnJeu().find(id => camps[id].ia), sK = camps[k].derive, sI = camps.I.derive, iK = camps[k].incident, iI2 = camps.I.incident;
+      delete camps[k].incident; delete camps.I.incident; camps[k].derive = 10; camps.I.derive = 10;
+      try { majDerive(k, {generation:3}, 1); majDerive('I', {generation:3}, 1); return deriveDe(k) === 10 && deriveDe('I') > 10; }
+      finally { if(sK === undefined) delete camps[k].derive; else camps[k].derive = sK; if(sI === undefined) delete camps.I.derive; else camps.I.derive = sI; if(iK !== undefined) camps[k].incident = iK; if(iI2 !== undefined) camps.I.incident = iI2; } });
+    verdict('en ligne : la dérive d’un camp tenu par l’ordinateur reste gelée ; celle d’un joueur monte', ctrlGel() === true);
+    // 10. Réglage décoché : refus chez l'invité et chez l'hôte, rien sur le réseau, aucun bâtiment d'IA reçu.
+    const ctrlRefusInvite = () => { const ce = calculEnLigne; calculEnLigne = false; try { const r = ordonner({type:'rechercherModele', id:ids.lab}); return !!r && r.ok === false && r.motif === MOTIF_SANS_CALCUL; } finally { calculEnLigne = ce; } };
+    const ctrlRefusHote = () => { const ce = calculEnLigne; calculEnLigne = false; try { return dansH(() => { const v = validerOrdre('I', {type:'rechercherModele', id:ids.lab}); return !!v && v.motif === MOTIF_SANS_CALCUL; }); } finally { calculEnLigne = ce; } };
+    const ctrlSansSection = () => { const ce = calculEnLigne; calculEnLigne = false; try { return dansH(() => !('ia' in fabriquerInstantane())); } finally { calculEnLigne = ce; } };
+    const ctrlSansBatiment = () => { const ce = calculEnLigne; calculEnLigne = false; const rec = {id:65000, type:'centrale', camp:'I', c:5, r:5, pv:100, pvMax:100};
+      try { return batimentRecu(rec) === null; } finally { calculEnLigne = ce; } };
+    verdict('réglage décoché : recherche refusée chez l’invité (« … réglage … ») et par l’hôte ; aucune section IA dans l’instantané ; un bâtiment d’IA reçu est ignoré',
+      ctrlRefusInvite() && ctrlRefusHote() && ctrlSansSection() && ctrlSansBatiment() && batimentRecu({id:65000, type:'centrale', camp:'I', c:5, r:5, pv:100, pvMax:100}) !== null);
+    // 11. Mutations : chaque contrôle sait échouer.
+    const mut = async (nom, nomFn, rempl, ctrl) => {
+      const orig = window[nomFn]; let avant = false, pendant = 'non lancé', apres = false;
+      try { avant = await ctrl(); } catch(e){ avant = 'erreur : ' + e.message; }
+      try { window[nomFn] = fonctionModifiee(nomFn, rempl); try { pendant = await ctrl(); } catch(e){ pendant = 'erreur : ' + e.message; } }
+      catch(e){ pendant = 'mutation impossible : ' + e.message; }
+      finally { window[nomFn] = orig; }
+      try { apres = await ctrl(); } catch(e){ apres = 'erreur : ' + e.message; }
+      verdict('mutation « ' + nom + ' » : le contrôle passe, échoue sur le code muté, repasse', avant === true && pendant !== true && !/^mutation impossible/.test(String(pendant)) && apres === true, {avant, pendant, apres});
+    };
+    const suit = async () => { const v = 1000 + Math.round(Math.random()*8000); dansH(() => { camps.I.donnees = v; }); return await attendre(() => Math.abs(camps.I.donnees - v) < 2, 3); };
+    const effetVu = async () => { dansH(() => { const c = entiteParId(ids.cen); c.arret = {reste:30, par:'J'}; c.cible = null; });
+      const ok = await attendre(() => iI(ids.cen) && iI(ids.cen).arret && iI(ids.cen).arret.par === 'J', 3); dansH(() => { delete entiteParId(ids.cen).arret; }); await attendre(() => iI(ids.cen) && !iI(ids.cen).arret, 3); return ok; };
+    await mut('section IA non appliquée chez l’invité', 'appliquerInstantane', [['if(s.ia) appliquerIAInvite(s.ia);', 'void 0;']], suit);
+    await mut('bâtiments absents de la section', 'sectionIAPourReseau', [['bats.push(', 'void(']], effetVu);
+    await mut('case du salon ignorée par la porte', 'calculActif', [['calculEnLigne === true', 'true']], ctrlRefusHote);
+    await mut('ordre d’IA non contrôlé par l’invité', 'envoyerOrdreInvite', [["ordre.type === 'rechercherModele' || ", '']], ctrlRefusInvite);
+    await mut('réglage « calcul » perdu en route', 'reglagesDuDebut', [['if(o.calcul === true) R.calcul = true;', '']], () => reglagesDuDebut({calcul:true}).calcul === true);
+    await mut('dérive de l’ordinateur non gelée', 'majDerive', [['if(C.ia && modeReseau !== null) return;', '']], ctrlGel);
+    await mut('bâtiment d’IA reçu sans le réglage', 'batimentRecu', [['if(BATIMENTS[b.type].calcul && !calculActif()) return null;', '']], ctrlSansBatiment);
+    await mut('section écrite sans le réglage', 'fabriquerInstantane', [['if(calculActif()) etat.ia = sectionIAPourReseau();', 'etat.ia = sectionIAPourReseau();']], ctrlSansSection);
+    await mut('camp inconnu accepté dans la section', 'appliquerIAInvite', [['const campOk = c => CAMPS_JOUEURS.includes(c) && aCle(camps, c)', 'const campOk = c => aCle(camps, c)']],
+      () => { appliquerIAInvite({camps:[{camp:'N', donnees:5}], bats:[]}); const ok = !('donnees' in camps.N); delete camps.N.donnees; return ok; });
+    // 12. Sauvegarde par l'hôte, tout le monde quitte, reprise (le paramètre calcul=1 retiré : la case vient de la sauvegarde).
+    const sv = JSON.parse(JSON.stringify(dansH(() => Sauvegarde.capturer('bâtiments d’IA en ligne'))));
+    const T1 = sv.meta.temps, labH = dansH(() => { const l = entiteParId(ids.lab); return {gf:niveauGardeFous('I'), gen:generationAcquise('I'), lab:!!l}; });
+    verdict('sauvegarde de l’hôte : réglage dans le résumé, partie en ligne, laboratoire dans l’état', sv.meta.batimentsIA === true && sv.meta.enLigne === true && /"laboratoire"/.test(JSON.stringify(sv.etat)), sv.meta);
+    pilote = false; echo.pret = false;
+    try { await echo.salonInvite.quitter(); } catch(e){}
+    try { await echo.salonHote.fermer(); } catch(e){}
+    calculEnLigne = false;
+    echo.reprise = sv;
+    const P = new URLSearchParams(location.search); P.delete('calcul');
+    await lancerEcho(P);
+    echo.reprise = null;
+    verdict('reprise : mode d’essai relancé depuis la sauvegarde', echo.pret === true && !echo.erreur, echo.erreur);
+    verdict('reprise, hôte : case du salon prise de la sauvegarde, laboratoire, génération et garde-fou de l’invité retrouvés',
+      calculEnLigne === true && dansH(() => calculActif() && !!entiteParId(ids.lab) && generationAcquise('I') === labH.gen && niveauGardeFous('I') === labH.gf), labH);
+    echo.piloteExterne = true; pilote = true;
+    const vuInvite = await attendre(() => invite.courant && invite.courant.T > T1 + 1 && iI(ids.lab) && generationAcquise('I') === labH.gen && niveauGardeFous('I') === labH.gf, 30);
+    verdict('reprise, invité : laboratoire reçu, génération et garde-fou retrouvés, réglage actif', vuInvite && calculActif() === true, {gen:generationAcquise('I'), gf:niveauGardeFous('I')});
+    const Ta = dansH(() => temps);
+    verdict('la partie reprise continue d’avancer', await attendre(() => dansH(() => temps) > Ta + 3, 30));
+    verdict('aucun rejet en série chez l’invité', invite.resynchros === 0, {resynchros:invite.resynchros, rejetes:invite.rejetes});
+  } catch(e){ verdict('essai sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  arretPilote(); echo.piloteExterne = false;
+  verdict('aucune erreur pendant les pas de jeu', !erreursPas.length, erreursPas);
+  return finir();
+}
+window.testerBatimentsIAEnLigne = testerBatimentsIAEnLigne;
+// <<< essais des bâtiments d'IA en ligne
 
 // >>> essais de la relecture du brouillard
 // Corrections de la relecture indépendante du 2 décembre 2026 (un verdict au moins par correction).
@@ -9608,7 +9823,7 @@ window.testerCollecteurs = testerCollecteurs;
 function testerBatimentsIA(){
   const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
   window.enregistrerVictoire = () => {};
-  const etatAvant = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, onglet:ongletFab};
+  const etatAvant = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, onglet:ongletFab, ce:calculEnLigne};   // (ce : lot IA 7)
   const originaux = {notifier:window.notifier, productionCentrale:window.productionCentrale, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite,
     // (lot IA 2) fonctions mutées ou observées par la section 11 et la section 9
     generationServie:window.generationServie, avancerRecherche:window.avancerRecherche, commanderRecherche:window.commanderRecherche, empechementRecherche:window.empechementRecherche,
@@ -9663,9 +9878,10 @@ function testerBatimentsIA(){
       verdict('option décochée : bâtiments d’IA absents des listes des deux camps et de la barre (quatre onglets), ordre de construction refusé, rien de prélevé, aucun stock de données',
         ['halden', 'karsk'].every(f => TYPES_CALCUL.every(t => !batimentsConstructibles(FACTIONS[f]).includes(t))) && ongletsFabVisibles().length === 4 && ongletsFabVisibles().every(o => o.cle !== 'calcul')
         && r.ok === false && camps.J.reserves === 9000 && ents.length === n0 && campsEnJeu().every(id => !('donnees' in camps[id])), r);
-      verdict('les trois bâtiments ne sont pas énumérables : tables du jeu en ligne et du codec d’avant inchangées',
+      // (Lot IA 7, 11 décembre 2026 : le codec les connaît désormais, ajoutés en fin de table ; indices d'avant inchangés.)
+      verdict('les trois bâtiments ne sont pas énumérables : table du jeu en ligne d’avant inchangée ; table du codec d’avant inchangée, les trois ajoutés à sa fin (lot IA 7)',
         TYPES_CALCUL.every(t => !Object.keys(BATIMENTS).includes(t)) && tablesReseau().batiments.join() === Object.keys(BATIMENTS).join()
-        && tablesReseau().batimentsCodec.join() === Object.keys(BATIMENTS).concat(['extracteur', 'immeuble', 'lanceur']).join(), tablesReseau().batimentsCodec);
+        && tablesReseau().batimentsCodec.join() === Object.keys(BATIMENTS).concat(['extracteur', 'immeuble', 'lanceur', 'centrale', 'laboratoire', 'centreDonnees']).join(), tablesReseau().batimentsCodec);
       const sv = Sauvegarde.capturer('sans');
       verdict('option décochée : la sauvegarde ne porte ni le réglage ni de stock de données', !('batimentsIA' in sv.meta) && !JSON.stringify(sv.etat).includes('"donnees"'), sv.meta);
       poserFini('centrale', 'J'); poserFini('laboratoire', 'J'); avancer(3);
@@ -9803,9 +10019,19 @@ function testerBatimentsIA(){
       refus('stock de données démesuré', texte.replace('"donnees":123.25', '"donnees":1e12'));
       refus('stock de données illisible', texte.replace('"donnees":123.25', '"donnees":"beaucoup"'));
       refus('bâtiments d’IA sans le réglage dans le résumé', texte.replace('"batimentsIA":true', '"batimentsIAx":true'));
-      { const mr = modeReseau; let e = null; modeReseau = 'hote';
-        try { Sauvegarde.restaurer(JSON.parse(texte)); } catch(x){ e = x.message; } finally { modeReseau = mr; }
-        verdict('reprise en ligne refusée, avec un message clair', e === MOTIF_CALCUL_EN_LIGNE, e); } }
+      // (Lot IA 7, 11 décembre 2026, décision du propriétaire : la reprise en ligne est permise ; la case « Bâtiments d'IA »
+      // du salon prend la valeur de la sauvegarde. Hors ligne, la case du salon n'est pas touchée.)
+      { const mr = modeReseau, ce = calculEnLigne; let e = null, e0 = null, apresHors = null, apresEnLigne = null, emp2 = null;
+        try {
+          calculEnLigne = false;
+          try { Sauvegarde.restaurer(JSON.parse(texte)); } catch(x){ e0 = x.message; }
+          apresHors = calculEnLigne;
+          modeReseau = 'hote';
+          try { Sauvegarde.restaurer(JSON.parse(texte)); emp2 = empreinteEtat().empreinte; } catch(x){ e = x.message; }
+          apresEnLigne = calculEnLigne;
+        } finally { modeReseau = mr; calculEnLigne = ce; }
+        verdict('reprise en ligne acceptée (lot IA 7) : même empreinte, la case du salon cochée par la sauvegarde ; reprise hors ligne : la case du salon n’est pas touchée',
+          e === null && e0 === null && apresEnLigne === true && apresHors === false && emp2 === emp, {e, e0, apresHors, apresEnLigne}); } }
     // ---------- 8. Mutations : chaque contrôle sait échouer ----------
     { const mut = (nom, nomFn, remplacements, ctrl) => {
         const temoinAvant = ctrl(); let pendant = null;
@@ -9844,8 +10070,9 @@ function testerBatimentsIA(){
     // demarrerHote démarre (ou reprend) AVANT de poser modeReseau = 'hote' : la case du menu cochée, le stock de données
     // était créé en ligne et la sauvegarde de l'hôte refusée à la reprise. L'essai rejoue cet ordre à la main (pas de
     // vrai salon ici) avec les options que demarrerHote passe, et vérifie dans son texte qu'il les passe bien.
-    { const mr = modeReseau, rm = roleMonde, ej = enJeu; let e1 = null, e2 = null, sv = null, donnees = null, texteIA = null;
+    { const mr = modeReseau, rm = roleMonde, ej = enJeu, ce9 = calculEnLigne; let e1 = null, e2 = null, sv = null, donnees = null, texteIA = null, ia2 = null, donneesCoche = null;
       try {
+        calculEnLigne = false;   // (lot IA 7 : case du salon décochée, la case du menu cochée)
         optionCalcul = true; lancer(duel); texteIA = JSON.stringify(Sauvegarde.capturer('ia'));   // une partie hors ligne avec le réglage
         reinitialiserPartie(); prochainId = 1;
         demarrer('halden', duel.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:false})), {campLocal:'J', enLigne:true});
@@ -9855,12 +10082,19 @@ function testerBatimentsIA(){
         try { Sauvegarde.restaurer(JSON.parse(JSON.stringify(sv)), {campLocal:'J', enLigne:true}); } catch(x){ e1 = x.message; }
         modeReseau = null; roleMonde = rm;
         try { Sauvegarde.restaurer(JSON.parse(texteIA), {campLocal:'J', enLigne:true}); } catch(x){ e2 = x.message; }
-      } finally { modeReseau = mr; roleMonde = rm; enJeu = ej; }
+        ia2 = calculEnLigne;
+        // (Lot IA 7) Case du salon cochée : l'hôte crée bien le stock en ligne (la case du menu n'y joue aucun rôle).
+        reinitialiserPartie(); prochainId = 1; optionCalcul = false; calculEnLigne = true;
+        demarrer('halden', duel.map(k => ({id:k.id, faction:k.faction, equipe:k.equipe, ia:false})), {campLocal:'J', enLigne:true});
+        donneesCoche = campsEnJeu().every(id => camps[id].donnees === 0);
+      } finally { modeReseau = mr; roleMonde = rm; enJeu = ej; calculEnLigne = ce9; optionCalcul = true; }
       const source = String(demarrerHote);
       verdict('case cochée puis partie hébergée : aucun stock de données créé en ligne, la sauvegarde de l’hôte ne porte ni réglage ni stock et se reprend',
         donnees === false && !!sv && sv.meta.enLigne === true && !('batimentsIA' in sv.meta) && !JSON.stringify(sv.etat).includes('"donnees"') && e1 === null, {donnees, e1, meta:sv && sv.meta});
-      verdict('reprise par l’hôte d’une partie avec bâtiments d’IA : refusée avant même que modeReseau soit posé ; demarrerHote passe bien enLigne aux deux chemins',
-        e2 === MOTIF_CALCUL_EN_LIGNE && /poserReprise\([^\n]*enLigne:true\}\)/.test(source) && /else demarrer\([^\n]*enLigne:true\}\)/.test(source), {e2}); }
+      // (Lot IA 7, 11 décembre 2026 : la reprise en ligne est permise ; avant, refusée avec MOTIF_CALCUL_EN_LIGNE.)
+      verdict('reprise par l’hôte d’une partie avec bâtiments d’IA : acceptée avant même que modeReseau soit posé, la case du salon prend la valeur de la sauvegarde ; demarrerHote passe bien enLigne aux deux chemins',
+        e2 === null && ia2 === true && /poserReprise\([^\n]*enLigne:true\}\)/.test(source) && /else demarrer\([^\n]*enLigne:true\}\)/.test(source), {e2, ia2});
+      verdict('lot IA 7 : case « Bâtiments d’IA » du salon cochée (celle du menu décochée), l’hôte crée le stock de données de chaque camp en ligne', donneesCoche === true, donneesCoche); }
     // ---------- 11. Lot IA 2 (9 décembre 2026, version 64) : générations de modèles, électricité du modèle, sources de données ----------
     // Scène neuve. L'électricité de l'unique centrale est fixée par l'essai (prod.v) pour viser chaque palier ; tout le
     // reste (répartition, bilan, recherche, paiement, sauvegarde) est le code du jeu.
@@ -9999,10 +10233,16 @@ function testerBatimentsIA(){
           texteDebitDonnees({debit:2.5}, {pompes:1, satellites:2, debit:0.6}) === 'Données : +3,1 par seconde (bâtiments 2,5 · 1 pompe 0,1 · 2 satellites 0,5) ; +2 par unité ennemie détruite', texteDebitDonnees({debit:2.5}, {pompes:1, satellites:2, debit:0.6}));
         // --- Jamais en ligne, jamais sans le réglage ---
         { S = poserScene(); l = S.l; C = camps.J;
-          const mr = modeReseau; let rL = null; modeReseau = 'hote';
-          try { rL = rech('J', l.id); } finally { modeReseau = mr; }
-          verdict('en ligne : l’ordre de recherche n’a pas de code réseau (il ne part pas) et l’hôte le refuserait, rien de prélevé',
-            ordreVersReseau({type:'rechercherModele', id:l.id}) === null && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'rechercherModele') && rL.ok === false && rL.motif === MOTIF_SANS_CALCUL && C.reserves === 9000 && l.recherche === null, rL);
+          // (Lot IA 7, 11 décembre 2026 : l'ordre a un code réseau ; en ligne, le réglage est la case du salon.)
+          const mr = modeReseau, ce = calculEnLigne; let rL = null; modeReseau = 'hote'; calculEnLigne = false;
+          try { rL = rech('J', l.id); } finally { modeReseau = mr; calculEnLigne = ce; }
+          const mL = ordreVersReseau({type:'rechercherModele', id:l.id});
+          verdict('en ligne : l’ordre de recherche a un code réseau et se relit à l’identique (lot IA 7) ; case du salon décochée, l’hôte le refuse, rien de prélevé',
+            !!mL && mL.o === 'rechModele' && JSON.stringify(ordreDepuisReseau(JSON.parse(JSON.stringify(mL)))) === JSON.stringify({type:'rechercherModele', id:l.id})
+            && rL.ok === false && rL.motif === MOTIF_SANS_CALCUL && C.reserves === 9000 && l.recherche === null, rL);
+          let rL2 = null; modeReseau = 'hote'; calculEnLigne = true;
+          try { rL2 = rech('J', l.id); } finally { modeReseau = mr; calculEnLigne = ce; }
+          verdict('lot IA 7 : case du salon cochée, l’hôte accepte l’ordre de recherche', !!rL2 && rL2.ok === true && !!l.recherche, rL2);
           optionCalcul = false; lancer(duel); camps.J.reserves = 9000; poserFini('usine', 'J'); poserFini('centrale', 'J'); const lab = poserFini('laboratoire', 'J'); camps.J.reserves = 9000;
           const rD = rech('J', lab.id), uI = creerUnite(typeUnite, 'I', lab.x + 300, lab.y), uJ = creerUnite(typeUnite, 'J', lab.x + 340, lab.y);
           if(!ents.includes(uI)) ents.push(uI); if(!ents.includes(uJ)) ents.push(uJ);
@@ -10507,13 +10747,19 @@ function testerBatimentsIA(){
           const apres = JSON.stringify(Sauvegarde.capturer('apres').etat);
           verdict('partie sans attaque : aucun champ du lot n’existe et la sauvegarde n’en porte aucun (ni « arret », ni « retournee », ni « protege », ni « rechargesModele », ni « vol », ni « brouille ») ; ils n’apparaissent qu’avec une attaque et disparaissent tous quand l’effet, la protection et la recharge sont finis',
             sans0 && !cles.test(calme) && r.ok === true && /"arret":\{/.test(pendant) && /"rechargesModele":\{/.test(pendant) && !champs() && !cles.test(apres), {sans0, calme:calme.match(cles), apres:apres.match(cles)});
-          const mr = modeReseau; let rA = null, rD = null; pret('J'); J.vol = {par:'I', reste:30, pris:10};
-          modeReseau = 'hote';
-          try { rA = att('J', lJ, 'blackout', cas); rD = par('J', lJ, 'couper'); } finally { modeReseau = mr; }
+          // (Lot IA 7, 11 décembre 2026 : les deux ordres ont un code réseau ; en ligne, le réglage est la case du salon.)
+          const mr = modeReseau, ce = calculEnLigne; let rA = null, rD = null, rA2 = null; pret('J'); J.vol = {par:'I', reste:30, pris:10};
+          modeReseau = 'hote'; calculEnLigne = false;
+          try { rA = att('J', lJ, 'blackout', cas); rD = par('J', lJ, 'couper'); } finally { modeReseau = mr; calculEnLigne = ce; }
           const intact = J.reserves === 9000 && !J.rechargesModele && !cas.arret && !!J.vol; delete J.vol;
-          verdict('en ligne : les deux ordres n’ont pas de code réseau (ils ne partent pas) et l’hôte les refuserait, rien de prélevé, rien de posé',
-            ordreVersReseau({type:'attaqueModele', id:lJ.id, cle:'blackout', cibleId:cas.id}) === null && ordreVersReseau({type:'defenseModele', id:lJ.id, cle:'couper'}) === null
-            && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'attaqueModele') && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'defenseModele')
+          const mA = ordreVersReseau({type:'attaqueModele', id:lJ.id, cle:'blackout', cibleId:cas.id}), mD = ordreVersReseau({type:'defenseModele', id:lJ.id, cle:'couper'});
+          modeReseau = 'hote'; calculEnLigne = true;
+          try { rA2 = att('J', lJ, 'blackout', cas); } finally { modeReseau = mr; calculEnLigne = ce; }
+          verdict('lot IA 7 : case du salon cochée, l’hôte accepte l’attaque et la pose', !!rA2 && rA2.ok === true && !!cas.arret, rA2);
+          verdict('en ligne : les deux ordres ont un code réseau et se relisent à l’identique (lot IA 7) ; case du salon décochée, l’hôte les refuse, rien de prélevé, rien de posé',
+            !!mA && mA.o === 'attModele' && !!mD && mD.o === 'defModele'
+            && JSON.stringify(ordreDepuisReseau(JSON.parse(JSON.stringify(mA)))) === JSON.stringify({type:'attaqueModele', id:lJ.id, cle:'blackout', cibleId:cas.id})
+            && JSON.stringify(ordreDepuisReseau(JSON.parse(JSON.stringify(mD)))) === JSON.stringify({type:'defenseModele', id:lJ.id, cle:'couper'})
             && !!rA && rA.ok === false && rA.motif === MOTIF_SANS_ATTAQUES && !!rD && rD.ok === false && rD.motif === MOTIF_SANS_ATTAQUES && intact, {rA, rD, intact});
           optionCalcul = false; lancer(duel); camps.J.reserves = 9000; camps.I.reserves = 9000; poserFini('centrale', 'J'); const lab = poserFini('laboratoire', 'J'), c3 = poserFini('caserne', 'I'); camps.J.reserves = 9000;
           const r1 = att('J', lab, 'blackout', c3), r2 = par('J', lab, 'couper'), r3 = par('J', lab, 'redemarrer', c3), q = prelevementVol('I', 100), g = generationEnService('J'); avancer(1);
@@ -10974,11 +11220,15 @@ function testerBatimentsIA(){
         { const S = scene(1, null), lJ = S.lJ, C = camps.J; avancer(5); const t = JSON.stringify(Sauvegarde.capturer('calme').etat);
           verdict('lot IA 4, partie sans dérive (modèle G1, aucune attaque, aucun garde-fou) : aucun champ du lot (« derive », « gardeFous », « incident », « gardeFou ») ni dans le jeu ni dans la sauvegarde',
             !/"(derive|gardeFous|incident|gardeFou)":/.test(t) && campsEnJeu().every(id => !('derive' in camps[id]) && !('gardeFous' in camps[id]) && !('incident' in camps[id])) && !('gardeFou' in lJ), t.match(/"(derive|gardeFous|incident|gardeFou)":.{0,20}/));
-          const mr = modeReseau; let rH = null; modeReseau = 'hote'; try { rH = gf('J', lJ); } finally { modeReseau = mr; }
+          // (Lot IA 7, 11 décembre 2026 : l'ordre a un code réseau ; en ligne, le réglage est la case du salon.)
+          const mr = modeReseau, ce = calculEnLigne; let rH = null; modeReseau = 'hote'; calculEnLigne = false; try { rH = gf('J', lJ); } finally { modeReseau = mr; calculEnLigne = ce; }
           optionCalcul = false; let rS = null, dS = null; try { rS = gf('J', lJ); dS = ajouterDerive('J', 10); } finally { optionCalcul = true; }
-          verdict('lot IA 4, jamais en ligne ni sans le réglage : l’ordre gardeFou n’a pas de code réseau, l’hôte le refuse ; sans le réglage il est refusé (« … réglage … ») et la dérive ne bouge pas ; rien de prélevé',
-            ordreVersReseau({type:'gardeFou', id:lJ.id}) === null && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'gardeFou') && rH.ok === false && rS.ok === false && rS.motif === MOTIF_SANS_GARDE_FOUS
-            && dS === 0 && !('derive' in C) && !lJ.gardeFou && C.reserves === 9000, {rH, rS, dS}); }
+          const mG = ordreVersReseau({type:'gardeFou', id:lJ.id});
+          verdict('lot IA 4, en ligne case du salon décochée ou sans le réglage : l’ordre gardeFou a un code réseau et se relit à l’identique (lot IA 7), l’hôte le refuse ; sans le réglage il est refusé (« … réglage … ») et la dérive ne bouge pas ; rien de prélevé',
+            !!mG && mG.o === 'gardeFou' && JSON.stringify(ordreDepuisReseau(JSON.parse(JSON.stringify(mG)))) === JSON.stringify({type:'gardeFou', id:lJ.id}) && rH.ok === false && rS.ok === false && rS.motif === MOTIF_SANS_GARDE_FOUS
+            && dS === 0 && !('derive' in C) && !lJ.gardeFou && C.reserves === 9000, {rH, rS, dS});
+          C.donnees = 1000; let rH2 = null; modeReseau = 'hote'; calculEnLigne = true; try { rH2 = gf('J', lJ); } finally { modeReseau = mr; calculEnLigne = ce; }
+          verdict('lot IA 7 : case du salon cochée, l’hôte accepte l’ordre gardeFou', !!rH2 && rH2.ok === true && !!lJ.gardeFou, rH2); }
         // --- 13.11 Affichage (fonctions pures) ---
         { const S = scene(3, null), lJ = S.lJ, cd = pose('centreDonnees', 'J'), C = camps.J;
           const b0 = texteDeriveBarre('J'); C.derive = 42.7; const b1 = texteDeriveBarre('J'); C.gardeFous = 2; const h1 = texteAideDerive('J', bilanElectricite('J'));
@@ -11138,11 +11388,16 @@ function testerBatimentsIA(){
             && r8.ok === false && r9.ok === false && r10.ok === false && r11.ok && r12.ok && r13.ok && !('carte' in C) && avant14 === '{"logistique":true,"defense":true}' && r14.ok && r15.ok && !('delegues' in C) && !('carte' in C),
             {r0, r1, r2, r3, r4, r5, r6, r7, etat1, r8, r9, r10, r11, r12, r13, avant14, r14, r15, C:C.delegues});
           // Jamais en ligne, jamais sans le réglage.
-          C.generation = 3; const mr = modeReseau; let rH = null; modeReseau = 'hote'; try { rH = coch(lJ, 'defense', true); } finally { modeReseau = mr; }
+          // (Lot IA 7, 11 décembre 2026 : l'ordre a un code réseau ; en ligne, le réglage est la case du salon.)
+          C.generation = 3; const mr = modeReseau, ce = calculEnLigne; let rH = null; modeReseau = 'hote'; calculEnLigne = false; try { rH = coch(lJ, 'defense', true); } finally { modeReseau = mr; calculEnLigne = ce; }
           optionCalcul = false; let rS = null; try { rS = coch(lJ, 'defense', true); } finally { optionCalcul = true; }
-          verdict('lot IA 5, jamais en ligne ni sans le réglage : l’ordre « delegue » n’a pas de code réseau, l’hôte le refuse ; sans le réglage il est refusé (« … réglage … ») ; rien d’écrit',
-            ordreVersReseau({type:'delegue', id:lJ.id, cle:'defense', actif:true}) === null && !Object.prototype.hasOwnProperty.call(CODES_ORDRES, 'delegue') && rH.ok === false && rS.ok === false && rS.motif === MOTIF_SANS_DELEGUES
-            && !('delegues' in C), {rH, rS}); }
+          const mH = ordreVersReseau({type:'delegue', id:lJ.id, cle:'defense', actif:true});
+          verdict('lot IA 5, en ligne case du salon décochée ou sans le réglage : l’ordre « delegue » a un code réseau et se relit à l’identique (lot IA 7), l’hôte le refuse ; sans le réglage il est refusé (« … réglage … ») ; rien d’écrit',
+            !!mH && mH.o === 'delegue' && JSON.stringify(ordreDepuisReseau(JSON.parse(JSON.stringify(mH)))) === JSON.stringify({type:'delegue', id:lJ.id, cle:'defense', actif:true}) && rH.ok === false && rS.ok === false && rS.motif === MOTIF_SANS_DELEGUES
+            && !('delegues' in C), {rH, rS});
+          let rH2 = null; modeReseau = 'hote'; calculEnLigne = true; try { rH2 = coch(lJ, 'defense', true); } finally { modeReseau = mr; calculEnLigne = ce; }
+          verdict('lot IA 7 : case du salon cochée, l’hôte accepte l’ordre « delegue »', !!rH2 && rH2.ok === true && delegueCoche('J', 'defense'), rH2);
+          coch(lJ, 'defense', false); }
         // --- 14.4 Quand un délégué agit ---
         { const S = scene(3, ['logistique', 'tactique', 'defense']), C = S.C, ac = () => CLES_DELEGUES.map(k => delegueActif('J', k) ? 1 : 0).join('');
           const a0 = ac(), e0 = etatDelegue('J', 'defense');
@@ -11411,7 +11666,7 @@ function testerBatimentsIA(){
   finally {
     rendreGrille();
     for(const k in originaux) window[k] = originaux[k];
-    optionCalcul = etatAvant.opt; optionBrouillard = etatAvant.brou; optionGaleries = etatAvant.gal; modeReseau = etatAvant.mr; ongletFab = etatAvant.onglet;
+    optionCalcul = etatAvant.opt; optionBrouillard = etatAvant.brou; optionGaleries = etatAvant.gal; modeReseau = etatAvant.mr; ongletFab = etatAvant.onglet; calculEnLigne = etatAvant.ce;
     try { reinitialiserPartie(); } catch(e){}
   }
   return {carte:CARTE.id, verdicts:V, reussis:V.filter(v => v.ok).length + ' / ' + V.length, echecs:V.filter(v => !v.ok)};

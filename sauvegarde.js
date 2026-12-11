@@ -402,7 +402,8 @@ const Sauvegarde = (() => {
     let r;
     // Bâtiments d'IA (9 décembre 2026) : jamais en ligne (ni codec, ni case dans le salon).
     // (opts.enLigne, 10 décembre 2026 : l'hôte reprend avant de poser modeReseau, voir demarrerHote.)
-    if(sv.meta.batimentsIA === true && (modeReseau !== null || opts.enLigne === true)) throw new Error(MOTIF_CALCUL_EN_LIGNE);
+    // (11 décembre 2026, lot IA 7, décision du propriétaire : plus refusée en ligne ; la case « Bâtiments d'IA » du salon
+    // prend la valeur de la sauvegarde, plus bas. MOTIF_CALCUL_EN_LIGNE ne sert plus.)
     try {
       r = decoder(sv.etat, resoudreStatique, noeuds); controler(r);
       // Sans le réglage, aucun bâtiment d'IA ni stock de données (une sauvegarde modifiée ne doit pas en glisser).
@@ -422,6 +423,9 @@ const Sauvegarde = (() => {
     optionGaleries = galeriesEnLigne = M.galeries === true;
     optionBrouillard = brouillardEnLigne = M.brouillard === true;   // brouillard de guerre (décembre 2026)
     optionCalcul = M.batimentsIA === true;                          // bâtiments d'IA (9 décembre 2026)
+    // (Lot IA 7 : reprise en ligne, la case du salon prend la valeur de la sauvegarde ; hors ligne, elle n'est pas touchée,
+    // pour qu'une partie hébergée ensuite parte de la case telle que l'hôte l'a laissée.)
+    if(modeReseau !== null || opts.enLigne === true) calculEnLigne = M.batimentsIA === true;
     chargeCollecteurs = M.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite;
     appliquerChargeCollecteurs(chargeCollecteurs);
     if(typeof M.reserves === 'number' && RESERVES_DEPART_CHOIX.includes(M.reserves)) reservesDepart = M.reserves;
@@ -666,7 +670,6 @@ const Sauvegarde = (() => {
       let liste;
       try { liste = campsDe(sv); } catch(err){ return echec('Sauvegarde illisible (' + err.message + ').'); }
       if(enLigneAussi){
-        if(sv.meta.batimentsIA === true) return echec(MOTIF_CALCUL_EN_LIGNE);   // bâtiments d'IA : hors ligne seulement
         const pbL = problemeRepriseEnLigne(liste);
         if(pbL) return echec(pbL);
         // Réglages du salon : ceux de la sauvegarde (les mêmes variables que l'écran d'escarmouche).
@@ -674,6 +677,7 @@ const Sauvegarde = (() => {
         if(typeof M.difficulte === 'string' && Object.prototype.hasOwnProperty.call(DIFFICULTES, M.difficulte)) difficulte = M.difficulte;
         galeriesEnLigne = M.galeries === true;
         brouillardEnLigne = M.brouillard === true;   // brouillard de guerre (décembre 2026)
+        calculEnLigne = M.batimentsIA === true;      // bâtiments d'IA (11 décembre 2026, lot IA 7 : reprise en ligne permise)
         chargeCollecteurs = M.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite;
         if(typeof M.reserves === 'number' && RESERVES_DEPART_CHOIX.includes(M.reserves)) reservesDepart = M.reserves;
         ui.chargement = '';

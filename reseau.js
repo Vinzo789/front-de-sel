@@ -85,7 +85,8 @@ const REGLAGES = {
   // (22 novembre 2026, lot B de la défense antimissile : fabLourd, commande d'un missile lourd.)
   // (26 novembre 2026, grande carte en ligne : capturer, capture d'un extracteur par des ouvriers.)
   // (29 novembre 2026, lot 4 de la grande carte en ligne : occuper et sortir, immeubles de la ville.)
-  typesOrdres:['aller', 'droit', 'attaqueDep', 'arreter', 'rally', 'batir', 'produire', 'retirer', 'pouvoir', 'fabMissile', 'tirGalerie', 'fabMunition', 'repInter', 'fabLourd', 'capturer', 'occuper', 'sortir', 'satellite'],   // (décembre 2026 : satellite, lanceur de satellites)
+  typesOrdres:['aller', 'droit', 'attaqueDep', 'arreter', 'rally', 'batir', 'produire', 'retirer', 'pouvoir', 'fabMissile', 'tirGalerie', 'fabMunition', 'repInter', 'fabLourd', 'capturer', 'occuper', 'sortir', 'satellite',   // (décembre 2026 : satellite, lanceur de satellites)
+    'rechModele', 'attModele', 'defModele', 'gardeFou', 'delegue'],   // (11 décembre 2026, lot IA 7 : bâtiments d'IA en ligne)
   // --- Défense contre les messages forgés (serveur public : n'importe qui peut publier) ---
   tailleRattrapageMax:262144,  // réponse de rattrapage (jusqu'à 200 événements)
   confirmationWillMs:2500,     // « parti » sans preuve (dernière volonté) : confirmé si aucun battement valable pendant ce délai
@@ -1143,6 +1144,78 @@ function ecrireBatiment(w, q, nouveau, tq){
   if(q.im){ w.u8(q.im.t); for(const [id, t, f] of q.im.o){ w.u16(id); w.u8(t); w.u8(f); } }
 }
 
+// Section IA (11 décembre 2026, lot IA 7 : bâtiments d'IA en ligne). Annoncée par le bit 4 (BIT_IA) de l'octet de
+// drapeaux de l'en-tête, écrite APRÈS les effets, ENTIÈRE dans chaque instantané (complet ou différences : elle ne dépend
+// d'aucune base). Sans réglage, jeu.js ne donne pas etat.ia : bit à 0, aucun octet, instantanés d'avant.
+// Format (entiers petit-boutistes ; durées en dixièmes de seconde sur u16, bornées à 6 553,5 s) :
+//   u8 n camps ; par camp : u8 camp, u8 f (bits 0-1 génération acquise, 2-3 garde-fous, 4 incident, 5 vol subi,
+//   6 brouillage subi, 7 suite), u32 données × 10, u16 dérive × 100 ; si incident u16 s ; si vol u8 camp auteur, u16 s,
+//   u16 minerai pris ; si brouillage u8 camp auteur, u16 s ; si suite : u8 délégués (un bit par délégué), u8 n recharges
+//   puis (u8 clé, u16 s), u8 n repères puis (u16 x, u16 y, u8 nombre, u8 âge en s).
+//   u16 n bâtiments ; par bâtiment : u16 id, u8 f (bit 0 arrêt, 1 arrêt d'incident, 2 défense retournée, 3 protégé,
+//   4 recherche, 5 garde-fou) ; arrêt : u8 camp auteur, u16 s ; retournée : u8 camp, u16 s ; protégé : u16 s ;
+//   recherche : u8 génération, u16 s ; garde-fou : u8 niveau, u16 s.
+// Les clés (recharges, délégués) sont des indices choisis par jeu.js : le codec ne connaît que des nombres.
+const BIT_IA = 16;
+const dixiemes = s => u16r((+s || 0)*10);
+function ecrireSectionIA(w, ia){
+  const C = (Array.isArray(ia.camps) ? ia.camps : []).slice(0, 255), B = (Array.isArray(ia.bats) ? ia.bats : []).slice(0, 65535);
+  w.u8(C.length);
+  for(const c of C){
+    const R = (Array.isArray(c.recharges) ? c.recharges : []).slice(0, 255), P = (Array.isArray(c.reperes) ? c.reperes : []).slice(0, 255);
+    const suite = !!(c.delegues || R.length || P.length);
+    w.u8(indexDe('camps', c.camp));
+    w.u8((borne(c.generation | 0, 0, 3)) | (borne(c.gardeFous | 0, 0, 3) << 2) | (c.incident != null ? 16 : 0) | (c.vol ? 32 : 0) | (c.brouille ? 64 : 0) | (suite ? 128 : 0));
+    w.u32(borne(Math.round((+c.donnees || 0)*10), 0, 4294967295)); w.u16(borne(Math.round((+c.derive || 0)*100), 0, 10000));
+    if(c.incident != null) w.u16(dixiemes(c.incident));
+    if(c.vol){ w.u8(indexDe('camps', c.vol.par)); w.u16(dixiemes(c.vol.reste)); w.u16(u16r(c.vol.pris)); }
+    if(c.brouille){ w.u8(indexDe('camps', c.brouille.par)); w.u16(dixiemes(c.brouille.reste)); }
+    if(suite){
+      w.u8(u8r(c.delegues));
+      w.u8(R.length); for(const [k, s] of R){ w.u8(u8r(k)); w.u16(dixiemes(s)); }
+      w.u8(P.length); for(const [x, y, n, a] of P){ w.u16(qPos(x)); w.u16(qPos(y)); w.u8(u8r(n)); w.u8(u8r(a)); }
+    }
+  }
+  w.u16(B.length);
+  for(const b of B){
+    const f = (b.arret ? 1 : 0) | (b.arret && b.arret.incident ? 2 : 0) | (b.retournee ? 4 : 0) | (b.protege != null ? 8 : 0) | (b.recherche ? 16 : 0) | (b.gardeFou ? 32 : 0);
+    w.u16(b.id & 0xFFFF); w.u8(f);
+    if(b.arret){ w.u8(indexDe('camps', b.arret.par)); w.u16(dixiemes(b.arret.reste)); }
+    if(b.retournee){ w.u8(indexDe('camps', b.retournee.par)); w.u16(dixiemes(b.retournee.reste)); }
+    if(b.protege != null) w.u16(dixiemes(b.protege));
+    if(b.recherche){ w.u8(u8r(b.recherche.gen)); w.u16(dixiemes(b.recherche.reste)); }
+    if(b.gardeFou){ w.u8(u8r(b.gardeFou.niveau)); w.u16(dixiemes(b.gardeFou.reste)); }
+  }
+}
+// Lecture (forme seulement : camps connus de la table, nombres dans leurs bornes de format) ; jeu.js contrôle le sens.
+function lireSectionIA(L){
+  const camps = [], bats = [], n = L.u8();
+  for(let i = 0; i < n; i++){
+    const camp = nomDe('camps', L.u8()), f = L.u8();
+    const c = {camp, generation:f & 3, gardeFous:(f >> 2) & 3, donnees:L.u32()/10, derive:L.u16()/100, incident:null, vol:null, brouille:null, delegues:0, recharges:[], reperes:[]};
+    if(f & 16) c.incident = L.u16()/10;
+    if(f & 32) c.vol = {par:nomDe('camps', L.u8()), reste:L.u16()/10, pris:L.u16()};
+    if(f & 64) c.brouille = {par:nomDe('camps', L.u8()), reste:L.u16()/10};
+    if(f & 128){
+      c.delegues = L.u8();
+      const nr = L.u8(); for(let k = 0; k < nr; k++) c.recharges.push([L.u8(), L.u16()/10]);
+      const np = L.u8(); for(let k = 0; k < np; k++) c.reperes.push([dPos(L.u16()), dPos(L.u16()), L.u8(), L.u8()]);
+    }
+    camps.push(c);
+  }
+  const nb = L.u16();
+  for(let i = 0; i < nb; i++){
+    const id = L.u16(), f = L.u8(), b = {id, arret:null, retournee:null, protege:null, recherche:null, gardeFou:null};
+    if(f & 1) b.arret = {par:nomDe('camps', L.u8()), reste:L.u16()/10, incident:(f & 2) !== 0};
+    if(f & 4) b.retournee = {par:nomDe('camps', L.u8()), reste:L.u16()/10};
+    if(f & 8) b.protege = L.u16()/10;
+    if(f & 16) b.recherche = {gen:L.u8(), reste:L.u16()/10};
+    if(f & 32) b.gardeFou = {niveau:L.u8(), reste:L.u16()/10};
+    bats.push(b);
+  }
+  return {camps, bats};
+}
+
 // Cœur de l'encodeur : `q` = état quantifié, `baseQ` = base quantifiée (null → complet).
 function encoderQ(etat, q, baseQ, n){
   const temps = +etat.temps || 0, tq = Math.round(temps*50);
@@ -1153,7 +1226,8 @@ function encoderQ(etat, q, baseQ, n){
   w.u8(PROTO); w.u8(baseQ ? 0 : 1); w.u16(n); w.u32(Math.round(temps*1000)); w.u16(baseQ ? baseQ.n : n);
   // Drapeaux : bits 0-1 troncature des projectiles et effets, bit 2 hôte en pause (etat.pause === true), bit 3 positions
   // à l'échelle large (26 novembre 2026, voir qPos).
-  w.u8(camps.length); w.u8((proj.length > 255 ? 1 : 0) | (eff.length > 255 ? 2 : 0) | (etat.pause === true ? 4 : 0) | (echPos === ECHELLE_POS_LARGE ? BIT_POS_LARGE : 0));
+  // (11 décembre 2026, lot IA 7 : bit 4 = section IA en fin d'instantané, voir ecrireSectionIA ; absente : octets d'avant.)
+  w.u8(camps.length); w.u8((proj.length > 255 ? 1 : 0) | (eff.length > 255 ? 2 : 0) | (etat.pause === true ? 4 : 0) | (echPos === ECHELLE_POS_LARGE ? BIT_POS_LARGE : 0) | (etat.ia ? BIT_IA : 0));
   w.u16(0); w.u16(0); w.u16(0); w.u8(nP); w.u8(nE);   // effectifs complétés plus bas
   // Camps
   const pouvoirs = T.pouvoirs;
@@ -1201,6 +1275,7 @@ function encoderQ(etat, q, baseQ, n){
     if(deux){ w.u16(qPos(e.x2)); w.u16(qPos(e.y2)); }
     if(haut){ w.u8(u8r(e.h1)); w.u8(u8r(e.h2)); }
   }
+  if(etat.ia) ecrireSectionIA(w, etat.ia);   // lot IA 7 (11 décembre 2026)
   w.v.setUint16(12, nU, true); w.v.setUint16(14, nB, true); w.v.setUint16(16, nS, true);
   return w.fin();
 }
@@ -1334,9 +1409,11 @@ function decoder(octets, base){
       if(dr & 2){ e.h1 = L.u8(); e.h2 = L.u8(); }
       effets.push(e);
     }
+    const ia = (E.drapeaux & BIT_IA) ? lireSectionIA(L) : null;   // lot IA 7 (11 décembre 2026)
     if(L.p !== L.n) return {erreur:'invalide', n:E.n};
     const r = {n:E.n, complet:E.complet, base:E.base, temps, camps, unites:[...unites.values()], batiments:[...bats.values()],
       supprimes, nouveaux:nouvellesU.concat(nouveauxB), projectiles, effets, tronque:!!(E.drapeaux & 3), pause:!!(E.drapeaux & 4), octets:E.octets};
+    if(ia) r.ia = ia;
     if(E.complet) cacheIndex.set(r, {unites, bats});
     return r;
   }catch(e){

@@ -460,7 +460,7 @@ select{font:inherit;background:var(--bouton);color:var(--texte);border:1px solid
    <label class="surprises"><input type="checkbox" id="modeBrouillard">
     <span><b>Brouillard de guerre</b><span class="expl" id="explBrouillard">La carte est voilée : vous ne voyez que les alentours de vos bâtiments et de vos unités (et ceux de vos coéquipiers). Les bâtiments adverses déjà vus restent marqués en gris. <span id="explBrouillardIA">L’ordinateur, lui, voit toute la carte.</span> Parties en ligne : au choix de l’hôte, dans le salon.</span></span></label>
    <label class="surprises"><input type="checkbox" id="modeCalcul">
-    <span><b>Bâtiments d’IA</b><span class="expl" id="explCalcul">Onglet « IA » dans la barre de construction : centrale, laboratoire d’IA et centres de données. La centrale fournit l’électricité (un peu plus près de l’eau) ; le laboratoire et les centres produisent des données, qui paient les modèles recherchés au laboratoire (trois générations). Un modèle en service ouvre, sur la fiche du laboratoire, cinq attaques (black-out, vol de ressources, brouillage, prise de contrôle d’une défense, black-out de zone) ; deux défenses s’y lancent dès que le laboratoire est terminé, même sans modèle. Un modèle G2 ou G3 en service et chaque attaque font monter sa dérive ; trois garde-fous la freinent ; à 100, incident de 40 s. Quatre délégués à cocher au laboratoire (logistique, tactique, défense, lecture de la carte) aident vos unités sans jamais contredire vos ordres. Cinq premiers lots : l’ordinateur ne construit pas ces bâtiments et n’attaque pas encore, mais il subit vos attaques. Hors ligne seulement.</span></span></label>
+    <span><b>Bâtiments d’IA</b><span class="expl" id="explCalcul">Onglet « IA » dans la barre de construction : centrale, laboratoire d’IA et centres de données. La centrale fournit l’électricité (un peu plus près de l’eau) ; le laboratoire et les centres produisent des données, qui paient les modèles recherchés au laboratoire (trois générations). Un modèle en service ouvre, sur la fiche du laboratoire, cinq attaques (black-out, vol de ressources, brouillage, prise de contrôle d’une défense, black-out de zone) ; deux défenses s’y lancent dès que le laboratoire est terminé, même sans modèle. Un modèle G2 ou G3 en service et chaque attaque font monter sa dérive ; trois garde-fous la freinent ; à 100, incident de 40 s. Quatre délégués à cocher au laboratoire (logistique, tactique, défense, lecture de la carte) aident vos unités sans jamais contredire vos ordres. Cinq premiers lots : l’ordinateur ne construit pas ces bâtiments et n’attaque pas encore, mais il subit vos attaques. Parties en ligne : au choix de l’hôte, dans le salon.</span></span></label>
    <label class="surprises reserves"><span><b>Réserves de départ</b><span class="expl">Ce que chaque camp possède en début de partie, ordinateurs compris. De 0 à 2 500. Parties en ligne : au choix de l’hôte, dans le salon.</span></span>
     <select id="reservesDepart" aria-label="Réserves de départ"></select></label>
    <label class="surprises reserves"><span><b>Charge des collecteurs</b><span class="expl">Ce qu’un collecteur rapporte par voyage. À 100, le revenu de tous les camps double : parties plus courtes. Parties en ligne : au choix de l’hôte, dans le salon.</span></span>
@@ -574,35 +574,35 @@ if(/[?&]mission=/.test(location.search)){
      L'ORDRE COMPTE : chaque fichier s'appuie sur ceux qui le précèdent (jeu.js en dernier).
      onerror : un fichier absent est ignoré sans bruit ; le jeu démarre sans lui quand il est facultatif
      (musique, post-traitement, envahisseurs, vignettes), sinon jeu.js affiche le message « Rendu 3D indisponible ». -->
-<script src="musique.js?v=68" onerror="void 0"></script>
-<script src="cartes.js?v=68" onerror="void 0"></script>
-<script src="campagnes/campagnes.js?v=68" onerror="void 0"></script>
-<script src="campagnes/halden-1.js?v=68" onerror="void 0"></script>
-<script src="campagnes/halden-2.js?v=68" onerror="void 0"></script>
-<script src="campagnes/halden-3.js?v=68" onerror="void 0"></script>
-<script src="campagnes/halden-4.js?v=68" onerror="void 0"></script>
-<script src="campagnes/karsk-1.js?v=68" onerror="void 0"></script>
-<script src="campagnes/karsk-2.js?v=68" onerror="void 0"></script>
-<script src="campagnes/karsk-3.js?v=68" onerror="void 0"></script>
-<script src="campagnes/karsk-4.js?v=68" onerror="void 0"></script>
-<script src="r3d-scene.js?v=68" onerror="void 0"></script>
-<script src="r3d-post.js?v=68" onerror="void 0"></script>
-<script src="r3d-brouillard.js?v=68" onerror="void 0"></script>
-<script src="r3d-unites.js?v=68" onerror="void 0"></script>
-<script src="r3d-batiments.js?v=68" onerror="void 0"></script>
-<script src="r3d-effets.js?v=68" onerror="void 0"></script>
-<script src="r3d-aliens.js?v=68" onerror="void 0"></script>
+<script src="musique.js?v=69" onerror="void 0"></script>
+<script src="cartes.js?v=69" onerror="void 0"></script>
+<script src="campagnes/campagnes.js?v=69" onerror="void 0"></script>
+<script src="campagnes/halden-1.js?v=69" onerror="void 0"></script>
+<script src="campagnes/halden-2.js?v=69" onerror="void 0"></script>
+<script src="campagnes/halden-3.js?v=69" onerror="void 0"></script>
+<script src="campagnes/halden-4.js?v=69" onerror="void 0"></script>
+<script src="campagnes/karsk-1.js?v=69" onerror="void 0"></script>
+<script src="campagnes/karsk-2.js?v=69" onerror="void 0"></script>
+<script src="campagnes/karsk-3.js?v=69" onerror="void 0"></script>
+<script src="campagnes/karsk-4.js?v=69" onerror="void 0"></script>
+<script src="r3d-scene.js?v=69" onerror="void 0"></script>
+<script src="r3d-post.js?v=69" onerror="void 0"></script>
+<script src="r3d-brouillard.js?v=69" onerror="void 0"></script>
+<script src="r3d-unites.js?v=69" onerror="void 0"></script>
+<script src="r3d-batiments.js?v=69" onerror="void 0"></script>
+<script src="r3d-effets.js?v=69" onerror="void 0"></script>
+<script src="r3d-aliens.js?v=69" onerror="void 0"></script>
 <!-- Vignettes des boutons (images des modèles 3D) : facultatif, des pictogrammes neutres le remplacent. -->
-<script src="r3d-vignettes.js?v=68" onerror="void 0"></script>
+<script src="r3d-vignettes.js?v=69" onerror="void 0"></script>
 <!-- Multijoueur (reseau.js) : aucun effet au chargement (ni connexion, ni minuteur) ; la bibliothèque MQTT
      n'est téléchargée qu'au moment d'héberger ou de rejoindre une partie. -->
-<script src="reseau.js?v=68" onerror="void 0"></script>
-<script src="sauvegarde.js?v=68" onerror="void 0"></script>
-<script src="jeu.js?v=68" onerror="void 0"></script>
+<script src="reseau.js?v=69" onerror="void 0"></script>
+<script src="sauvegarde.js?v=69" onerror="void 0"></script>
+<script src="jeu.js?v=69" onerror="void 0"></script>
 <!-- Outils de test (verif-missions-moteur.js) : chargés seulement avec ?verif ou &verif dans l'adresse. -->
 <script>
 if(/[?&]verif(=|&|$)/.test(location.search)){
-  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=68'; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'verif-missions-moteur.js?v=69'; document.body.appendChild(s);
 }
 </script>
 </body>

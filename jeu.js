@@ -1034,11 +1034,15 @@ const BROUILLARD = {
 // brouillardActif(), jamais directement.
 let optionBrouillard = false, brouillardEnLigne = false;
 // --- Bâtiments d'IA, lot 1 (9 décembre 2026) : option, électricité, données ---
-// Option « Bâtiments d'IA » de l'écran d'escarmouche, décochée par défaut (ou ?calcul=1). HORS LIGNE SEULEMENT : jamais
-// en ligne (ni case dans le salon, ni codec), jamais en mission ni dans la vitrine. À lire par calculActif().
-// Option décochée, rien de ce lot ne s'exécute ni n'écrit dans l'état : le moteur rejoue la version 60.
-let optionCalcul = false;
-function calculActif(){ return !MISSION && !window.MODE_DEMO && modeReseau === null && optionCalcul === true; }
+// Option « Bâtiments d'IA » de l'écran d'escarmouche, décochée par défaut (ou ?calcul=1). Jamais en mission ni dans la
+// vitrine. À lire par calculActif(). Option décochée, rien de ce lot ne s'exécute ni n'écrit dans l'état : le moteur
+// rejoue la version 60.
+// En ligne (11 décembre 2026, lot IA 7, décision du propriétaire) : la case de l'hôte dans le salon (calculEnLigne),
+// transmise aux invités dans les données de lancement (debut.calcul), comme galeries et brouillard. La case du menu
+// (optionCalcul) ne joue aucun rôle en ligne, et la case du salon aucun hors ligne ; ?calcul=1 ne coche que celle du
+// menu (en mode d'essai ?echo, lancerEcho la lit pour les deux mondes).
+let optionCalcul = false, calculEnLigne = false;
+function calculActif(){ return !MISSION && !window.MODE_DEMO && (modeReseau === null ? optionCalcul === true : calculEnLigne === true); }
 // Une centrale est-elle près de l'eau ? (fonction pure de la grille : l'eau ne change jamais en cours de partie) Vrai si
 // une case d'eau (1) est à CALCUL.eauCases cases au plus de l'emprise (c, r, taille), diagonales comprises.
 function presEau(c, r, taille){
@@ -1325,7 +1329,7 @@ function cibleVueParCamp(camp, b){
 }
 // Règles communes à toutes les attaques (fonction pure) : raison pour laquelle ce bâtiment ne peut pas être touché par
 // une attaque de ce camp, ou null. sansVue : sans la règle du brouillard (bâtiments pris dans un black-out de zone).
-const MOTIF_SANS_ATTAQUES = 'Les attaques de modèle ne se lancent qu’avec le réglage « Bâtiments d’IA », hors ligne.';
+const MOTIF_SANS_ATTAQUES = 'Les attaques de modèle ne se lancent qu’avec le réglage « Bâtiments d’IA ».';   // (lot IA 7 : plus « hors ligne »)
 const MOTIF_CIBLE_ENNEMIE = 'Visez un bâtiment ennemi.';
 const MOTIF_CIBLE_QG = 'Le quartier général est hors d’atteinte des modèles.';
 const MOTIF_CIBLE_GALERIE = 'Une galerie fermée est intouchable.';
@@ -1735,6 +1739,9 @@ function majDerive(camp, B, dt){
     notifier(camp, 'Incident du modèle terminé : dérive ramenée à ' + DERIVE.retour + '.', 'succes');
     return;
   }
+  // (Lot IA 7, décision du propriétaire du 11 décembre 2026 : en ligne, un camp confié à l'ordinateur garde son modèle
+  // mais personne n'y pose de garde-fou ; sa dérive est gelée tant que l'ordinateur le tient, en attendant le lot IA 6.)
+  if(C.ia && modeReseau !== null) return;
   ajouterDerive(camp, deriveParSeconde(B.generation)*dt);
   if(deriveDe(camp) >= DERIVE.max) declencherIncident(camp);
 }
@@ -1853,7 +1860,7 @@ const DELEGUE = {
   repereCase:320,         // px : côté de la case qui regroupe les ennemis vus en un repère
   reperesMax:48,
 };
-const MOTIF_SANS_DELEGUES = 'Les délégués ne servent qu’avec le réglage « Bâtiments d’IA », hors ligne.';
+const MOTIF_SANS_DELEGUES = 'Les délégués ne servent qu’avec le réglage « Bâtiments d’IA ».';   // (lot IA 7 : plus « hors ligne »)
 const MOTIF_CARTE_SANS_BROUILLARD = 'La lecture de la carte ne sert qu’avec le brouillard de guerre.';
 // Cases cochées d'un camp (lecture seule) : l'objet, ou null.
 function deleguesDe(camp){ const C = camps[camp], D = C && C.delegues; return D && typeof D === 'object' ? D : null; }
@@ -3470,7 +3477,7 @@ function majCollecteur(u, dt){
     if(o.decharge < D.dechargement) return;
     const mult = camps[u.camp] && camps[u.camp].ia ? etatIA(u.camp).revenu : 1;   // bonus de difficulté des ordinateurs
     let gain = Math.round(u.charge * mult);
-    if(optionCalcul) gain -= prelevementVol(u.camp, gain);   // lot IA 3 : vol de ressources en cours contre ce camp
+    if(calculActif()) gain -= prelevementVol(u.camp, gain);   // lot IA 3 : vol de ressources en cours contre ce camp
     if(camps[u.camp]) camps[u.camp].reserves += gain;
     if(u.camp === campJoueur) MS.recolte += gain;
     u.charge = 0; o.retour = false; o.decharge = 0; o.qd = 0; o.qt = 0;
@@ -4044,7 +4051,7 @@ function infliger(c, deg, auteur){
 function tuer(c, auteur, sansDecompte){
   // Bâtiments d'IA, lot IA 2 (réglage coché seulement) : laboratoire détruit, la recherche en cours est perdue (payée,
   // non remboursée ; les générations acquises restent au camp) ; unité ennemie détruite : données pour le camp de l'auteur.
-  if(optionCalcul && c && !c.mort){
+  if(calculActif() && c && !c.mort){   // (lot IA 7 : calculActif, pour la case du salon en ligne)
     if(c.recherche) notifier(c.camp, 'Laboratoire détruit : recherche de la génération ' + c.recherche.gen + ' perdue.', 'alerte');
     if(c.gardeFou) notifier(c.camp, 'Laboratoire détruit : garde-fou ' + c.gardeFou.niveau + ' perdu.', 'alerte');   // lot IA 4
     if(!sansDecompte) crediterDestruction(c, auteur);
@@ -8468,7 +8475,7 @@ function dessinerCalque(){
     const L = entiteParId(mode.id), v = entiteSousEcran(souris.x, souris.y, true), ok = !!(v && v.est === 'batiment' && L && !empechementAttaque(L, 'zone', v));
     cercleSol(g, ok ? v.x : souris.mx, ok ? v.y : souris.my, ATTAQUES.zone.rayon, 48); g.stroke(); g.setLineDash([]);
   }
-  if(optionCalcul){
+  if(calculActif()){   // (lot IA 7 : aussi chez l'invité)
     for(const e of ents){
       if(e.est !== 'batiment' || e.mort || !(e.arret || e.retournee) || !vueLocale(e)) continue;
       g.strokeStyle = e.retournee ? '#ff5a43' : '#ffd27a'; g.lineWidth = 2.5; g.setLineDash([4,5]); g.lineDashOffset = -temps*10;
@@ -10076,15 +10083,15 @@ function ordonner(ordre){
 const TYPES_ORDRES = ['droit', 'attaqueDeplacement', 'arret', 'ralliement', 'construire', 'produire', 'retirer',
   'pouvoir', 'pause', 'abandon', 'alliance', 'proposerTreve', 'fabriquerMissile', 'tirGalerie', 'fabriquerMunition', 'repondreInterception',
   'fabriquerMissileLourd', 'capturer', 'occuper', 'sortir', 'lancerSatellite', 'rechercherModele', 'attaqueModele', 'defenseModele', 'gardeFou', 'delegue'];
-// Lot IA 5 : 'delegue' {id (laboratoire), cle (DELEGUES), actif (vrai : cocher, faux : décocher)} ; HORS LIGNE seulement :
-// pas de code réseau (CODES_ORDRES), ordreVersReseau rend null ; refusé sans le réglage. Décocher est toujours permis.
-// Lot IA 4 : 'gardeFou' {id (laboratoire)} ; HORS LIGNE seulement : pas de code réseau (CODES_ORDRES), ordreVersReseau
-// rend null ; refusé sans le réglage.
+// Lot IA 5 : 'delegue' {id (laboratoire), cle (DELEGUES), actif (vrai : cocher, faux : décocher)} ; refusé sans le
+// réglage. Décocher est toujours permis.
+// Lot IA 4 : 'gardeFou' {id (laboratoire)} ; refusé sans le réglage.
 // Lot IA 3 : 'attaqueModele' {id (laboratoire), cle (ATTAQUES), cibleId (bâtiment visé)} ; 'defenseModele' {id
-// (laboratoire), cle (DEFENSES_MODELE), cibleId (pour « redemarrer » : son bâtiment à l'arrêt ou retourné)}. HORS LIGNE
-// seulement : pas de code réseau (CODES_ORDRES), ordreVersReseau rend null ; refusés sans le réglage.
-// Bâtiments d'IA, lot IA 2 : 'rechercherModele' {id (laboratoire)} ; HORS LIGNE seulement : pas de code réseau
-// (CODES_ORDRES), ordreVersReseau rend null ; refusé sans le réglage.
+// (laboratoire), cle (DEFENSES_MODELE), cibleId (pour « redemarrer » : son bâtiment à l'arrêt ou retourné)} ; refusés
+// sans le réglage.
+// Bâtiments d'IA, lot IA 2 : 'rechercherModele' {id (laboratoire)} ; refusé sans le réglage.
+// (Ces cinq ordres étaient « hors ligne seulement » jusqu'au lot IA 7, 11 décembre 2026 : ils ont maintenant un code
+// réseau, CODES_ORDRES ; en ligne, le réglage est la case « Bâtiments d'IA » du salon de l'hôte.)
 // Lanceur de satellites (décembre 2026) : 'lancerSatellite' {id} ; code réseau 'satellite' ; refusé brouillard décoché.
 // Immeubles (28 novembre 2026, lot 4) : 'occuper' {ids (fantassins de combat), cibleId (immeuble)} et 'sortir'
 // {cibleId (immeuble à soi)} ; le clic droit de fantassins sur un immeuble occupable mène à 'occuper'
@@ -12767,7 +12774,7 @@ function miseAJour(dt){
   revenuSecours(dt);
   majExtracteurs(dt);   // extracteurs (25 novembre 2026, lot 3) : revenu et captures ; sans extracteur, ne fait rien
   majBrouillard(dt);    // brouillard de guerre (décembre 2026) : mémoire des équipes ; décoché, ne fait rien
-  if(optionCalcul) majCalcul(dt);   // bâtiments d'IA (9 décembre 2026) : données ; option décochée, rien n'est appelé
+  if(calculActif()) majCalcul(dt);   // bâtiments d'IA (9 décembre 2026) : données ; option décochée, rien n'est appelé (lot IA 7 : en ligne, case du salon)
   for(let i=0; i<ents.length; i++){
     const e = ents[i]; if(e.mort) continue;
     if(e.est === 'unite') majUnite(e, dt); else majBatiment(e, dt);
@@ -13311,7 +13318,9 @@ function demarrer(facJ, config, options){
   // (Correction du 10 décembre 2026, revue de la v63 : l'hôte d'une partie en ligne passe ici AVANT de poser
   // modeReseau = 'hote' ; calculActif() y répondait donc « oui » si la case du menu était cochée, et le stock créé rendait
   // les sauvegardes de la partie en ligne illisibles. options.enLigne, posé par demarrerHote, l'interdit.)
-  if(calculActif() && !(options && options.enLigne === true)) for(const k of liste){ camps[k.id].donnees = 0; camps[k.id].generation = 0; }   // (generation : lot IA 2)
+  // (Lot IA 7, 11 décembre 2026 : en ligne, c'est la case du salon qui compte, jamais celle du menu.)
+  const iaPartie = options && options.enLigne === true ? (!MISSION && !window.MODE_DEMO && calculEnLigne === true) : calculActif();
+  if(iaPartie) for(const k of liste){ camps[k.id].donnees = 0; camps[k.id].generation = 0; }   // (generation : lot IA 2)
   popMax = POP_PAR_CAMPS[liste.length] || 60;
   if(!CARTE.bases) avertirCarte('pas de bases d’escarmouche : emplacements par défaut.');
   const rep = empl.length >= liste.length ? repartirEmplacements(liste, empl) : null;
@@ -13657,7 +13666,9 @@ function tablesReseau(){
     pouvoirs:[...pouvoirs].sort(), projectiles:PROJECTILES_RESEAU, armes:[...armes].sort(), effets:EFFETS_RESEAU};
   // (29 novembre 2026, lot 4 en ligne : l'immeuble, non énumérable lui aussi, après l'extracteur ; indices d'avant inchangés.)
   // (Décembre 2026 : le lanceur de satellites, non énumérable lui aussi, après l'immeuble ; indices d'avant inchangés.)
-  t.batimentsCodec = t.batiments.concat(['extracteur', 'immeuble', 'lanceur']);
+  // (11 décembre 2026, lot IA 7 : centrale, laboratoire d'IA et centre de données, non énumérables eux aussi, après le
+  // lanceur ; indices d'avant inchangés. Avant ce lot, un hôte qui en aurait eu un n'aurait pas pu l'encoder.)
+  t.batimentsCodec = t.batiments.concat(['extracteur', 'immeuble', 'lanceur'], TYPES_CALCUL);
   t.armesEffet = [null].concat(t.armes); t.roles = [null].concat([...roles].sort());
   t.ensembleArmes = new Set(t.armes);
   return (tablesReseau.t = t);
@@ -13833,6 +13844,7 @@ function fabriquerInstantane(){
       etat.batiments.push(r);
     }
   }
+  if(calculActif()) etat.ia = sectionIAPourReseau();   // bâtiments d'IA en ligne (11 décembre 2026, lot IA 7)
   for(const p of J.projectiles){
     if(p.arme != null && !T.ensembleArmes.has(p.arme)) p.arme = null;
     if(PROJECTILES_RESEAU.includes(p.genre)) etat.projectiles.push(p);
@@ -13860,6 +13872,77 @@ function fabriquerInstantane(){
     if(cle !== hoteReseau.minerai){ hoteReseau.minerai = cle; etat.nouveautes.push(['minerai', {r}]); }
   }
   return etat;
+}
+// ---------- Bâtiments d'IA en ligne (11 décembre 2026, lot IA 7, cahier lot-ia-7-cahier.md) ----------
+// L'hôte calcule tout ; l'invité ne fait qu'afficher et contrôler ses ordres avant de les envoyer. L'état des bâtiments
+// d'IA voyage dans la « section IA » de chaque instantané (reseau.js, ecrireSectionIA), entière à chaque fois : un invité
+// qui recharge sa page la retrouve au premier instantané, et la pause de l'hôte la fige comme le reste. Limite acceptée
+// (L1, décision du propriétaire) : l'état de tous les camps voyage chez tous les joueurs ; le jeu ne montre que le sien.
+// Clés transmises par leur indice dans ces listes (le codec ne connaît que des nombres).
+const CLES_RECHARGES_IA = CLES_ATTAQUES.concat(CLES_DEFENSES);
+// Section IA de l'hôte (lecture seule) : camps qui ont un stock de données, bâtiments qui portent un effet ou un travail.
+function sectionIAPourReseau(){
+  const T = tablesReseau(), campsIA = [], bats = [];
+  for(const id of T.camps){
+    const C = camps[id];
+    if(!C || typeof C.donnees !== 'number') continue;
+    const R = [];
+    if(C.rechargesModele) for(const k in C.rechargesModele){ const i = CLES_RECHARGES_IA.indexOf(k); if(i >= 0 && C.rechargesModele[k] > 0) R.push([i, C.rechargesModele[k]]); }
+    let masque = 0; CLES_DELEGUES.forEach((k, i) => { if(delegueCoche(id, k)) masque |= 1 << i; });
+    const P = C.carte && Array.isArray(C.carte.reperes) ? C.carte.reperes.map(r => [r.x, r.y, r.n, Math.max(0, temps - r.t)]) : [];
+    campsIA.push({camp:id, generation:generationAcquise(id), gardeFous:niveauGardeFous(id), donnees:Math.max(0, C.donnees), derive:deriveDe(id),
+      incident:incidentEnCours(id) ? C.incident : null, vol:C.vol ? {par:C.vol.par, reste:C.vol.reste, pris:C.vol.pris} : null,
+      brouille:C.brouille ? {par:C.brouille.par, reste:C.brouille.reste} : null, delegues:masque, recharges:R, reperes:P});
+  }
+  for(const e of ents){
+    if(e.est !== 'batiment' || e.mort) continue;
+    if(!e.arret && !e.retournee && e.protege === undefined && !e.recherche && !e.gardeFou) continue;
+    bats.push({id:e.id, arret:e.arret ? {par:e.arret.par, reste:e.arret.reste, incident:e.arret.incident === true} : null,
+      retournee:e.retournee ? {par:e.retournee.par, reste:e.retournee.reste} : null, protege:e.protege === undefined ? null : e.protege,
+      recherche:e.recherche ? {gen:e.recherche.gen, reste:e.recherche.reste} : null, gardeFou:e.gardeFou ? {niveau:e.gardeFou.niveau, reste:e.gardeFou.reste} : null});
+  }
+  return {camps:campsIA, bats};
+}
+// Chez l'invité : section IA reçue (forme lue par reseau.js) appliquée à son monde, avec l'instantané qui la porte.
+// Tout est contrôlé ici (défaut S1) : camps de joueurs connus, nombres bornés, recherche et garde-fou seulement sur un
+// laboratoire. Un camp ou un bâtiment absent de la section n'a plus rien de ce lot (l'hôte les met tous à chaque fois).
+const DUREE_IA_MAX = 600;   // s : borne de vraisemblance des décomptes reçus (le plus long, une protection, dure 90 s après un effet)
+function appliquerIAInvite(ia){
+  const campOk = c => CAMPS_JOUEURS.includes(c) && aCle(camps, c), duree = v => bornerNb(v, 0, DUREE_IA_MAX, 0);
+  const vus = new Set();
+  for(const c of Array.isArray(ia.camps) ? ia.camps : []){
+    if(!c || !campOk(c.camp) || vus.has(c.camp)) continue;
+    vus.add(c.camp);
+    const C = camps[c.camp];
+    C.donnees = bornerNb(c.donnees, 0, 1e9, 0);
+    C.generation = entierEntre(c.generation, 0, MODELES.length - 1) ? c.generation : 0;
+    if(entierEntre(c.gardeFous, 1, GARDE_FOUS.length - 1)) C.gardeFous = c.gardeFous; else delete C.gardeFous;
+    const d = bornerNb(c.derive, 0, DERIVE.max, 0); if(d > 0) C.derive = d; else delete C.derive;
+    if(c.incident != null) C.incident = bornerNb(c.incident, 0, INCIDENT.duree, 0); else delete C.incident;
+    if(c.vol && campOk(c.vol.par)) C.vol = {par:c.vol.par, reste:duree(c.vol.reste), pris:bornerNb(c.vol.pris, 0, ATTAQUES.vol.plafond, 0)}; else delete C.vol;
+    if(c.brouille && campOk(c.brouille.par)) C.brouille = {par:c.brouille.par, reste:duree(c.brouille.reste)}; else delete C.brouille;
+    const R = {};
+    for(const x of Array.isArray(c.recharges) ? c.recharges : []){ const k = Array.isArray(x) ? CLES_RECHARGES_IA[x[0]] : null; if(k) R[k] = duree(x[1]); }
+    if(Object.keys(R).length) C.rechargesModele = R; else delete C.rechargesModele;
+    const D = {};
+    CLES_DELEGUES.forEach((k, i) => { if(entierEntre(c.delegues, 0, 255) && (c.delegues >> i) & 1) D[k] = true; });
+    if(Object.keys(D).length) C.delegues = D; else delete C.delegues;
+    const P = (Array.isArray(c.reperes) ? c.reperes : []).slice(0, DELEGUE.reperesMax).filter(r => Array.isArray(r) && estNombre(r[0]) && estNombre(r[1]))
+      .map(r => ({x:bornerNb(r[0], 0, LARG, 0), y:bornerNb(r[1], 0, HAUT, 0), n:entierEntre(r[2], 1, 255) ? r[2] : 1, t:temps - bornerNb(r[3], 0, DELEGUE.repere, 0)}));
+    if(D.carte && P.length) C.carte = {alerteT:0, suivi:{}, reperes:P}; else delete C.carte;
+  }
+  for(const id of CAMPS_JOUEURS) if(!vus.has(id) && camps[id]) for(const k of ['donnees', 'generation', 'gardeFous', 'derive', 'incident', 'vol', 'brouille', 'rechargesModele', 'delegues', 'carte']) delete camps[id][k];
+  const B = new Map();
+  for(const b of Array.isArray(ia.bats) ? ia.bats : []) if(b && entierEntre(b.id, 1, 65535)) B.set(b.id, b);
+  for(const e of ents){
+    if(e.est !== 'batiment' || e.mort) continue;
+    const r = B.get(e.id), labo = !!(e.def.calcul && e.def.calcul.genre === 'laboratoire');
+    if(r && r.arret && campOk(r.arret.par)){ e.arret = {reste:duree(r.arret.reste), par:r.arret.par}; if(r.arret.incident === true && r.arret.par === e.camp) e.arret.incident = true; } else delete e.arret;
+    if(r && r.retournee && campOk(r.retournee.par) && !e.arret) e.retournee = {reste:duree(r.retournee.reste), par:r.retournee.par}; else delete e.retournee;
+    if(r && r.protege != null) e.protege = duree(r.protege); else delete e.protege;
+    if(r && labo && r.recherche && entierEntre(r.recherche.gen, 1, MODELES.length - 1)) e.recherche = {gen:r.recherche.gen, reste:bornerNb(r.recherche.reste, 0, MODELES[r.recherche.gen].temps, 0)}; else if(labo) e.recherche = null; else delete e.recherche;
+    if(r && labo && r.gardeFou && entierEntre(r.gardeFou.niveau, 1, GARDE_FOUS.length - 1)) e.gardeFou = {niveau:r.gardeFou.niveau, reste:bornerNb(r.gardeFou.reste, 0, GARDE_FOUS[r.gardeFou.niveau].temps, 0)}; else delete e.gardeFou;
+  }
 }
 // Camps tenus par un humain distant (ni l'ordinateur, ni le joueur local de l'hôte).
 function campsDistants(){ return campsEnJeu().filter(id => !camps[id].ia && id !== campLocal()); }
@@ -13906,7 +13989,10 @@ const CODES_ORDRES = {droit:'droit', attaqueDeplacement:'attaqueDep', arret:'arr
   fabriquerMissileLourd:'fabLourd',   // lot B en ligne (22 novembre 2026) ; même code dans REGLAGES.typesOrdres
   capturer:'capturer',                // extracteurs en ligne (26 novembre 2026) ; même code dans REGLAGES.typesOrdres
   occuper:'occuper', sortir:'sortir',  // immeubles en ligne (29 novembre 2026, lot 4) ; mêmes codes dans REGLAGES.typesOrdres
-  lancerSatellite:'satellite'};        // lanceur de satellites (décembre 2026) ; même code dans REGLAGES.typesOrdres
+  lancerSatellite:'satellite',         // lanceur de satellites (décembre 2026) ; même code dans REGLAGES.typesOrdres
+  // Bâtiments d'IA en ligne (11 décembre 2026, lot IA 7) ; mêmes codes dans REGLAGES.typesOrdres. L'hôte les refuse
+  // quand la case « Bâtiments d'IA » du salon est décochée (calculActif).
+  rechercherModele:'rechModele', attaqueModele:'attModele', defenseModele:'defModele', gardeFou:'gardeFou', delegue:'delegue'};
 const TYPES_ORDRES_RESEAU = Object.assign(Object.create(null), Object.fromEntries(Object.entries(CODES_ORDRES).map(([t, c]) => [c, t])));
 function ordreVersReseau(o){
   const code = Object.prototype.hasOwnProperty.call(CODES_ORDRES, o.type) ? CODES_ORDRES[o.type] : null;
@@ -14046,6 +14132,7 @@ function batimentRecu(b){
   if(b.type === 'extracteur' && !extracteursCarte(CARTE).length) return null;   // pas d'extracteur sur une carte qui n'en a pas
   if(b.type === 'immeuble' && !immeublesCarte(CARTE).length) return null;       // ni d'immeuble (29 novembre 2026, lot 4)
   if(b.type === 'lanceur' && !brouillardActif()) return null;                   // ni de lanceur sans brouillard de guerre (décembre 2026)
+  if(BATIMENTS[b.type].calcul && !calculActif()) return null;                   // ni de bâtiment d'IA sans le réglage (lot IA 7)
   if(!entierEntre(b.c, 0, COLS - 1) || !entierEntre(b.r, 0, LIGNES - 1) || !(estNombre(b.pvMax) && b.pvMax > 0)) return null;
   const r = Object.assign({}, b);
   r.pv = bornerNb(b.pv, 0, b.pvMax, 0); r.progres = bornerNb(b.progres, 0, 1, 1); r.avancement = bornerNb(b.avancement, 0, 1, 0);
@@ -14161,6 +14248,7 @@ function recevoirInstantane(s){
   for(const b of B){ const r = batimentRecu(b); if(r && !snap.unites.has(r.id) && !snap.batiments.has(r.id)) snap.batiments.set(r.id, r); }
   for(const p of Array.isArray(s.projectiles) ? s.projectiles.slice(0, 255) : []){ const r = projectileRecu(p); if(r) snap.projectiles.push(r); }
   for(const e of Array.isArray(s.effets) ? s.effets.slice(0, 255) : []){ const r = effetRecu(e); if(r) snap.effets.push(r); }
+  snap.ia = calculActif() && s.ia && typeof s.ia === 'object' ? s.ia : null;   // bâtiments d'IA en ligne (lot IA 7)
   if(I.dernierRecu){ I.ecarts.push(snap.recu - I.dernierRecu); if(I.ecarts.length > 600) I.ecarts.shift(); }   // mesure de cadence (F8, essais)
   I.dernierRecu = snap.recu;
   // Pause tirée du flux (bit posé par l'hôte dans chaque instantané) : le plus récent reçu fait foi, un événement
@@ -14378,6 +14466,7 @@ function appliquerInstantane(s){
     if(!u){ if(!aCle(UNITES, r.type)) continue; u = creerUniteInvite(r); }
     majUniteInvite(u, r);
   }
+  if(s.ia) appliquerIAInvite(s.ia);   // bâtiments d'IA en ligne (11 décembre 2026, lot IA 7)
   for(const p of s.projectiles) projectileDepuisReseau(p);
   for(const f of s.effets){ try { effetDepuisReseau(f); } catch(err){ console.warn('[Réseau] effet illisible :', err); } }
   if(selection.some(e => e.mort)) selectionner(selection.filter(e => !e.mort));
@@ -14589,7 +14678,8 @@ function envoyerOrdreInvite(camp, ordre){
   // même validerOrdre que le solo, refus dit tout de suite, puis envoyés ; l'hôte les valide de nouveau.)
   // Lanceur de satellites (décembre 2026) : contrôlé ici sur l'état affiché (refus dit tout de suite), puis envoyé ;
   // l'hôte le valide de nouveau.
-  if(ordre.type === 'lancerSatellite'){
+  // Bâtiments d'IA (11 décembre 2026, lot IA 7) : les cinq ordres de même (sans la case du salon : refusés ici).
+  if(ordre.type === 'lancerSatellite' || ordre.type === 'rechercherModele' || ordre.type === 'attaqueModele' || ordre.type === 'defenseModele' || ordre.type === 'gardeFou' || ordre.type === 'delegue'){
     let v;
     try { v = validerOrdre(camp, ordre); } catch(err){ v = {motif:'Ordre illisible.', code:'invalide'}; }
     if(v.motif) return {ok:false, motif:v.motif, code:v.code, genre:v.genre};
@@ -14753,6 +14843,7 @@ async function lancerEcho(params){
   modeReseau = 'echo'; echo.pret = false; echo.erreur = null;
   // ?echo&galeries=1 : galeries de tir dans les deux mondes (20 novembre 2026, outil d'essai) ; sans lui, réglage décoché.
   galeriesEnLigne = params.get('galeries') === '1';
+  calculEnLigne = params.get('calcul') === '1';   // bâtiments d'IA (11 décembre 2026, lot IA 7) : ?echo&calcul=1
   window.enregistrerVictoire = () => {};
   try {
     await chargerScriptReseau();
@@ -14965,7 +15056,7 @@ function rendreSalon(){
       ${rep ? `<p class="note" id="salonReprise">${echapper(texteRepriseSalon())}</p>` : ''}
       <p class="note">Carte : <b>${echapper(CARTE.nom)}</b>${rep ? '' : ' (pour en changer, revenez à l’écran précédent)'}. Les ordinateurs jouent en difficulté
       <select id="salonDiff"${fige}>${Object.keys(DIFFICULTES).map(d => `<option value="${d}"${d === difficulte ? ' selected' : ''}>${{facile:'Facile', normal:'Normale', difficile:'Difficile', ultra:'Ultra'}[d] || d}</option>`).join('')}</select>.</p>
-      ${rep ? '' : caseGaleriesSalon() + caseBrouillardSalon() + reglagesSalonHtml()}
+      ${rep ? '' : caseGaleriesSalon() + caseBrouillardSalon() + caseCalculSalon() + reglagesSalonHtml()}
       <label class="champ">Votre pseudonyme<input type="text" id="salonPseudo" maxlength="16" value="${echapper(lirePseudo())}" placeholder="Hôte" autocomplete="off"></label>
       <div class="raccourcis" id="salonRacc"></div><div class="emplacements">${lignes.join('')}</div>
       <p class="note">${rep ? '« Joueur (en attente) » : une place pour l’ami qui tenait ce camp. Une place de joueur restée vide au lancement est tenue par l’ordinateur.' : '« Joueur (en attente) » : une place pour un ami, qui choisira Halden ou Karsk. Une place de joueur restée vide au lancement est fermée.'}</p>
@@ -15000,7 +15091,7 @@ function rendreSalon(){
       <div class="boutons" style="margin-top:0"><button class="petit" id="bCopierLien" type="button">Copier le lien d’invitation</button>
       <input type="text" class="lienSalon" id="lienSalon" readonly value="${echapper(S.lien())}"></div>
       <p class="note">Serveur : ${echapper(S.serveur.nom || S.serveur.url)} · carte : ${echapper(CARTE.nom)} · ordinateurs en difficulté ${echapper(difficulte)}.</p>
-      ${rep ? '' : caseGaleriesSalon() + caseBrouillardSalon() + reglagesSalonHtml()}
+      ${rep ? '' : caseGaleriesSalon() + caseBrouillardSalon() + caseCalculSalon() + reglagesSalonHtml()}
       <div class="raccourcis" id="salonRacc"></div><div class="emplacements">${lignes.join('')}</div>${notes}
       <div class="boutons"><button class="grand principal" id="bLancerSalon" type="button"${pb ? ' disabled' : ''}>Lancer la partie</button>
       <button class="grand" id="bFermerSalon" type="button">Fermer le salon</button></div>
@@ -15083,6 +15174,16 @@ function brancherCaseGaleriesSalon(){
   if(c) c.onchange = () => { galeriesEnLigne = c.checked === true; publierReglagesSalon(); };
   const b = el('salonBrouillard');
   if(b) b.onchange = () => { brouillardEnLigne = b.checked === true; publierReglagesSalon(); };
+  const q = el('salonCalcul');   // bâtiments d'IA (11 décembre 2026, lot IA 7)
+  if(q) q.onchange = () => { calculEnLigne = q.checked === true; publierReglagesSalon(); };
+}
+// Case « Bâtiments d'IA » de l'hôte (11 décembre 2026, lot IA 7, décision du propriétaire), à côté des deux autres, sur
+// les deux écrans de préparation, décochée par défaut ; transmise aux invités par la description du salon et par les
+// données de lancement (debut.calcul). Elle vaut pour chaque joueur ; les ordinateurs n'en construisent pas (lot IA 6).
+const PHRASE_CALCUL_SALON = 'centrales, laboratoire, centres de données, modèles, attaques et dérive, pour chaque joueur ; les ordinateurs n’en construisent pas encore';
+function caseCalculSalon(){
+  return `<label class="champ" style="flex-direction:row;align-items:center;gap:.5em"><input type="checkbox" id="salonCalcul"${calculEnLigne ? ' checked' : ''}>
+    <span><b>Bâtiments d’IA</b> <span class="note">(${echapper(PHRASE_CALCUL_SALON)})</span></span></label>`;
 }
 // Case « Brouillard de guerre » de l'hôte (décembre 2026), à côté de celle des galeries, sur les deux écrans de
 // préparation ; transmise aux invités par la description du salon et par les données de lancement (debut.brouillard).
@@ -15103,6 +15204,7 @@ function reglagesSalon(){
   const R = {galeries:galeriesEnLigne === true, reserves:reservesDepart, collecte:chargeCollecteurs === 100 ? 100 : COLLECTEUR_HABITUEL.capacite};
   // Brouillard de guerre (décembre 2026) : le champ n'existe que coché (décoché, les réglages publiés sont ceux d'avant).
   if(brouillardEnLigne === true) R.brouillard = true;
+  if(calculEnLigne === true) R.calcul = true;   // bâtiments d'IA (lot IA 7) : de même, le champ n'existe que coché
   // Reprise d'une sauvegarde (2 décembre 2026) : dite aux invités, avec le pseudonyme de qui tenait chaque camp.
   if(enLigne.reprise && enLigne.repriseCamps){ R.reprise = true; R.anciens = {}; for(const c of enLigne.repriseCamps) if(c.pseudo && c.id !== 'J') R.anciens[c.id] = String(c.pseudo).slice(0, 16); }
   return R;
@@ -15116,6 +15218,7 @@ function reglagesDuDebut(d){
   const R = {galeries:o.galeries === true, collecte:o.collecte === 100 ? 100 : COLLECTEUR_HABITUEL.capacite,
     reserves:typeof o.reserves === 'number' && RESERVES_DEPART_CHOIX.includes(o.reserves) ? o.reserves : null};
   if(o.brouillard === true) R.brouillard = true;   // brouillard de guerre (décembre 2026) : booléen strict, absent sinon
+  if(o.calcul === true) R.calcul = true;           // bâtiments d'IA (11 décembre 2026, lot IA 7) : de même
   return R;
 }
 // Invité, au lancement et au retour dans une partie : les réglages de l'hôte sont appliqués à ce poste. La charge
@@ -15125,18 +15228,21 @@ function appliquerReglagesInvite(debut){
   const R = reglagesDuDebut(debut);
   galeriesEnLigne = R.galeries;
   brouillardEnLigne = R.brouillard === true;   // brouillard de guerre (décembre 2026)
+  calculEnLigne = R.calcul === true;           // bâtiments d'IA (lot IA 7)
   appliquerChargeCollecteurs(R.collecte);
   return R;
 }
 function texteReglages(R){
   return (R.reserves == null ? '' : 'réserves de départ ' + R.reserves.toLocaleString('fr-FR') + ' · ') + 'collecteurs : ' + R.collecte + ' par voyage · galeries de tir : ' + (R.galeries ? 'oui' : 'non')
-    + (R.brouillard === true ? ' · brouillard de guerre : oui' : '');   // (dit seulement quand il est coché)
+    + (R.brouillard === true ? ' · brouillard de guerre : oui' : '')   // (dit seulement quand il est coché)
+    + (R.calcul === true ? ' · bâtiments d’IA : oui' : '');            // (lot IA 7 : de même)
 }
 // Message de début de partie, seulement quand un réglage sort de l'habituel (null sinon).
 function messageReglagesEnLigne(R){
   const L = [];
   if(R.reserves != null && R.reserves !== RESERVES_DEPART_DEFAUT) L.push('réserves de départ ' + R.reserves.toLocaleString('fr-FR'));
   if(R.collecte === 100) L.push('collecteurs à 100 par voyage (revenu doublé pour tous)');
+  if(R.calcul === true) L.push('bâtiments d’IA (chaque joueur peut bâtir centrale, laboratoire et centres de données)');   // lot IA 7
   if(R.brouillard === true) L.push('brouillard de guerre (' + (campsIA().length ? (ordinateursVoientTout() ? 'l’ordinateur, lui, voit toute la carte' : 'l’ordinateur joue lui aussi dans le brouillard') : 'vue partagée entre coéquipiers') + ')');
   return L.length ? 'Réglages de l’hôte : ' + L.join(' ; ') + '.' : null;
 }
