@@ -10788,6 +10788,26 @@ function testerBatimentsIA(){
           verdict('lot IA 4, incident avec un seul autre bâtiment possible (la centrale) : il est seul arrêté avec le laboratoire, l’alerte le nomme et l’ordinateur lit « 1 bâtiment » ; un laboratoire déjà arrêté par un black-out le reste (l’arrêt de l’ordinateur n’est pas remplacé)',
             pris.length === 1 && pris[0] === ce && ce.arret.incident === true && lJ.arret.par === 'I' && !lJ.arret.incident && dits('J', new RegExp('laboratoire d’IA et ' + ce.def.nom + ' à l’arrêt')).length === 1
             && dits('I', /son laboratoire et 1 bâtiment à l’arrêt 40 s\.$/).length === 1, {pris:pris.map(b => b.type), lab:lJ.arret, vus:vus.slice()}); }
+        // Relecture du 11 décembre 2026 : textes de l'incident sans laboratoire ou sans autre bâtiment ; galerie ouverte
+        // arrêtée par l'incident, puis refermée (son refus de tir nomme l'incident ; témoin : un black-out reste nommé).
+        { const t1 = textesIncident('le camp Bleu', true, []), t2 = textesIncident('le camp Bleu', false, ['Caserne']), t3 = textesIncident('le camp Bleu', false, []),
+            t4 = textesIncident('le camp Bleu', true, ['Usine', 'Caserne']);
+          verdict('lot IA 4, textes de l’incident : laboratoire seul, sans laboratoire, ni l’un ni l’autre, et le cas habituel',
+            t1.soi === 'Incident du modèle (dérive 100) : laboratoire d’IA à l’arrêt 40 s, attaques coupées. Dérive ramenée à 50 ensuite.'
+            && t1.autres === 'Incident chez le camp Bleu : son modèle d’IA a dérivé, son laboratoire à l’arrêt 40 s.'
+            && t2.soi === 'Incident du modèle (dérive 100) : Caserne à l’arrêt 40 s, attaques coupées. Dérive ramenée à 50 ensuite.'
+            && t2.autres === 'Incident chez le camp Bleu : son modèle d’IA a dérivé, 1 bâtiment à l’arrêt 40 s.'
+            && t3.soi === 'Incident du modèle (dérive 100) : attaques coupées 40 s. Dérive ramenée à 50 ensuite.'
+            && t3.autres === 'Incident chez le camp Bleu : son modèle d’IA a dérivé, ses attaques sont coupées 40 s.'
+            && t4.soi === 'Incident du modèle (dérive 100) : laboratoire d’IA et Usine, Caserne à l’arrêt 40 s, attaques coupées. Dérive ramenée à 50 ensuite.'
+            && t4.autres === 'Incident chez le camp Bleu : son modèle d’IA a dérivé, son laboratoire et 2 bâtiments à l’arrêt 40 s.', [t1, t2, t3, t4]); }
+        { const S = scene(3, null), G = pose('terrier', 'J'); G.gal.stock = 1; const x = G.x + 400, y = G.y;
+          const og = optionGaleries; optionGaleries = true;   // (les galeries sont un autre réglage ; remis en place juste après)
+          const m0 = empechementTirGalerie(G, x, y); G.gal.t0 = 0; const ouverte = !galerieFermee(G), cand = candidatsIncident('J').includes(G);
+          arretIncident(G, 'J'); G.gal.t0 = null; const m1 = empechementTirGalerie(G, x, y);
+          G.arret = {reste:20, par:'I'}; const m2 = empechementTirGalerie(G, x, y); delete G.arret; optionGaleries = og;
+          verdict('lot IA 4, galerie ouverte : l’incident peut l’arrêter ; refermée, son refus de tir dit « incident du modèle » (un black-out reste « black-out »)',
+            m0 === null && ouverte && cand && m1 === 'La galerie est à l’arrêt (incident du modèle).' && m2 === 'La galerie est à l’arrêt (black-out).', {m0, ouverte, cand, m1, m2}); }
         { const S = scene(3, null), C = camps.J, cas = pose('caserne', 'I'); C.derive = 95;
           const r = att('J', S.lJ, 'blackout', cas), posee = !!cas.arret, d = C.derive, res = C.reserves; avancer(0.1);
           verdict('lot IA 4, une attaque qui porte la dérive à 100 part quand même (prix payé, effet posé, jauge à 100 et pas au-delà) ; l’incident se déclenche au pas suivant et l’attaque s’arrête avec lui',
@@ -10897,7 +10917,14 @@ function testerBatimentsIA(){
             let e0 = null; try { Sauvegarde.restaurer(JSON.parse(dans('"retournee":{"reste":5,"par":"I"}'))); enJeu = true; } catch(x){ e0 = x.message; }
             verdict('lot IA 4, témoin : une défense du camp retournée par l’ordinateur, sans marque d’incident, est acceptée pendant l’incident', texte.split(pBk).length === 2 && !bkJ.arret && e0 === null, e0);
             reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true;
-            refus('défense retournée marquée « incident »', dans('"retournee":{"reste":5,"par":"I","incident":true}'), mA); } }
+            refus('défense retournée marquée « incident »', dans('"retournee":{"reste":5,"par":"I","incident":true}'), mA); }
+          // Relecture du 11 décembre 2026 : un arrêt d'incident ne dure pas plus que l'incident de son camp ; témoin : les
+          // deux à 30 s sont acceptés.
+          { const t30 = texte.replace(INC, '"incident":30').split(ARR).join('"arret":{"reste":30,"par":"J","incident":true}');
+            let e0 = null; try { Sauvegarde.restaurer(JSON.parse(t30)); enJeu = true; } catch(x){ e0 = x.message; }
+            verdict('lot IA 4, témoin : incident et arrêts d’incident tous à 30 s, acceptés', e0 === null && camps.J.incident === 30, e0);
+            reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true;
+            refus('arrêt d’incident plus long que l’incident du camp (40 s pour 1 s)', texte.replace(INC, '"incident":1'), mA); } }
         // --- 13.10 Jamais en ligne, jamais sans le réglage, rien d'écrit sans dérive ---
         { const S = scene(1, null), lJ = S.lJ, C = camps.J; avancer(5); const t = JSON.stringify(Sauvegarde.capturer('calme').etat);
           verdict('lot IA 4, partie sans dérive (modèle G1, aucune attaque, aucun garde-fou) : aucun champ du lot (« derive », « gardeFous », « incident », « gardeFou ») ni dans le jeu ni dans la sauvegarde',

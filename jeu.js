@@ -1695,10 +1695,21 @@ function declencherIncident(camp, tirages){
   const n = INCIDENT.batiments, T = tirages || Array.from({length:n}, () => Math.random());
   const pris = choisirIncident(candidatsIncident(camp), T, n);
   for(const b of pris) arretIncident(b, camp);
-  const noms = pris.map(b => b.def.nom).join(', ');
-  notifier(camp, 'Incident du modèle (dérive ' + DERIVE.max + ') : laboratoire d’IA' + (pris.length ? ' et ' + noms : '') + ' à l’arrêt ' + INCIDENT.duree + ' s, attaques coupées. Dérive ramenée à ' + DERIVE.retour + ' ensuite.', 'alerte');
-  for(const id of campsEnJeu()) if(id !== camp) notifier(id, 'Incident chez ' + nomAttaquant(camp) + ' : son modèle d’IA a dérivé, son laboratoire et ' + pris.length + ' bâtiment' + (pris.length > 1 ? 's' : '') + ' à l’arrêt ' + INCIDENT.duree + ' s.');
+  const t = textesIncident(nomAttaquant(camp), !!lab, pris.map(b => b.def.nom));
+  notifier(camp, t.soi, 'alerte');
+  for(const id of campsEnJeu()) if(id !== camp) notifier(id, t.autres);
   return pris;
+}
+// Textes des alertes de l'incident (fonction pure) : soi pour le camp touché, autres pour les autres camps (qui
+// n'apprennent pas quels bâtiments). labo : le camp a un laboratoire ; noms : bâtiments arrêtés en plus. Relecture du
+// 11 décembre 2026 : plus de « laboratoire » quand il n'y en a pas, plus de « 0 bâtiment ».
+function textesIncident(nomCamp, labo, noms){
+  const d = INCIDENT.duree, n = noms.length;
+  const liste = (labo ? 'laboratoire d’IA' + (n ? ' et ' : '') : '') + noms.join(', ');
+  const soi = 'Incident du modèle (dérive ' + DERIVE.max + ') : ' + (liste ? liste + ' à l’arrêt ' + d + ' s, attaques coupées.' : 'attaques coupées ' + d + ' s.') + ' Dérive ramenée à ' + DERIVE.retour + ' ensuite.';
+  const quoi = [labo ? 'son laboratoire' : '', n ? n + ' bâtiment' + (n > 1 ? 's' : '') : ''].filter(Boolean).join(' et ');
+  const autres = 'Incident chez ' + nomCamp + ' : son modèle d’IA a dérivé, ' + (quoi ? quoi + ' à l’arrêt ' + d + ' s.' : 'ses attaques sont coupées ' + d + ' s.');
+  return {soi, autres};
 }
 // Pas de jeu d'un camp (appelé par majCalcul) : hausse due au modèle en service, déclenchement et fin de l'incident.
 function majDerive(camp, B, dt){
@@ -3913,6 +3924,7 @@ function empechementTirGalerie(b, x, y, x2, y2){
   if(!estGalerie(b) || b.mort) return 'Ce bâtiment ne tire pas.';
   if(!galeriesActives()) return MOTIF_SANS_GALERIES;
   if(b.enCours) return 'La galerie est encore en construction.';
+  if(b.arret && b.arret.incident) return 'La galerie est à l’arrêt (incident du modèle).';   // lot IA 4 (relecture)
   if(b.arret) return 'La galerie est à l’arrêt (black-out).';   // lot IA 3
   if(b.gal.t0 !== null) return 'Tir déjà en cours.';
   // (Lot B, 21 novembre 2026 : un missile lourd prêt suffit aussi ; « tirer » tire ce que la galerie contient.)

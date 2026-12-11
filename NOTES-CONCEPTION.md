@@ -2038,8 +2038,8 @@ bas) ; l’écran n’a pas été revu après les corrections de la relecture (e
 la fenêtre « Sauvegarder » de l’écran avec un garde-fou ou un incident en cours (la sauvegarde est vérifiée
 par la suite) ; les autres suites (galeries, défense, brouillard, satellites, confort, règles, immeubles, pompes, en
 ligne : seules des fonctions du réglage « Bâtiments d’IA » ont changé, et `tuer` seulement réglage coché) ; les
-cinq autres empreintes de référence de la v60 ; **l’équilibrage** (aucun chiffre n’a été joué) ; **la relecture
-par Fable 5.2 n’a pas été faite** (à lancer si le propriétaire le souhaite).
+cinq autres empreintes de référence de la v60 ; **l’équilibrage** (aucun chiffre n’a été joué). (La relecture
+par Fable 5.2 a été faite ensuite : voir plus bas.)
 
 **Limites** : l’ordinateur n’a ni laboratoire ni dérive (lot IA 6) ; les captures du guide datent de la v63 (pas de
 « Dérive » dans le cartouche des images) ; un bâtiment arrêté par un incident est refusé à une attaque ennemie avec
@@ -2073,6 +2073,35 @@ quel) ; les sauvegardes v65 s’affichent « ancienne version » (règle habitue
    n’apprennent pas lesquels).
 9. **Affichage** : indicateur « Dérive » dans le cartouche (plutôt qu’une barre de jauge) ; orange à partir de 60,
    rouge à partir de 85 ; bouton « Garde-fou N » placé juste après la recherche.
+
+**Relecture par Fable 5.2** (11 décembre 2026, en lecture seule, sur l’accord du propriétaire) : « rien de sérieux ».
+Trois défauts certains, confirmés à la lecture du code puis **corrigés sur l’accord du propriétaire** (« Oui,
+corriger ») :
+1. **Sauvegarde** : un arrêt d’incident plus long que l’incident restant de son camp était accepté (fichier modifié
+   à la main seulement : en jeu, les deux sont posés ensemble et décomptés du même pas). Le bâtiment serait resté
+   arrêté après l’incident, et toute sauvegarde suivante aurait été refusée. Refusé maintenant (« effet d’attaque
+   illisible ») ; une valeur d’incident elle-même illisible reste signalée par le contrôle du camp.
+2. **Galerie ouverte** tirée par l’incident : refermée, son refus de tir disait « à l’arrêt (black-out) ». Il dit
+   maintenant « La galerie est à l’arrêt (incident du modèle). » (ligne ajoutée avant celle du lot 3, inchangée).
+3. **Textes des alertes de l’incident** (nouvelle fonction pure `textesIncident`) : plus de « laboratoire » quand le
+   camp n’en a pas, plus de « 0 bâtiment » ; sans rien à arrêter : « attaques coupées 40 s » / « ses attaques sont
+   coupées 40 s ». Les textes du cas habituel sont identiques.
+
+Essais : **4 attentes ajoutées** (textes dans les quatre cas ; galerie ouverte candidate puis refus de tir, avec un
+témoin black-out ; témoin d’une sauvegarde à incident et arrêts de 30 s acceptée ; refus d’un arrêt de 40 s pour un
+incident de 1 s), aucune attente changée. `testerBatimentsIA()` : **305 / 305** à Port-Calmes, **304 / 304** sur la
+Couronne de Varenne et sur les Gorges de Varsèche ; duel réglage décoché **`e396da9d`** ; `testerSauvegarde()` **33**,
+0 échec (version des fichiers 67, montée entre-temps par une autre session pour les collecteurs et les missiles).
+
+**Laissé tel quel, à décider (surtout au lot IA 6, quand l’ordinateur aura un laboratoire)** :
+- Une attaque qui porte la jauge à 100 est payée, coupée un vingtième de seconde plus tard, et **sa cible gagne 90 s
+  de protection** (conséquence du choix 5, non écrite jusqu’ici).
+- Une vraie panne de courant survenue pendant un incident n’est jamais annoncée.
+- Une pompe ou un immeuble arrêté par l’incident puis capturé reçoit la protection de 90 s du changement de camp.
+- Infobulle du modèle : « incident du modèle » même si le laboratoire est en fait sous un black-out ennemi.
+- Essais faibles relevés : « rien pour l’ordinateur » ne prouve rien (l’ordinateur y est en G1) ; la fin de
+  l’incident est forcée à 0,04 s, jamais 40 s réelles ; quelques scènes atteignent 100 sans tirages fixés (stables, car
+  elles ne comptent que des nombres).
 
 ### Lot IA 3 : attaques et défenses des modèles (9 décembre 2026, `?v=65`, publiée le 10 décembre 2026)
 

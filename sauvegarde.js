@@ -286,6 +286,10 @@ const Sauvegarde = (() => {
         if(inc){
           const Cb = r.camps[e.camp];
           if(A.incident !== true || typeof A.reste !== 'number' || !(A.reste > 0) || A.reste > INCIDENT.duree || A.par !== e.camp || !obj(Cb) || Cb.incident === undefined) throw new Error('effet d’attaque illisible');
+          // (Relecture du 11 décembre 2026 : l'arrêt ne dure pas plus que l'incident de son camp ; en jeu, les deux sont
+          // posés ensemble et décomptés du même pas. Une valeur d'incident elle-même illisible est laissée au contrôle
+          // du camp, qui le dit.)
+          if(typeof Cb.incident === 'number' && Cb.incident > 0 && Cb.incident <= INCIDENT.duree && A.reste > Cb.incident + 1e-6) throw new Error('effet d’attaque illisible');
         }
         else if(typeof E.reste !== 'number' || !(E.reste > 0) || E.reste > max || !campConnu(E.par) || E.par === e.camp) throw new Error('effet d’attaque illisible');
         if(T !== undefined && !ATTAQUES.controle.types.includes(e.type)) throw new Error('effet d’attaque illisible');
