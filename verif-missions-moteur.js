@@ -9977,6 +9977,10 @@ function testerBatimentsIA(){
         const r = attP('J', S.lJ, 'blackout', cas); return r.ok === true && cas.arret ? cas.arret.reste : String(r.motif); };
       window.productionCentrale = b => prod[b.camp] !== undefined ? prod[b.camp] : 20;
       window.notifier = (camp, texte, genre) => { if(ecoute) vus.push([camp, texte, genre]); return a12.notifier(camp, texte, genre); };
+      // (Lot IA 4 : la dérive des modèles est neutralisée pendant cette section, qui lance de nombreuses attaques sur
+      // les mêmes scènes : mesuré le 11 décembre 2026, elle y montait jusqu'à 91 ; à 100, un incident tirerait au
+      // hasard des bâtiments à arrêter. La dérive a ses propres essais, section 13.)
+      const f12 = window.facteurDerive; window.facteurDerive = () => 0;
       try {
         // --- 12.1 Chiffres de la table ---
         { const A = ATTAQUES, D = DEFENSES_MODELE;
@@ -10494,6 +10498,7 @@ function testerBatimentsIA(){
       } catch(e){ verdict('section 12 (lot IA 3) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
       finally {
         window.productionCentrale = a12.prodC; window.notifier = a12.notifier; REGLES_COLLECTE.places = a12.places;
+        window.facteurDerive = f12;   // (lot IA 4)
         optionCalcul = a12.opt; optionBrouillard = a12.brou; optionGaleries = a12.gal; modeReseau = a12.mr; mode = a12.mode;
       }
       // Contrôles rejoués par les mutations (déclarés ici : ils se servent de la scène M12 et des aides du bloc).
@@ -10727,7 +10732,7 @@ function testerBatimentsIA(){
             verdict('lot IA 4, partie sans le réglage : la sauvegarde intacte est acceptée ; une dérive ou des garde-fous glissés sur un camp sont refusés (« sans le réglage » avec un stock de données, « dérive illisible » sans)',
               tS.split(P.J).length === 2 && e0 === null && /sans le réglage/.test(e1 || '') && /sans le réglage/.test(e2 || '') && /dérive illisible/.test(e3 || ''), [e0, e1, e2, e3]);
             optionCalcul = false; reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true; } }
-        { const S = scene(3, 1), C = camps.J; pose('usine', 'J'); pose('caserne', 'J'); avancer(1); calme('J');
+        { const S = scene(3, 1), C = camps.J; pose('usine', 'J'); pose('caserne', 'J'); const bkJ = pose('bunker', 'J'); avancer(1); calme('J');
           const pris = declencherIncident('J', [0, 0]), ids = pris.map(b => b.id).concat([S.lJ.id]);
           const sv = Sauvegarde.capturer('incident'), texte = JSON.stringify(sv), etat = JSON.stringify(sv.etat);
           const E = id => ents.find(e => e.id === id), INC = '"incident":40', ARR = '"arret":{"reste":40,"par":"J","incident":true}';
@@ -10749,7 +10754,14 @@ function testerBatimentsIA(){
           refus('arrêt d’incident dont la marque n’est pas « true »', texte.replace(ARR, '"arret":{"reste":40,"par":"J","incident":"oui"}'), mA);
           refus('arrêt d’incident démesuré (40,5 s)', texte.replace(ARR, '"arret":{"reste":40.5,"par":"J","incident":true}'), mA);
           refus('arrêt d’incident sans incident en cours au camp', sansInc, mA);
-          refus('arrêt par son propre camp sans la marque d’incident', texte.replace(ARR, '"arret":{"reste":40,"par":"J"}'), mA); }
+          refus('arrêt par son propre camp sans la marque d’incident', texte.replace(ARR, '"arret":{"reste":40,"par":"J"}'), mA);
+          // Défense retournée qui porterait la marque d'incident (l'incident arrête, il ne retourne pas) ; témoin : la même
+          // défense retournée sans la marque est acceptée.
+          { const pBk = '"id":' + bkJ.id + ',"est":"batiment",', dans = champ => texte.replace(pBk, pBk + champ + ',');
+            let e0 = null; try { Sauvegarde.restaurer(JSON.parse(dans('"retournee":{"reste":5,"par":"I"}'))); enJeu = true; } catch(x){ e0 = x.message; }
+            verdict('lot IA 4, témoin : une défense du camp retournée par l’ordinateur, sans marque d’incident, est acceptée pendant l’incident', texte.split(pBk).length === 2 && !bkJ.arret && e0 === null, e0);
+            reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(texte)); enJeu = true;
+            refus('défense retournée marquée « incident »', dans('"retournee":{"reste":5,"par":"I","incident":true}'), mA); } }
         // --- 13.10 Jamais en ligne, jamais sans le réglage, rien d'écrit sans dérive ---
         { const S = scene(1, null), lJ = S.lJ, C = camps.J; avancer(5); const t = JSON.stringify(Sauvegarde.capturer('calme').etat);
           verdict('lot IA 4, partie sans dérive (modèle G1, aucune attaque, aucun garde-fou) : aucun champ du lot (« derive », « gardeFous », « incident », « gardeFou ») ni dans le jeu ni dans la sauvegarde',
@@ -10788,7 +10800,7 @@ function testerBatimentsIA(){
           mut('pas d’incident à 100', 'majDerive', [['if(deriveDe(camp) >= DERIVE.max) declencherIncident(camp);', '']], ctrlIncident);
           mut('jauge non ramenée à 50', 'majDerive', [['C.derive = DERIVE.retour;', '']], ctrlRetour);
           mut('QG arrêté par l’incident', 'candidatsIncident', [[" || b.type === 'qg'", '']], ctrlCandidats);
-          mut('incident levé par la parade physique', 'majAttaques', [['if(E.incident){', 'if(false){']], ctrlTient);
+          mut('incident levé par la parade physique', 'majAttaques', [['if(b.arret && b.arret.incident){', 'if(false){']], ctrlTient);
           mut('attaques permises pendant l’incident', 'empechementAttaque', [["if(incidentEnCours(b.camp)) return 'Incident du modèle : attaques coupées encore ' + secondesModele(camps[b.camp].incident) + ' s.';", '']], ctrlCoupees);
           mut('Redémarrer lève l’incident', 'empechementDefenseModele', [['if(cle === \'redemarrer\' && cible && cible.camp === b.camp && cible.arret && cible.arret.incident) return MOTIF_INCIDENT_REDEMARRER;', '']], ctrlRedemarrer);
           mut('garde-fou qui avance laboratoire à l’arrêt', 'avancerGardeFou', [['|| !B.servis.has(b.id)', '']], ctrlPauseGF);

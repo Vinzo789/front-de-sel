@@ -289,6 +289,7 @@ const Sauvegarde = (() => {
         }
         else if(typeof E.reste !== 'number' || !(E.reste > 0) || E.reste > max || !campConnu(E.par) || E.par === e.camp) throw new Error('effet d’attaque illisible');
         if(T !== undefined && !ATTAQUES.controle.types.includes(e.type)) throw new Error('effet d’attaque illisible');
+        if(T !== undefined && obj(T) && T.incident !== undefined) throw new Error('effet d’attaque illisible');   // (lot IA 4 : un incident n'arrête, il ne retourne pas)
       }
       if(e.protege !== undefined && (e.est !== 'batiment' || typeof e.protege !== 'number' || !(e.protege > 0)
         || e.protege > Math.max(ATTAQUES.vol.duree, ATTAQUES.brouillage.duree)*PARE_FEU.deux + PROTECTION_ATTAQUE)) throw new Error('protection illisible');

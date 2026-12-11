@@ -1518,7 +1518,7 @@ function majAttaques(dt){
     if(!E) continue;
     E.reste -= dt;
     // (Lot IA 4 : arrêt dû à un incident du modèle de son propre camp ; ni parade physique ni protection ensuite.)
-    if(E.incident){ if(!(E.reste > 1e-9)){ delete b.arret; b.cible = null; } continue; }
+    if(b.arret && b.arret.incident){ if(!(E.reste > 1e-9)){ delete b.arret; b.cible = null; } continue; }
     const coupe = hors(E.par);
     if(E.reste > 1e-9 && !coupe) continue;
     if(coupe) perdus[E.par] = true;
@@ -1900,6 +1900,7 @@ function souvenirDe(b){
   if(b.sat) s.sat = {stock:0, fab:0, fabT:0};   // un souvenir ne dit rien des satellites de l'adversaire
   if(b.recherche) s.recherche = null;           // ni de sa recherche (lot IA 2)
   delete s.arret; delete s.retournee; delete s.protege;   // ni des attaques qu'il subissait (lot IA 3)
+  delete s.gardeFou;                                      // ni de son garde-fou en cours (lot IA 4)
   return s;
 }
 // Met à jour la mémoire de l'équipe de V : copie rafraîchie de chaque bâtiment adverse vu ; souvenir retiré quand le
