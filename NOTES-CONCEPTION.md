@@ -1922,7 +1922,7 @@ possibilités, usages des bâtiments et interactions, téléchargeable depuis le
 **Règle « centres de données sans laboratoire »** : absente du code lors des deux premiers commits du guide (v62) ;
 ajoutée ensuite en v63 (voir « Règle du laboratoire » ci-dessous), et le guide refait avec elle.
 
-### Lot IA 4 : dérive des modèles et garde-fous (11 décembre 2026, `?v=66`, jamais publiée)
+### Lot IA 4 : dérive des modèles et garde-fous (11 décembre 2026, `?v=66`, publiée le 11 décembre 2026 avec la v67)
 
 Quatrième lot des « bâtiments d’IA » (synthèse § 3), sur l’accord du propriétaire (« On peut lancer le lot suivant,
 sans publier »). Toujours **hors ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. **Pas la
@@ -3986,7 +3986,7 @@ portable. Pendant les essais, `r3d-scene.js`, en cours de modification par un
 autre agent, affichait l'avertissement « U_SOLEIL_SOL is not defined » au
 préchauffage : à revérifier une fois ce fichier terminé.
 
-## Collecteurs bloqués devant le dépôt (11 décembre 2026, v67, non publié)
+## Collecteurs bloqués devant le dépôt (11 décembre 2026, v67, publié le 11 décembre 2026)
 
 Le propriétaire signalait des collecteurs « qui restent immobiles » et « se bousculent ».
 
@@ -4012,7 +4012,7 @@ Le propriétaire signalait des collecteurs « qui restent immobiles » et « se 
 - `testerSauvegarde` : 33 réussis. Les deux champs ajoutés à l'ordre de récolte (`bd`, `bt`) sont facultatifs : une
   sauvegarde plus ancienne se charge et les crée au premier pas.
 
-## Karsk : deux missiles, deux cibles, une ouverture (11 décembre 2026, v67, non publié)
+## Karsk : deux missiles, deux cibles, une ouverture (11 décembre 2026, v67, publié le 11 décembre 2026)
 
 Demande du propriétaire : « que le joueur puisse tirer ces missiles séparément ». Choix du propriétaire parmi trois
 propositions : **« Deux cibles, une ouverture »** (une seule ouverture, 19,5 s de vulnérabilité, un point d'impact par
@@ -4045,7 +4045,7 @@ missile).
   sur la première cible, cercle en pointillés sous la souris, message « Cible du second missile ». Non vu : le tir
   lui-même à l'écran, ni l'écran 1280 × 720.
 
-## Pouvoirs plus chers et plus lents (11 décembre 2026, v67)
+## Pouvoirs plus chers et plus lents (11 décembre 2026, v67, publié le 11 décembre 2026)
 
 Demande du propriétaire : « les deux pouvoirs des deux camps demandent le double de point et on triple le temps
 d'attente avant utilisation ». Compris comme : coût en points de commandement × 2 et recharge (temps entre deux
