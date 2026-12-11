@@ -1954,7 +1954,8 @@ ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. L
   laboratoire à l’arrêt (génération en service 0). Cocher demande la génération **acquise** (`empechementDelegue`) ;
   décocher est toujours permis et lève les marques du délégué. Un délégué ne prend que des unités **sans ordre**
   (`librePourDelegue`) ; tout ordre du joueur sur une unité lève sa marque (`lacherDelegues`, une ligne dans
-  `appliquerOrdre`), « Arrêt » compris (un collecteur garé n’est plus touché). Rien n’est dépensé ; pas de dérive en
+  `appliquerOrdre`), « Arrêt » compris. **Mais** après « Arrêt », une unité est de nouveau sans ordre : un délégué
+  peut la reprendre au créneau suivant (une demi-seconde), sauf un collecteur, qui reste garé et n’est plus touché. Rien n’est dépensé ; pas de dérive en
   plus ; aucun tirage au hasard (réflexion par créneaux de 0,5 s, `majDelegues`, appelée à la fin de `majCalcul`).
 - **Marques** : une unité prise par un délégué porte `delegue` {de, genre, ordre, x, y, t, reprise?} : le délégué,
   ce qu’il fait (abri, passage, reparer, esquive, repli, defense, retour), l’ordre qu’il a donné (le même objet que
@@ -1973,10 +1974,18 @@ ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. L
   réduite (`dessinerReperesMinicarte`). Menu : le texte de la case « Bâtiments d’IA » annonce les délégués (« Cinq
   premiers lots »).
 
+**Relecture avant de rendre** (conseiller, 11 décembre 2026), deux défauts du lot corrigés, avec un essai chacun :
+- un repère de plus de 60 s restait sur la carte quand la lecture de la carte était coupée (incident, courant,
+  laboratoire à l’arrêt), et la sauvegarde aurait alors été refusée à la relecture (« lecture de la carte
+  illisible ») : les repères périmés sont maintenant effacés à chaque créneau, délégué actif ou non (`majDelegues`) ;
+- une unité renvoyée après 45 s de repli, toujours sous 30 %, repartait aussitôt vers le réparateur : elle rentre
+  maintenant d’abord (`delegueTactique`, une ligne) ; arrivée, elle peut repartir si elle est toujours très abîmée.
+- Le comportement après « Arrêt » (point 4 ci-dessous) a été décrit correctement dans le guide et ces notes.
+
 **Vérifié** (11 décembre 2026, navigateur intégré, serveur local sans cache du port 8768, pages neuves, `?v=68`) :
 - Avant d’écrire les essais, la suite **inchangée** a été rejouée sur le moteur modifié : **315 / 315** à Port-Calmes.
-- `testerBatimentsIA()` : **373 / 373** à Port-Calmes (315 avant ce lot), **372 / 372** sur la Couronne de Varenne et
-  sur les Gorges de Varsèche (314 avant). **58 attentes ajoutées** (section 14), **aucune attente existante
+- `testerBatimentsIA()` : **375 / 375** à Port-Calmes (315 avant ce lot), **374 / 374** sur la Couronne de Varenne et
+  sur les Gorges de Varsèche (314 avant). **60 attentes ajoutées** (section 14, dont 2 après la relecture), **aucune attente existante
   modifiée** : chiffres ; fonctions pures ; cocher / décocher (générations, brouillard, refus, rien d’écrit tout
   décoché, jamais en ligne ni sans le réglage) ; quand un délégué agit (génération en service, laboratoire à l’arrêt,
   incident, ordinateur, brouillard) ; logistique (ouvrier qui répare, collecteur menacé qui rentre puis reprend,
@@ -1989,7 +1998,8 @@ ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. L
   lieu d’en service, pas de coupure pendant l’incident, carte sans brouillard, ordre du joueur contredit, ordre du
   joueur qui ne lâche pas l’unité, défense sans proportion, brouillard ignoré, collecteur qui ne reprend pas, blessé
   qui ne revient pas à 80 %, zone sans la portée réelle des impacts, alerte sans pause, repère gardé sur une position
-  revue, décocher qui garde les marques).
+  revue, décocher qui garde les marques). Les deux essais ajoutés après la relecture échouent bien avec l’ancien
+  code (remis à part le temps d’un passage : 373 / 375, exactement ces deux-là, dont « lecture de la carte illisible »).
 - Réglage décoché : duel de référence **`30e17252`** identique (germe 4242, 300 s) ; `testerSauvegarde()` **33
   réussis** ; `testerCollecteurs()` **14 / 14** ; `testerDeuxCibles()` **18 / 18** (Port-Calmes).
 - À l’écran, partie réelle à Port-Calmes (`?calcul=1`, scène montée par script : deux centrales, laboratoire, G3) :
@@ -2019,8 +2029,11 @@ donne 80, puisque 0 compte comme « rien » : la zone évitée autour d’une fr
 2. **L’esquive ne vaut que pour les unités sans ordre** : une unité que vous déplacez traverse une zone annoncée
    si vous l’y envoyez.
 3. **Hélicoptères exclus du repli** (ils esquivent seulement au sol) ; les avions ne sont pris par aucun délégué.
-4. **Marques** : une unité prise garde la trace du délégué et de son point de départ ; tout ordre de votre part
-   la lâche, y compris « Arrêt ».
+4. **Marques et « Arrêt »** : une unité prise garde la trace du délégué et de son point de départ ; tout ordre de
+   votre part la lâche, y compris « Arrêt ». **Point à trancher** : après « Arrêt », une unité (autre qu’un
+   collecteur) redevient « sans ordre », et un délégué peut la reprendre une demi-seconde plus tard (par exemple un
+   défenseur que vous arrêtez repart vers l’intrus). **Recommandation** : qu’« Arrêt » tienne l’unité hors des
+   délégués un moment (par exemple 30 s), ou jusqu’à votre prochain ordre ; non programmé, en attente de votre choix.
 5. **Croix blanches** sur la carte réduite pour les repères, avec le nombre d’unités, de plus en plus pâles.
 6. **Les quatre cases remplacent la description** du laboratoire dans la fiche (faute de place ailleurs).
 7. **Seuils** repris d’Ultra (et quelques-uns ajoutés : 6 s d’abri au moins, 400 px pour reprendre, 1 400 px pour

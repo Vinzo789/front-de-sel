@@ -1985,6 +1985,9 @@ function majDelegues(dt){
     if(!deleguesDe(id)) continue;
     const C = camps[id];
     if(C.ia || C.elimine) continue;
+    // Repères de plus de DELEGUE.repere s effacés même quand la lecture de la carte ne tourne pas (incident, courant,
+    // laboratoire à l'arrêt) : la minicarte ne garde rien de périmé, et la sauvegarde reste lisible.
+    if(C.carte && C.carte.reperes.length) C.carte.reperes = C.carte.reperes.filter(r => temps - r.t <= DELEGUE.repere);
     const actifs = CLES_DELEGUES.filter(k => delegueActif(id, k));
     if(!actifs.length) continue;
     reflechirDelegues(id, actifs, dt);
@@ -2106,6 +2109,7 @@ function delegueTactique(camp, uns){
       if(u.pv >= u.pvMax*DELEGUE.reprisePv || temps - m.t > DELEGUE.repliMax) renvoyerDelegue(u);
       pris.add(u); continue;
     }
+    if(m && m.genre === 'retour') continue;   // repli fini (80 % ou 45 s) : il rentre, sans repartir aussitôt
     if(u.pv < u.pvMax*DELEGUE.repliPv && !u.def.aerien){
       const genre = u.def.forme === 'infanterie' ? 'infanterie' : 'vehicules';
       const rep = plusProche(u, reparateurs.filter(r => r.def.soigne === genre));

@@ -11208,10 +11208,16 @@ function testerBatimentsIA(){
           const m1 = mq(L), versA = L.ordre ? Math.hypot(L.ordre.x - A.x, L.ordre.y - A.y) : 0, mo = mq(op), oo = ord(op), O = L.delegue ? {x:L.delegue.x, y:L.delegue.y} : P0;
           L.pv = L.pvMax*0.85; avancer(0.6); const m2 = mq(L), vers0 = L.ordre ? Math.hypot(L.ordre.x - O.x, L.ordre.y - O.y) : -1;
           // Repli qui dure plus de 45 s : retour quand même.
-          L.pv = L.pvMax*0.2; delete L.delegue; L.ordre = null; L.chemin = null; L.x = O.x; L.y = O.y; avancer(0.6); const m3 = mq(L);
-          if(L.delegue){ L.delegue.t = temps - DELEGUE.repliMax - 1; L.delegue.x = L.x + 200; L.delegue.y = L.y; } avancer(0.6); const m4 = mq(L);
+          L.pv = L.pvMax*0.2; delete L.delegue; L.ordre = null; L.chemin = null; L.x = O.x; L.y = O.y;
+          { const pA = pointLibre(O.x + (O.x < LARG/2 ? 1 : -1)*600, O.y); A.x = pA.x; A.y = pA.y; A.ordre = null; A.cible = null; A.chemin = null; }   // atelier à 600 px (il soigne de lui-même les unités proches)
+          avancer(0.6); const m3 = mq(L);
+          if(L.delegue){ L.delegue.t = temps - DELEGUE.repliMax - 1; L.delegue.x = L.x + (L.x < LARG/2 ? 400 : -400); L.delegue.y = L.y; } avancer(0.6); const m4 = mq(L);
           verdict('lot IA 5, tactique : une unité sans ordre sous 30 % de ses PV va vers un réparateur adapté (véhicule : atelier) ; un fantassin sans mécanicien ni dépôt (Halden) reste ; à 80 % elle revient à sa place ; au-delà de 45 s de repli aussi',
-            m1 === 'repli' && versA < 140 && mo === null && oo === null && m2 === 'retour' && vers0 >= 0 && vers0 < 60 && m3 === 'repli' && m4 === 'retour', {m1, versA, mo, oo, m2, vers0, m3, m4}); }
+            m1 === 'repli' && versA < 140 && mo === null && oo === null && m2 === 'retour' && vers0 >= 0 && vers0 < 60 && m3 === 'repli' && m4 === 'retour', {m1, versA, mo, oo, m2, vers0, m3, m4});
+          // Relecture du 11 décembre 2026 : renvoyée après 45 s, toujours sous 30 %, elle rentre sans repartir aussitôt.
+          avancer(1); const m5 = mq(L), pv5 = L.pv/L.pvMax;
+          verdict('lot IA 5, tactique : une unité renvoyée après 45 s de repli, toujours sous 30 % de ses PV, rentre (marque « retour » 1 s plus tard), sans repartir aussitôt vers le réparateur',
+            m4 === 'retour' && pv5 < 0.3 && m5 === 'retour', {m4, m5, pv5}); }
         // --- 14.7 Défense (G3) ---
         { const S = sceneDefense([], 6); avancer(0.6); const t0 = engages(S).length;
           const loin = pt(S.us, 900, 500), P = unite('lynx', 'J', pt(S.us, -300, 0)); executerOrdre('J', {type:'droit', ids:[P.id], x:loin.x, y:loin.y}); const oj = P.ordre;
@@ -11259,6 +11265,14 @@ function testerBatimentsIA(){
             R.length >= 1 && nR === 3 && vuR === false && !r2 && !r4, {R, nR, vuR, r2, r4});
           optionBrouillard = false; const sans = delegueActif('J', 'carte');
           verdict('lot IA 5, lecture de la carte sans le brouillard : sans effet', sans === false, sans); }
+        // Relecture du 11 décembre 2026 : délégué coupé (incident), les repères de plus de 60 s sont effacés quand même,
+        // et la sauvegarde reste lisible.
+        { const S = sceneCarte(); avancer(0.6); const K = S.C.carte; S.C.derive = 100; S.C.incident = 20;
+          const r = {x:S.us.x, y:S.us.y, n:2, t:temps - DELEGUE.repere + 0.2}; K.reperes.push(r); const coupe = delegueActif('J', 'carte') === false;
+          avancer(1.5); const garde = S.C.carte.reperes.includes(r);
+          let err = null; try { Sauvegarde.restaurer(JSON.parse(JSON.stringify(Sauvegarde.capturer('vieux')))); enJeu = true; } catch(x){ err = x.message; }
+          verdict('lot IA 5, lecture de la carte coupée par un incident : un repère de plus de 60 s est effacé quand même ; la sauvegarde est relue sans erreur',
+            coupe && !garde && err === null, {coupe, garde, err}); }
         // --- 14.10 Sauvegarde et reprise, refus ---
         { const S = scene(3, ['logistique', 'tactique', 'defense', 'carte'], true), C = S.C; pose('usine', 'J'); avancer(0.5);
           C.carte = {alerteT:temps + 10, suivi:{}, reperes:[{x:500, y:400, n:2, t:temps}]};
