@@ -458,17 +458,19 @@ const FACTIONS = {
 };
 
 // ---------- Pouvoirs (points de commandement) ----------
+// (11 décembre 2026, décision du propriétaire : coûts doublés et recharges triplées pour les deux camps ; avant :
+// Frappe et Renforts 3 points, Essaim et Marteau 10 ; recharges 35, 45, 150 et 150 s.)
 const POUVOIRS = {
   halden:[
-    {cle:'frappe', nom:'Frappe de précision', cout:3, recharge:35, rayon:70, cible:true,
+    {cle:'frappe', nom:'Frappe de précision', cout:6, recharge:105, rayon:70, cible:true,
       desc:'Un missile guidé frappe une petite zone après une seconde.'},
-    {cle:'essaim', nom:'Essaim', cout:10, recharge:150, rayon:180, cible:true, super:true,
+    {cle:'essaim', nom:'Essaim', cout:20, recharge:450, rayon:180, cible:true, super:true,
       desc:'Super-arme : une nuée de micro-drones s’abat sur une large zone.'},
   ],
   karsk:[
-    {cle:'renforts', nom:'Renforts', cout:3, recharge:45, cible:false,
+    {cle:'renforts', nom:'Renforts', cout:6, recharge:135, cible:false,
       desc:'Cinq conscrits arrivent immédiatement au QG.'},
-    {cle:'marteau', nom:'Marteau', cout:10, recharge:150, rayon:220, cible:true, super:true,
+    {cle:'marteau', nom:'Marteau', cout:20, recharge:450, rayon:220, cible:true, super:true,
       desc:'Super-arme : barrage d’artillerie lourde sur une large zone.'},
   ],
   neutre:[],

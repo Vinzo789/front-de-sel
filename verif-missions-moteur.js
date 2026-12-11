@@ -3784,7 +3784,9 @@ function testerGaleries(quoi, numero){
       gK.gal.stock = 1;
       niveau('K', 'normal');
       ouvrirJusqua(gI, 0.5);
-      pouvoirsPrets('K', 3, {});
+      // (11 décembre 2026 : le prix de la Frappe lu dans POUVOIRS, 3 points jusque-là, 6 depuis les pouvoirs doublés ;
+      // la scène reste « juste le prix de la Frappe ».)
+      pouvoirsPrets('K', POUVOIRS.halden[0].cout, {});
       ecouter();
       riposteGalerieIA('K', camps.K, bats('K'));
       const jK = journalIA('K').slice(), prise = jK.find(l => l.quoi === 'ripostePouvoir');
@@ -3792,7 +3794,7 @@ function testerGaleries(quoi, numero){
       const deg = subi(gI, d => d.auteur && d.auteur.pouvoir);
       // Super-arme prête, 10 points, Frappe en recharge, cinq unités autour de la galerie (densité 7) : rien.
       for(let k = 0; k < 5; k++) unite('conscrit', 'I', gI.x + 60*Math.cos(k), gI.y + 60*Math.sin(k));
-      pouvoirsPrets('K', 10, {frappe:30});
+      pouvoirsPrets('K', POUVOIRS.halden[1].cout, {frappe:30});   // (prix de la super-arme : 10 points jusqu'au 11 décembre 2026, 20 depuis)
       riposteGalerieIA('K', camps.K, bats('K'));
       const superNormale = (camps.K.recharges.essaim || 0) > 0;
       // Même situation pour Difficile : la super-arme part sur la galerie.
@@ -9198,9 +9200,11 @@ function testerSatellites(){
       verdict('un camp éliminé garde sa place dans le décalage : les zones de son coéquipier ne sautent pas', JSON.stringify(zonesSatellites('A')) === JSON.stringify(Z) && Z.length === 3);
       camps.J.elimine = false; }
     // ---------- 9. L'ordinateur ne le construit pas ----------
+    // (11 décembre 2026 : référence 30e17252 depuis les pouvoirs à coûts doublés et recharges triplées, décision du
+    // propriétaire ; mesuré : avec les anciennes valeurs remises dans la page, le même duel redonne e396da9d.)
     { const r = avecGraine(4242, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'normal'}], 300); return {e:empreinteEtat().empreinte, lanceurs:ents.filter(e => e.type === 'lanceur').length, actif:brouillardActif()}; });
-      verdict('partie d’ordinateurs, brouillard coché : aucun lanceur construit' + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (e396da9d depuis les collecteurs du 3 décembre 2026 ; 7d442efb avant)' : ''),
-        r.actif === true && r.lanceurs === 0 && (CARTE.id !== 'portCalmes' || r.e === 'e396da9d'), r); }
+      verdict('partie d’ordinateurs, brouillard coché : aucun lanceur construit' + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (30e17252 depuis les pouvoirs du 11 décembre 2026 ; e396da9d depuis les collecteurs du 3 décembre 2026 ; 7d442efb avant)' : ''),
+        r.actif === true && r.lanceurs === 0 && (CARTE.id !== 'portCalmes' || r.e === '30e17252'), r); }
     // ---------- 10. Modèle 3D ----------
     if(window.R3D && R3D.Batiments && typeof R3D.Batiments.modele === 'function'){
       let err = null, m = null; try { m = R3D.Batiments.modele('lanceur', 'halden'); } catch(e){ err = e.message; }
@@ -9833,9 +9837,9 @@ function testerBatimentsIA(){
             attendu:campsEnJeu().map(id => attendu[id] || 0), generations:campsEnJeu().map(id => camps[id].generation), satellites:campsEnJeu().map(id => sourcesDonnees(id).satellites)}; });
       } finally { window.tuer = originaux.tuer; window.majCalcul = originaux.majCalcul; }
       verdict('partie d’ordinateurs, option cochée : aucun bâtiment d’IA construit, aucune génération, aucune donnée de bâtiment ni de satellite ; le stock de chaque camp vaut exactement 2 par unité ennemie détruite et 0,1 par seconde par pompe tenue (compte tenu à part)'
-        + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (e396da9d)' : ''),
+        + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (30e17252 depuis les pouvoirs du 11 décembre 2026 ; e396da9d avant)' : ''),
         r.actif === true && r.n === 0 && r.generations.every(g => g === 0) && r.satellites.every(s => s === 0) && r.donnees.every((d, i) => typeof d === 'number' && Math.abs(d - r.attendu[i]) < 1e-6)
-        && (CARTE.id !== 'portCalmes' || r.e === 'e396da9d'), r); }
+        && (CARTE.id !== 'portCalmes' || r.e === '30e17252'), r); }
     // ---------- 9 bis. Case cochée puis partie hébergée (10 décembre 2026, défaut trouvé à la revue de la v63) ----------
     // demarrerHote démarre (ou reprend) AVANT de poser modeReseau = 'hote' : la case du menu cochée, le stock de données
     // était créé en ligne et la sauvegarde de l'hôte refusée à la reprise. L'essai rejoue cet ordre à la main (pas de

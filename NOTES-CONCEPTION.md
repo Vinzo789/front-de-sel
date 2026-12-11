@@ -4044,3 +4044,39 @@ missile).
 - **Vu à l'écran** (navigateur intégré, `?verif`, partie Karsk à Port-Calmes) : après le premier clic, cercle plein
   sur la première cible, cercle en pointillés sous la souris, message « Cible du second missile ». Non vu : le tir
   lui-même à l'écran, ni l'écran 1280 × 720.
+
+## Pouvoirs plus chers et plus lents (11 décembre 2026, v67)
+
+Demande du propriétaire : « les deux pouvoirs des deux camps demandent le double de point et on triple le temps
+d'attente avant utilisation ». Compris comme : coût en points de commandement × 2 et recharge (temps entre deux
+utilisations) × 3, pour les quatre pouvoirs. Il n'y a pas d'attente au début de la partie : un pouvoir est prêt dès
+que le camp a assez de points (un point toutes les 45 s, plus les primes), ce qui n'a pas changé.
+
+| Pouvoir | Avant | Maintenant |
+|---|---|---|
+| Frappe de précision (Halden) | 3 points · 35 s | 6 points · 105 s |
+| Essaim (Halden, super-arme) | 10 points · 150 s | 20 points · 450 s |
+| Renforts (Karsk) | 3 points · 45 s | 6 points · 135 s |
+| Marteau (Karsk, super-arme) | 10 points · 150 s | 20 points · 450 s |
+
+- **Code** : la seule table `POUVOIRS` (`jeu.js`). L'ordinateur lit ses coûts et recharges dans cette table : il
+  s'adapte seul. Le jeu en ligne transmet les recharges en dixièmes de seconde sur 16 bits (450 s tient) ; la
+  sauvegarde ne borne pas les recharges des pouvoirs. Démonstration (F8) : 30 points, assez pour la super-arme.
+- **Guide** : tableau du § 9 mis à jour. Les captures d'écran montrent encore « 3 points » / « 10 points » sous les
+  boutons du haut (captures de la v63, non refaites).
+- **Essais modifiés à cause de ce changement** (à connaître) : l'empreinte attendue du duel de référence devient
+  **`30e17252`** dans `testerSatellites` et `testerBatimentsIA` (mesuré : avec les anciennes valeurs remises dans la
+  page, le même duel redonne exactement `e396da9d`) ; dans `testerGaleries`, la scène « riposte » donnait 3 et 10
+  points (les anciens prix) : elle lit maintenant les prix dans `POUVOIRS` (même scène : « juste le prix »).
+- **Résultats** (pages neuves, port 8768) : `testerSauvegarde` 33 ; `testerCollecteurs` 14 / 14 ; `testerDeuxCibles`
+  18 / 18 ; `testerConfort` 69 / 69 ; `testerBrouillard` 61 / 61 ; `testerRelectureBrouillard` 21 / 21 ; `testerFusee`
+  11 / 11 ; `testerSatellites` 29 / 29 (Port-Calmes et Couronne) ; `testerRegles` 28 / 28 (Couronne) ;
+  `avecGraine(7, testerGaleries)` 75 / 75 ; `avecGraine(7, testerDefense)` 84 / 84 ; `testerBatimentsIA` 315 / 315
+  (Port-Calmes), 314 / 314 (Couronne, Gorges).
+- **Échecs constatés, qui existaient déjà** (rejoués avec les anciens prix remis dans la page, et aussi avec la règle
+  des collecteurs bloqués neutralisée : mêmes résultats) : `testerGaleries('parties')` 10 / 15 et
+  `testerDefense('parties')` 3 / 6 (galeries ou batteries pas bâties à temps, parties finies plus tôt) ;
+  `testerUltra` Port-Calmes 2 / 3 et Gorges 3 / 4 (échecs déjà assumés plus haut). À Port-Calmes, le cas en échec
+  change avec les nouveaux prix : « UH(I)-D g2 galeries » (un va-et-vient) au lieu de « UU H(J) g1 ».
+- **Non remesuré** : les parties de référence n° 0 à 4 (elles changeront, l'ordinateur se servant des pouvoirs) ;
+  l'équilibre des camps avec ces prix (aucune partie jouée par une personne).
