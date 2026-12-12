@@ -1964,8 +1964,10 @@ Cahier `lot-ia-6-cahier.md` (dossier de notes des sessions) ; les douze recomman
   menace).
 - **Achats** (cahier § 2.2) : l’ordinateur n’achète une étape, et ne lance une attaque, que sur les réserves au-delà de
   ce que gardent les autres épargnes (collecteur, galerie, défense, projet lourd : `M.garde`, relevé par
-  `epargneModelesIA`). Armée en retard : il n’achète que les garde-fous (cahier : « armée pas en retard » à Difficile ;
-  appliqué aux trois niveaux, comme l’épargne d’avant).
+  `epargneModelesIA`). Porte « armée » du cahier (§ 2.1, « Quand », `IA_MODELES[…].armee`) : Difficile n’achète que
+  ses garde-fous quand son armée est en retard ; Ultra, quand il est menacé ; Normale, jamais bloquée. Quand
+  `economieIA` s’arrête faute de collecteur (aucune dépense permise), les bâtiments d’IA n’ont rien non plus pour
+  cette réflexion (`modelesBloquesIA`).
 - **Attaques** (`attaquesModelesIA`, une au plus par réflexion) : 1) parade, Black-out sur le laboratoire d’un camp
   qui nous attaque ; 2) en assaut (trois unités armées au moins à moins de 700 px d’un bâtiment ennemi connu) :
   Black-out de zone (trois bâtiments touchés au moins), prise de contrôle de la défense la plus proche de nos unités,
@@ -1999,22 +2001,25 @@ Cahier `lot-ia-6-cahier.md` (dossier de notes des sessions) ; les douze recomman
   règle que celle du joueur ; mutations « gel remis », « gel remis hors ligne » et « dérive de l’ordinateur de nouveau
   gelée » (en ligne).
 
-**Essais ajoutés** (`testerBatimentsIA` § 17, 46 attentes dont 15 mutations, après la relecture de Fable 5.2) : porte du réglage ; Facile ; programme
+**Essais ajoutés** (`testerBatimentsIA` § 17, 54 attentes dont 20 mutations, après la relecture de Fable 5.2) : porte du réglage ; Facile ; programme
 complet à Difficile et à Normale avec le vrai courant des centrales ; centrale près de l’eau ; garde-fou au seuil et
 avant G3 (premier garde-fou posé avant la recherche de G3) ; centrale détruite rebâtie quand le garde-fou dû manque de
 données ; centrale perdue rebâtie le programme fini ; usine détruite (aucune centrale commandée, rien d’épargné) ;
-épargne (rythme, borne, rien pendant un chantier ni en retard) ; achats au-delà des autres épargnes ; partie de 600 s
+épargne (rythme, borne, rien pendant un chantier, en retard ou sans les données) ; achats et attaques au-delà des
+autres épargnes ; porte « armée » par niveau (Difficile bloqué sauf garde-fou, Normale non) ; partie de 600 s
 réglage décoché identique à la même partie sans les fonctions du lot ; plafond de dérive ; une scène par attaque (cible,
 y compris celles du vol et de la zone, prix, recharge, dérive, alerte propre à l’attaque) ; zone de l’ordinateur
 aveugle identique à celle du voyant ; parade ;
 ordinateur aveugle (rien sur ce qu’il ne voit pas ; réflexion sur le vrai tableau) ; rythme ; « Redémarrer » (délai,
 jamais un arrêt d’incident) ; « Couper un vol » (délai, minerai rendu) ; sauvegarde en pleine attaque et en plein
 garde-fou, et dix sauvegardes abîmées refusées ; trêve (défense retournée comprise) ; infobulle ; partie de 900 s
-réglage coché, vraies centrales, jouée deux fois (une centrale et un laboratoire au moins, aucune erreur, réserves jamais négatives, triche 0, aucun ordre refusé par l’un ou l’autre
+réglage coché, vraies centrales, jouée deux fois (une centrale et un laboratoire au moins, autres épargnes recalculées
+avant chaque réflexion des bâtiments d’IA, aucune erreur, réserves jamais négatives, triche 0, aucun ordre refusé par l’un ou l’autre
 ordinateur, même empreinte).
 Mutations : porte retirée, Facile non exclu, second laboratoire voulu, plafond de Normale relevé à G3, seuil de dérive
 ignoré, garde-fou attendu sans ses données, courant de l’acquis non contrôlé, condition du bâtiment ignorée, épargne
-pendant un chantier, autres épargnes ignorées, porte du lot ouverte réglage décoché, plafond de dérive retiré, assaut
+pendant un chantier, épargne sans les données, autres épargnes ignorées (achats, attaques), armée en retard ignorée à
+l’achat, armée en retard pour tous les niveaux, trêve sans arrêt des effets, porte du lot ouverte réglage décoché, plafond de dérive retiré, assaut
 jamais reconnu, bâtiments d’IA pendant la réflexion aveugle, arrêt d’incident redémarré.
 
 **Outils** : `partieOrdinateurs` compte maintenant les recherches, garde-fous, attaques et défenses de modèle (minerai
@@ -2032,8 +2037,8 @@ réglage coché. `modelesIA` ajoutée aux listes `FONCTIONS_ORDRES_*` des outils
   `testerGaleries('parties')` 10 / 15, `testerDefense('parties')` 3 / 6 (échecs connus d’avant ce lot, inchangés) ;
   `testerEscarmouche` sans erreur. Non rejouées : les autres suites en ligne (le réglage y est décoché : `modelesIA` et
   l’épargne ne font rien).
-- **Après la relecture de Fable 5.2** (même jour, pages neuves `?v=70j`) : `testerBatimentsIA()` **431 / 431** à
-  Port-Calmes, **430 / 430** sur la Couronne et les Gorges ; en ligne **42 / 42** ; `testerSauvegarde` 33 ;
+- **Après la relecture de Fable 5.2** (même jour, pages neuves `?v=70n`) : `testerBatimentsIA()` **439 / 439** à
+  Port-Calmes, **438 / 438** sur la Couronne et les Gorges ; en ligne **42 / 42** ; `testerSauvegarde` 33 ;
   collecteurs, deux cibles, satellites inchangés ; Ultra 2 / 3, galeries 10 / 15, défense 3 / 6 (échecs connus) ;
   escarmouche sans erreur ; duel décoché **`30e17252`**.
 
@@ -2072,22 +2077,27 @@ tout ») : aucun défaut bloquant, sept points corrigés :
 bloquée) ; 3. épargne retenue pour une étape que l'argent ne débloque pas ; 4. achats et attaques sans tenir compte des
 autres épargnes (cahier § 2.2) ; 5. la partie entière du § 17 jouait avec un courant fixe, sans vraies centrales ;
 6. pas de partie décochée au-delà de 420 s ; 7. essais trop lâches (cibles du vol et de la zone, alerte, aveugle contre
-voyant, garde-fou avant G3, trêve, sauvegardes). Mineurs : commentaire de `PHRASE_CALCUL_SALON` et note des chiffres
+voyant, garde-fou avant G3, trêve, sauvegardes). Trouvé en corrigeant : quand `economieIA` s’arrêtait faute de
+collecteur, les bâtiments d’IA achetaient sur une garde périmée (vu par la partie entière, 46 réflexions) : corrigé.
+Mineurs : commentaire de `PHRASE_CALCUL_SALON` et note des chiffres
 remis à jour. Non corrigés (notés) : placement d'une centrale par l'ordinateur aveugle (`emplacementVu` non consulté ;
 l'ordre peut alors être refusé par la règle, et l'ordinateur réessayer) ; recherche de la place près de l'eau sommaire ; l'interrupteur
 d'essai `sansModeles` est sauvegardé tel quel (posé par les outils de mesure seulement) ; écarts de moment avec le
 cahier (Normale à 480 s plutôt qu'« après le plan de base » ; Ultra ne vérifie pas `S.domine`) ; le brouillage
-n'est calé que sur l'assaut.
+n'est calé que sur l'assaut. Essais non écrits : mutations de la parade, de l'ordre de priorité de « Redémarrer », de
+`productionSeule` et du rythme de Normale et d'Ultra ; sauvegarde d'un camp inconnu dans `etatsIA` ;
+`modelesBloquesIA` n'a pas de mutation propre (la partie entière échoue sans elle).
 
-**Mesures en miroir rejouées après les corrections** (même série de 90 parties, `?v=70k`, compte fait par un script) :
+**Mesures en miroir rejouées après les corrections** (même série de 90 parties, `?v=70k` puis `?v=70p` après la porte
+« armée » par niveau et `modelesBloquesIA` : chiffres identiques ; compte fait par un script) :
 - **Victoires** du camp avec modèles : **30 / 60 (50 %)** (Port-Calmes 10 / 20, Gorges 8 / 20, Couronne 12 / 20) :
   l'objectif « au moins la moitié » est tout juste atteint.
 - **Laboratoire** dans 11 parties sur 60 (Couronne 7, Port-Calmes 2, Gorges 2), entre 551 et 789 s ; G2 deux fois,
   jamais G3 ; 14 attaques en tout ; dans les parties de 900 s où le camp avec modèles mène : **7 / 13** (objectif
   « trois quarts » pas tenu).
 - Aucune erreur, réserves jamais négatives, triche 0, aucun incident. Bases finies avant 900 s : 19 / 30, comme avant.
-- Le laboratoire est plus rare qu'avant les corrections : l'ordinateur n'achète plus sur l'argent des autres épargnes
-  ni quand son armée est en retard. Les duels restent trop courts pour que les modèles comptent.
+- Le nombre total de laboratoires n'avait pas été compté avant les corrections : pas de comparaison possible. Les
+  duels restent trop courts pour que les modèles comptent.
 
 **Non fait / limites** :
 - Les chiffres d’`IA_MODELES` ne sont pas réglés : réglage à décider avec le propriétaire, au vu des mesures
