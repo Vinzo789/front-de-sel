@@ -11737,7 +11737,7 @@ function testerBatimentsIA(){
     // une partie entière de 900 s réglage coché (l'inverse de la section 9), jouée deux fois (déterminisme).
     { const a17 = {opt:optionCalcul, brou:optionBrouillard, mr:modeReseau, aveugle:BROUILLARD.iaAveugle, prodC:window.productionCentrale, notifier:window.notifier,
         executerOrdre:window.executerOrdre, modelesIA:window.modelesIA, reglagesModelesIA:window.reglagesModelesIA, etapeModelesIA:window.etapeModelesIA,
-        defensesModelesIA:window.defensesModelesIA, attaquesModelesIA:window.attaquesModelesIA, majIACamp:window.majIACamp, majDerive:window.majDerive};
+        defensesModelesIA:window.defensesModelesIA, attaquesModelesIA:window.attaquesModelesIA, majIACamp:window.majIACamp, majDerive:window.majDerive, epargneModelesIA:window.epargneModelesIA};
       const typeCol = Object.keys(UNITES).find(t => UNITES[t].collecteur), typeOuv = Object.keys(UNITES).find(t => UNITES[t].ouvrier && !UNITES[t].arme);
       const ordres = [], dits = [];
       window.executerOrdre = function(camp, o){ const r = a17.executerOrdre.apply(this, arguments);
@@ -11806,11 +11806,12 @@ function testerBatimentsIA(){
           const B = bilanElectricite('I'), n = t => ents.filter(e => e.camp === 'I' && !e.mort && e.type === t).length;
           return {bats, construits:de('construire').map(o => o.bat), recherches:de('rechercherModele').length, gf:de('gardeFou').length, refus:refuses().length, gen:camps.I.generation,
             service:generationEnService('I'), centrales:n('centrale'), labos:n('laboratoire'), centres:n('centreDonnees'), demande:B.demande, produit:B.produit,
-            gfAvantG3:(() => { const r = ordres.filter(o => o.ok && (o.type === 'gardeFou' || o.type === 'rechercherModele')).map(o => o.type); return r.indexOf('gardeFou') >= 0 && r.indexOf('gardeFou') < 2 + r.indexOf('rechercherModele'); })()}; };
+            gfAvantG3:(() => { const r = ordres.filter(o => o.ok && (o.type === 'gardeFou' || o.type === 'rechercherModele')).map(o => o.type); let k = 0, i3 = -1;
+              r.forEach((t, i) => { if(t === 'rechercherModele' && ++k === 3) i3 = i; }); const i0 = r.indexOf('gardeFou'); return i0 >= 0 && i3 > i0; })()}; };
         const ctrlDifficile = () => { const r = programme('difficile'); ctrlDifficile.r = r;
           return r.refus === 0 && r.gen === 3 && r.service === 3 && r.labos === 1 && r.centres === 2 && r.centrales >= 2 && r.produit >= r.demande
-            && r.construits[0] === 'centrale' && r.construits[1] === 'laboratoire' && r.construits.length === r.bats.length && r.recherches === 3 && r.gf >= 1; };
-        verdict('lot IA 6 : Difficile, vrai courant : centrale puis laboratoire, deux centres, G3 en service (le courant de chaque génération posé avant sa recherche), un garde-fou au moins, chaque bâtiment par l’ordre « construire », aucun ordre refusé',
+            && r.construits[0] === 'centrale' && r.construits[1] === 'laboratoire' && r.construits.length === r.bats.length && r.recherches === 3 && r.gf >= 1 && r.gfAvantG3; };
+        verdict('lot IA 6 : Difficile, vrai courant : centrale puis laboratoire, deux centres, G3 en service (le courant de chaque génération posé avant sa recherche), un garde-fou posé avant la recherche de G3, chaque bâtiment par l’ordre « construire », aucun ordre refusé',
           ctrlDifficile() === true, ctrlDifficile.r);
         mut17('second laboratoire voulu', 'etapeModelesIA', [["if(!labos) return bat('laboratoire');", "if(labos < 2) return bat('laboratoire');"]], ctrlDifficile);
         const ctrlNormale = () => { const r = programme('normal'); ctrlNormale.r = r;
@@ -11821,8 +11822,8 @@ function testerBatimentsIA(){
         // 4. Centrale près de l'eau, quand une place existe à moins de 600 px du QG.
         { scene('difficile'); const p = placeCentraleEauIA(qgDe('I'));
           if(p){ const ok = construireModeleIA('I', 'centrale'), c = ents.filter(e => e.camp === 'I' && e.type === 'centrale' && !e.mort)[0];
-            verdict('lot IA 6 : une place près de l’eau existe près du QG : la première centrale y est posée (+3)', ok && !!c && presEau(c.c, c.r, c.def.taille), {ok, c:c && [c.c, c.r]}); }
-          else verdict('lot IA 6 : pas de place près de l’eau à moins de 600 px du QG sur cette carte : la centrale est posée ailleurs', construireModeleIA('I', 'centrale') === true); }
+            verdict('lot IA 6 (' + CARTE.id + ') : une place près de l’eau existe près du QG : la première centrale y est posée (+3)', ok && !!c && presEau(c.c, c.r, c.def.taille), {ok, c:c && [c.c, c.r]}); }
+          else verdict('lot IA 6 (' + CARTE.id + ') : pas de place près de l’eau trouvée à moins de 600 px du QG : la centrale est posée ailleurs', construireModeleIA('I', 'centrale') === true); }
         // 6. Garde-fou au seuil, avant la recherche ; Normale attend 50 ; Difficile pose le premier avant G3.
         const ctrlSeuil = () => { scene('difficile', 1); camps.I.derive = 45; reflechir(1); const a = ordres.map(o => o.type).join();
           scene('normal', 1); camps.I.derive = 45; reflechir(1); const b = ordres.map(o => o.type).join();
@@ -11835,6 +11836,44 @@ function testerBatimentsIA(){
           camps.I.donnees = 0; camps.I.derive = 45; reflechir(1); const C = de('construire'); return C.length === 1 && C[0].bat === 'centrale' && refuses().length === 0; };
         verdict('lot IA 6 : garde-fou dû sans ses données et centrale détruite : l’ordinateur rebâtit la centrale', ctrlRebatir() === true);
         mut17('garde-fou attendu sans ses données', 'etapeModelesIA', [[' && camps[id].donnees >= GARDE_FOUS[n + 1].donnees) return', ') return']], ctrlRebatir);
+        // Relecture de Fable 5.2 : une centrale perdue le programme fini est rebâtie (courant de ce qui est acquis).
+        const ctrlCentralePerdue = () => { scene('difficile', 3, 1); window.productionCentrale = () => 5; reflechir(1); const C = de('construire');
+          return C.length === 1 && C[0].bat === 'centrale' && refuses().length === 0; };
+        verdict('lot IA 6 : G3 et deux centres acquis, courant tombé sous le besoin (centrale perdue) : l’ordinateur rebâtit une centrale', ctrlCentralePerdue() === true);
+        mut17('courant de l’acquis non contrôlé', 'etapeModelesIA', [["  if(besoin(g, centres) > prod) return bat('centrale');", '']], ctrlCentralePerdue);
+        // Relecture de Fable 5.2 : sans usine, la centrale n'est pas une étape (ni ordre refusé, ni épargne).
+        const ctrlSansUsine = () => { const S = scene('difficile'); tuer(S.usI, null); reflechir(3);
+          const bI = ents.filter(e => e.est === 'batiment' && e.camp === 'I' && !e.mort);
+          return ordres.length === 0 && etapeModelesIA('I', IA_MODELES.difficile) === null && epargneModelesIA(camps.I, bI, [], 0) === 0; };
+        verdict('lot IA 6 : usine détruite, aucune centrale commandée (aucun ordre refusé), rien d’épargné', ctrlSansUsine() === true);
+        mut17('condition du bâtiment ignorée', 'etapeModelesIA', [['if(q && !ents.some(', 'if(false && !ents.some(']], ctrlSansUsine);
+        // Épargne : 4 par s (Difficile), pas plus de 2 s comptées d'un coup, bornée par les réserves au-delà des autres
+        // épargnes ; rien pendant un chantier du camp, ni en retard (M.ep gardé).
+        const ctrlEpargne = () => { scene('difficile'); for(const u of ents.filter(e => e.est === 'unite' && e.camp === 'J' && e.def.arme)) tuer(u, null, true);
+          const bI = () => ents.filter(e => e.est === 'batiment' && e.camp === 'I' && !e.mort), ep = d => epargneModelesIA(camps.I, bI(), [], d), M = etatModelesIA('I');
+          const a = ep(0); temps += 1; const b = ep(0); temps += 1000; const c = ep(0);
+          camps.I.reserves = 510; temps += 2; const d = ep(500); camps.I.reserves = 20000;
+          const cas = poserFini('caserne', 'I'); cas.enCours = true; temps += 2; const e = ep(0), eM = M.ep; cas.enCours = false;
+          const q = qgDe('I'); creerUnite(typeUnite, 'J', q.x + 100, q.y); temps += 2; const f = ep(0);
+          ctrlEpargne.r = {a, b, c, d, e, eM, f, retard:M.retard};
+          return a === 0 && b === 4 && c === 12 && d === 10 && e === 0 && eM === 10 && f === 0 && M.retard === true && M.garde === 0; };
+        verdict('lot IA 6 : épargne (Difficile) : 4 par s, au plus 2 s d’un coup, bornée aux réserves au-delà des autres épargnes ; rien pendant un chantier ni en retard, la somme gardée', ctrlEpargne() === true, ctrlEpargne.r);
+        mut17('épargne pendant un chantier', 'epargneModelesIA', [[" || (P.quoi === 'batiment' && !chantierModeleIA(id, P.type))", '']], ctrlEpargne);
+        // Cahier § 2.2 : l'ordinateur n'achète que sur ce qui dépasse les autres épargnes.
+        const ctrlGarde = () => { scene('difficile'); const M = etatModelesIA('I'); camps.I.reserves = 700; M.garde = 500; reflechir(1); const a = ordres.length;
+          M.garde = 0; reflechir(1); const C = de('construire'); return a === 0 && C.length === 1 && C[0].bat === 'centrale'; };
+        verdict('lot IA 6 : 700 de réserves dont 500 gardés par les autres épargnes : pas de centrale (600) ; rien de gardé : centrale commandée', ctrlGarde() === true);
+        mut17('autres épargnes ignorées', 'modelesIA', [['reservesModelesIA(id, M) >= P.cout', 'C.reserves >= P.cout']], ctrlGarde);
+        // Réglage décoché, partie de 600 s (au-delà du début des bâtiments d'IA) : identique à la même partie, fonctions du
+        // lot neutralisées ; aucun état écrit.
+        const partieDec = neutre => { const sauf = {m:window.modelesIA, e:window.epargneModelesIA, t:window.arreterAttaquesModeleTreve}; optionCalcul = false;
+          if(neutre){ window.modelesIA = () => {}; window.epargneModelesIA = () => 0; window.arreterAttaquesModeleTreve = () => {}; }
+          try { return avecGraine(77, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'ultra'}], 600);
+            return empreinteEtat().empreinte + ' ' + JSON.stringify(campsEnJeu().map(id => etatsIA[id] && etatsIA[id].modeles)); }); }
+          finally { window.modelesIA = sauf.m; window.epargneModelesIA = sauf.e; window.arreterAttaquesModeleTreve = sauf.t; optionCalcul = true; } };
+        const ctrlDecoche = () => { const a = partieDec(false), b = partieDec(true); ctrlDecoche.r = [a, b]; return a === b && !/\{/.test(a); };
+        verdict('lot IA 6 : réglage décoché, partie de 600 s (Difficile contre Ultra) identique à la même partie sans les fonctions du lot ; aucun état écrit', ctrlDecoche() === true, ctrlDecoche.r);
+        mut17('porte du lot ouverte réglage décoché', 'modelesIA', [['if(!calculActif()) return;\n', ''], ["typeof C.donnees !== 'number' || ", '']], ctrlDecoche);
         // 7. Plafond de dérive : à 79 un black-out (+5) le dépasserait, l'ordinateur ne le donne pas ; à 70 il le donne.
         const ctrlPlafond = () => { const S = scene('difficile', 3, 1), u = poserFini('usine', 'J'); u.file.push(typeUnite);
           camps.I.derive = 79; reflechir(1); const a = de('attaqueModele').length;
@@ -11843,18 +11882,20 @@ function testerBatimentsIA(){
         verdict('lot IA 6 : plafond de dérive tenu (dérive 79 : aucun ordre ; 70 : black-out sur l’usine qui produit, dérive ≤ 80)', ctrlPlafond() === true, ctrlPlafond.r);
         mut17('plafond de dérive retiré', 'attaquesModelesIA', [['> plafond || empechementAttaque', '> 1e9 || empechementAttaque']], ctrlPlafond);
         // 8. Une scène par attaque : cible attendue, prix, recharge, dérive, alerte du joueur, aucun ordre refusé.
-        const attaque = (cle, poser) => { const S = scene('difficile', 3, 1), r0 = camps.I.reserves, d0 = deriveDe('I'), cible = poser(S);
-          reflechir(1); const A = de('attaqueModele'), Ar = ATTAQUES[cle];
-          return {ok:A.length === 1 && A[0].cle === cle && (!cible || A[0].cibleId === cible.id) && camps.I.reserves === r0 - Ar.cout && rechargeModele('I', cle) > 0
-            && Math.abs(deriveDe('I') - d0 - hausseDerive(Ar.derive, 1)) < 1e-9 && dits.length > 0 && refuses().length === 0, A, dits:dits.slice(0, 2)}; };
+        const attaque = (cle, poser, cibleOk) => { const S = scene('difficile', 3, 1), r0 = camps.I.reserves, d0 = deriveDe('I'), cible = poser(S), n0 = dits.length;
+          reflechir(1); const A = de('attaqueModele'), Ar = ATTAQUES[cle], c = A[0] && entiteParId(A[0].cibleId);
+          return {ok:A.length === 1 && A[0].cle === cle && (cible ? A[0].cibleId === cible.id : !!c && cibleOk(c)) && camps.I.reserves === r0 - Ar.cout && rechargeModele('I', cle) > 0
+            && Math.abs(deriveDe('I') - d0 - hausseDerive(Ar.derive, 1)) < 1e-9 && dits.length > n0 && refuses().length === 0, A, dits:dits.slice(n0, n0 + 2)}; };
         const sc8 = {
           blackout:() => attaque('blackout', () => { const u = poserFini('usine', 'J'); u.file.push(typeUnite); return u; }),
-          vol:() => attaque('vol', () => { const q = qgDe('J'); creerUnite(typeCol, 'J', q.x + 80, q.y); creerUnite(typeCol, 'J', q.x + 110, q.y); return null; }),
+          vol:() => attaque('vol', () => { const q = qgDe('J'); creerUnite(typeCol, 'J', q.x + 80, q.y); creerUnite(typeCol, 'J', q.x + 110, q.y); return null; },
+            c => c.camp === 'J' && c.est === 'batiment' && !c.def.arme && !!camps.J.vol && camps.J.vol.par === 'I'),
           controle:() => attaque('controle', () => { const m = milieu(), t = poserVers('tourelle', 'J', m.x, m.y); troupe(t); return t; }),
           brouillage:() => attaque('brouillage', () => { const m = milieu(), r = poserVers('radar', 'J', m.x, m.y); troupe(r); return r; }),
-          zone:() => attaque('zone', () => { const q = qgDe('J'); poserFini('usine', 'J'); poserFini('caserne', 'J'); troupe(q); return null; })};
+          zone:() => attaque('zone', () => { const q = qgDe('J'); poserFini('usine', 'J'); poserFini('caserne', 'J'); troupe(q); return null; },
+            c => c.camp === 'J' && ents.filter(e => e.camp === 'J' && e.est === 'batiment' && e.arret && e.arret.par === 'I').length >= IA_MODELES_COMMUNS.zoneMin)};
         for(const cle of CLES_ATTAQUES){ const r = sc8[cle]();
-          verdict('lot IA 6 : attaque « ' + cle + ' » : la bonne cible, prix, recharge et dérive comptés, le joueur alerté, aucun ordre refusé', r.ok === true, r); }
+          verdict('lot IA 6 : attaque « ' + cle + ' » : la bonne cible (vol : un bâtiment du camp aux collecteurs, vol en cours ; zone : trois bâtiments au moins à l’arrêt), prix, recharge et dérive comptés, le joueur alerté par cette attaque, aucun ordre refusé', r.ok === true, r); }
         mut17('assaut jamais reconnu', 'attaquesModelesIA', [['const assaut = engages.length >= IA_MODELES_COMMUNS.assaut', 'const assaut = false']], () => sc8.controle().ok);
         // 9. Parade : le joueur met une usine de l'ordinateur à l'arrêt ; l'ordinateur répond par un black-out sur son laboratoire.
         { const S = scene('difficile', 1, 1); S.usI.arret = {reste:30, par:'J'}; reflechir(1); const A = de('attaqueModele');
@@ -11874,6 +11915,12 @@ function testerBatimentsIA(){
             return vus.length === 1 && vus[0] === true; }
           finally { window.modelesIA = a17.modelesIA; optionBrouillard = false; BROUILLARD.iaAveugle = false; } };
         verdict('lot IA 6 : ordinateur aveugle, la réflexion des bâtiments d’IA a lieu une fois, sur le vrai tableau des entités remis', ctrlVraiTableau() === true);
+        const zoneVue = aveugle => { optionBrouillard = true; BROUILLARD.iaAveugle = aveugle;
+          try { scene('difficile', 3, 1); poserFini('usine', 'J'); poserFini('caserne', 'J'); troupe(qgDe('J')); reflechir(1);
+            return JSON.stringify({a:de('attaqueModele').map(o => o.cle + ':' + o.cibleId), arr:ents.filter(b => b.camp === 'J' && b.arret).map(b => b.id + ':' + b.arret.reste)}); }
+          finally { optionBrouillard = false; BROUILLARD.iaAveugle = false; } };
+        { const av = zoneVue(true), vo = zoneVue(false);
+          verdict('lot IA 6 : black-out de zone de l’ordinateur aveugle (cible vue par ses troupes) : même cible, mêmes bâtiments à l’arrêt et même durée qu’avec l’ordinateur voyant', av === vo && /zone/.test(av) && JSON.parse(av).arr.length >= 3, [av, vo]); }
         mut17('bâtiments d’IA pendant la réflexion aveugle', 'majIACamp', [['  modelesIA(id);   // lot IA 6 : vrai tableau remis\n', ''], ['try { majIACampVoyant(id, ia); }', 'try { majIACampVoyant(id, ia); modelesIA(id); }']], ctrlVraiTableau);
         // 11. Rythme : une attaque au plus par réflexion ; Difficile attend 60 s entre deux.
         { const S = scene('difficile', 3, 1), u = poserFini('usine', 'J'); u.file.push(typeUnite); const q = qgDe('J');
@@ -11909,33 +11956,34 @@ function testerBatimentsIA(){
             !err && gf && arret && JSON.parse(M).attT > 0 && JSON.stringify(etatIA('I').modeles) === M && e2 === e1, {err, M});
           const abime = f => { scene('difficile', 3, 1); reflechir(1); f(etatIA('I').modeles); const t = JSON.stringify(Sauvegarde.capturer('x')); reinitialiserPartie();
             try { Sauvegarde.restaurer(JSON.parse(t)); enJeu = true; return 'acceptée'; } catch(e){ return e.message; } };
-          const R14 = [abime(m => { m.ep = -1; }), abime(m => { m.ep = 1e6; }), abime(m => { m.attT = temps + 5; }), abime(m => { m.volT = -3; }), abime(m => { m.arrets = {abc:1}; }), abime(m => { m.arrets = {12:'x'}; })];
-          verdict('lot IA 6 : état de l’ordinateur abîmé refusé à la reprise (épargne négative ou trop grande, heure future, heure négative, arrêt mal numéroté ou sans heure) ; honnête, accepté',
+          const R14 = [abime(m => { m.ep = -1; }), abime(m => { m.ep = 1e6; }), abime(m => { m.attT = temps + 5; }), abime(m => { m.volT = -3; }), abime(m => { m.arrets = {abc:1}; }), abime(m => { m.arrets = {12:'x'}; }), abime(m => { m.epT = temps + 9; }), abime(m => { m.garde = -1; }), abime(m => { m.retard = 'oui'; }),
+            abime(m => { m.arrets = {5:temps + 9}; })];
+          verdict('lot IA 6 : état de l’ordinateur abîmé refusé à la reprise (épargne négative ou trop grande, heures futures ou négatives, arrêt mal numéroté, sans heure ou daté du futur, garde négative, retard qui n’est pas un booléen) ; honnête, accepté',
             R14.every(m => /ordinateur illisible/.test(m)) && abime(m => {}) === 'acceptée', R14); }
         // Trêve (question 8) : les effets de modèle en cours entre camps devenus alliés s'arrêtent, jamais un arrêt d'incident.
-        { const S = scene('difficile', 3, 1), u = poserFini('usine', 'J'), cas = poserFini('caserne', 'J');
-          u.arret = {reste:30, par:'I'}; cas.arret = {reste:30, par:'J', incident:true}; camps.J.vol = {par:'I', reste:60, pris:20}; camps.J.brouille = {par:'I', reste:30};
+        { const S = scene('difficile', 3, 1), u = poserFini('usine', 'J'), cas = poserFini('caserne', 'J'), tou = poserFini('tourelle', 'J');
+          u.arret = {reste:30, par:'I'}; tou.retournee = {reste:30, par:'I'}; cas.arret = {reste:30, par:'J', incident:true}; camps.J.vol = {par:'I', reste:60, pris:20}; camps.J.brouille = {par:'I', reste:30};
           alliance = true; try { arreterAttaquesModeleTreve(); } finally { alliance = false; }
-          verdict('lot IA 6 : trêve, black-out, vol et brouillage de l’ancien adversaire arrêtés ; un arrêt d’incident reste ; branché dans conclureAlliance, réglage coché',
-            !u.arret && !camps.J.vol && !camps.J.brouille && !!cas.arret && /if\(calculActif\(\)\) arreterAttaquesModeleTreve\(\)/.test(String(conclureAlliance))); }
+          verdict('lot IA 6 : trêve, black-out, défense retournée, vol et brouillage de l’ancien adversaire arrêtés ; un arrêt d’incident reste ; branché dans conclureAlliance, réglage coché',
+            !u.arret && !tou.retournee && !camps.J.vol && !camps.J.brouille && !!cas.arret && /if\(calculActif\(\)\) arreterAttaquesModeleTreve\(\)/.test(String(conclureAlliance))); }
         // Infobulle (question 10) : « incident du modèle » seulement si le laboratoire est arrêté par l'incident.
         { const S = scene('difficile', 1, 1); S.lJ.arret = {reste:30, par:'I'}; camps.J.incident = 20; const a = laboArretIncident('J');
           arretIncident(S.lJ, 'J'); const b = laboArretIncident('J'); delete camps.J.incident;
           verdict('lot IA 6 : infobulle, un laboratoire sous black-out ennemi pendant un incident n’est pas dit « incident du modèle » ; arrêté par l’incident, il l’est', a === false && b === true); }
         // 16. et 17. Partie entière réglage coché (l'inverse de la section 9) : jouée deux fois, même graine.
-        const partie = () => { const neg = [], jal = {}; optionCalcul = true; ordres.length = 0;
+        const partie = () => { const neg = [], jal = {}; optionCalcul = true; ordres.length = 0; window.productionCentrale = a17.prodC;   // (vraies centrales : relecture de Fable 5.2)
           const r = avecGraine(4242, () => { const p = partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'difficile'}], 900,
             {arret:() => { for(const id of campsEnJeu()){ if(camps[id].reserves < 0) neg.push(id + '@' + Math.round(temps));
               for(const b of ents) if(b.camp === id && !b.mort && !b.enCours && b.def.calcul && !((id + b.type) in jal)) jal[id + b.type] = Math.round(temps); } return false; }});
             return {p, e:empreinteEtat().empreinte, m:JSON.stringify(campsEnJeu().map(id => etatsIA[id] && etatsIA[id].modeles)), gen:campsEnJeu().map(id => camps[id].generation)}; });
           return {e:r.e, m:r.m, gen:r.gen, jal, neg, erreur:r.p.erreur, temps:r.p.temps, triche:Object.values(r.p.camps).map(c => c.inexplique), modeles:Object.values(r.p.camps).map(c => c.modeles), refus:refuses().length}; };
         { const r1 = partie(), r2 = partie();
-          verdict('lot IA 6 : partie de 900 s réglage coché (Difficile contre Difficile, graine 4242) : un ordinateur au moins bâtit une centrale ; aucune erreur, réserves jamais négatives, triche 0 (bâtiments d’IA comptés), aucun ordre refusé',
-            Object.keys(r1.jal).some(k => /centrale$/.test(k)) && !r1.erreur && r1.neg.length === 0 && r1.triche.every(x => x === 0) && r1.refus === 0, r1);
+          verdict('lot IA 6 : partie de 900 s réglage coché (Difficile contre Difficile, graine 4242, vraies centrales) : un ordinateur au moins bâtit une centrale et un laboratoire ; aucune erreur, réserves jamais négatives, triche 0 (bâtiments d’IA comptés), aucun ordre refusé',
+            Object.keys(r1.jal).some(k => /centrale$/.test(k)) && Object.keys(r1.jal).some(k => /laboratoire$/.test(k)) && !r1.erreur && r1.neg.length === 0 && r1.triche.every(x => x === 0) && r1.refus === 0, r1);
           verdict('lot IA 6 : déterminisme, la même partie rejouée donne la même empreinte et le même état de l’ordinateur', r1.e === r2.e && r1.m === r2.m, [r1.e, r2.e]); }
       } catch(e){ verdict('section 17 (lot IA 6) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
       finally {
-        for(const k of ['executerOrdre', 'notifier', 'modelesIA', 'reglagesModelesIA', 'etapeModelesIA', 'defensesModelesIA', 'attaquesModelesIA', 'majIACamp', 'majDerive']) window[k] = a17[k];
+        for(const k of ['executerOrdre', 'notifier', 'modelesIA', 'reglagesModelesIA', 'etapeModelesIA', 'defensesModelesIA', 'attaquesModelesIA', 'majIACamp', 'majDerive', 'epargneModelesIA']) window[k] = a17[k];
         window.productionCentrale = a17.prodC; BROUILLARD.iaAveugle = a17.aveugle;
         optionCalcul = a17.opt; optionBrouillard = a17.brou; modeReseau = a17.mr; alliance = false;
       } }
