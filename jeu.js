@@ -5072,7 +5072,7 @@ function economieIA(C, F, bats, ouvriers, armee, qg){
     if(p) commander(p, 'collecteur');
     // Plus aucun collecteur ni en service ni en file : aucune autre dépense (bâtiments, unités, avions,
     // épargne d'avion) tant que le premier n'est pas commandé (revenu de secours : voir revenuSecours).
-    if(collecteurs === 0 && !prodC.some(b => b.file.includes('collecteur'))) return;
+    if(collecteurs === 0 && !prodC.some(b => b.file.includes('collecteur'))){ if(calculActif() && !modelesCoupesIA(C.id)) modelesBloquesIA(C); return; }
   } else if(qg && !qg.enCours && qg.file.length < 1 && ouvriers.length < (U ? ouvriersUltra(C.id, ouvriers.length) : IA_OUVRIERS_MAX)) commander(qg, F.ouvrier);
   // L'aéroport vient une fois la base complète (deux casernes, deux bâtiments spéciaux, une usine),
   // avant la seconde usine et la défense fixe : placé tout à la fin, il n'arrivait qu'après dix
@@ -5737,10 +5737,10 @@ function menaceMajeureIA(id, menaces, armee, bats){
 //   debut : s de jeu avant la première centrale ; epargne : crédits par s mis de côté pour la prochaine étape.
 // =====================================================================
 const IA_MODELES = {
-  facile:   {gen:0, centres:0, gardeFous:3, seuilGF:50, gfAvantG3:false, attaques:[], ecart:Infinity, plafond:0, plafondAssaut:0, redemarrer:10, productionSeule:true, couper:15, debut:Infinity, epargne:2},
-  normal:   {gen:2, centres:1, gardeFous:1, seuilGF:50, gfAvantG3:false, attaques:['blackout'], ecart:180, plafond:70, plafondAssaut:70, redemarrer:10, productionSeule:true, couper:15, debut:480, epargne:3},
-  difficile:{gen:3, centres:2, gardeFous:3, seuilGF:40, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:60, plafond:80, plafondAssaut:70, redemarrer:4, productionSeule:false, couper:0, debut:420, epargne:4},
-  ultra:    {gen:3, centres:2, gardeFous:3, seuilGF:30, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:0, plafond:80, plafondAssaut:70, redemarrer:0, productionSeule:false, couper:0, debut:420, epargne:4},
+  facile:   {gen:0, centres:0, gardeFous:3, seuilGF:50, gfAvantG3:false, attaques:[], ecart:Infinity, plafond:0, plafondAssaut:0, redemarrer:10, productionSeule:true, couper:15, debut:Infinity, epargne:2, armee:null},
+  normal:   {gen:2, centres:1, gardeFous:1, seuilGF:50, gfAvantG3:false, attaques:['blackout'], ecart:180, plafond:70, plafondAssaut:70, redemarrer:10, productionSeule:true, couper:15, debut:480, epargne:3, armee:null},
+  difficile:{gen:3, centres:2, gardeFous:3, seuilGF:40, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:60, plafond:80, plafondAssaut:70, redemarrer:4, productionSeule:false, couper:0, debut:420, epargne:4, armee:'retard'},
+  ultra:    {gen:3, centres:2, gardeFous:3, seuilGF:30, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:0, plafond:80, plafondAssaut:70, redemarrer:0, productionSeule:false, couper:0, debut:420, epargne:4, armee:'menace'},
 };
 //   contact : px entre une de nos unités armées et un bâtiment ennemi pour qu'elle soit « engagée » ; assaut : unités
 //   engagées à partir desquelles l'ordinateur est « en assaut » ; portee : px autour d'une unité engagée où chercher la
@@ -5803,24 +5803,33 @@ function etapeModelesIA(id, R){
 // Épargne progressive pour la prochaine étape (appelée par economieIA, réglage coché) : R.epargne crédits par s, au plus
 // le prix de l'étape et ce que les réserves couvrent au-delà de deja (collecteur, galerie, défense, projet lourd). Rend
 // la somme à garder. Rien n'est retenu (0 rendu, M.ep gardé, borné au prochain calcul) :
-//  - en retard (enRetardIA, comme l'épargne des bâtiments de Difficile) : M.retard, lu aussi par modelesIA, qui
-//    n'achète alors que les garde-fous ;
+//  - en retard (enRetardIA, comme l'épargne des bâtiments de Difficile), à tous les niveaux ;
 //  - quand l'étape attend autre chose que l'argent (relecture de Fable 5.2) : ses données, ou, pour un bâtiment, un
 //    chantier du camp en cours, aucun ouvrier libre, Ultra sous la menace (chantierModeleIA).
 // deja est gardé dans M.garde : modelesIA et les attaques n'achètent que sur les réserves au-delà (cahier, § 2.2 : la
-// condition du plan, réserves moins ce que gardent les autres épargnes).
+// condition du plan, réserves moins ce que gardent les autres épargnes). M.retard, porte des achats de modelesIA
+// (seuls les garde-fous passent), suit le « Quand » du cahier (§ 2.1, R.armee) : Difficile, armée en retard ; Ultra,
+// sous la menace ; Normale, jamais.
 function epargneModelesIA(C, bats, armee, deja){
   const id = C.id;
   if(!CAMPS_JOUEURS.includes(id) || C.elimine || typeof C.donnees !== 'number') return 0;   // (mêmes gardes que modelesIA)
   const R = reglagesModelesIA(id), M = etatModelesIA(id);
   const dt = M.epT == null ? 0 : Math.min(2, Math.max(0, temps - M.epT));
   M.epT = temps; M.garde = Math.max(0, deja || 0);
-  M.retard = enRetardIA(releveRetardIA(id, armee, bats), LOT_IA.ratioEpargne);
+  const Rr = releveRetardIA(id, armee, bats), retard = enRetardIA(Rr, LOT_IA.ratioEpargne);
+  M.retard = R.armee === 'retard' ? retard : R.armee === 'menace' ? Rr.menace : false;   // (porte des achats, cahier § 2.1)
   const P = etapeModelesIA(id, R);
   if(!P || !(P.cout > 0)){ M.ep = 0; return 0; }
-  if((M.retard && P.quoi !== 'gardeFou') || C.donnees < P.donnees || (P.quoi === 'batiment' && !chantierModeleIA(id, P.type))) return 0;
+  if((retard && P.quoi !== 'gardeFou') || C.donnees < P.donnees || (P.quoi === 'batiment' && !chantierModeleIA(id, P.type))) return 0;
   M.ep = Math.min(P.cout, (M.ep || 0) + R.epargne*dt, Math.max(0, C.reserves - M.garde));
   return M.ep;
+}
+// Aucune dépense permise par economieIA (plus aucun collecteur, ni en service ni en file) : les bâtiments d'IA n'ont
+// rien non plus pour cette réflexion (toutes les réserves sont gardées ; l'épargne du lot reste où elle était).
+function modelesBloquesIA(C){
+  if(!CAMPS_JOUEURS.includes(C.id) || C.elimine || typeof C.donnees !== 'number') return;
+  const M = etatModelesIA(C.id);
+  M.epT = temps; M.garde = Math.max(0, C.reserves);
 }
 // Réserves dont les bâtiments d'IA disposent : au-delà de ce que gardent les autres épargnes de l'ordinateur (M.garde,
 // posé par epargneModelesIA ; 0 avant).
