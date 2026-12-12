@@ -11741,7 +11741,7 @@ function testerBatimentsIA(){
       const typeCol = Object.keys(UNITES).find(t => UNITES[t].collecteur), typeOuv = Object.keys(UNITES).find(t => UNITES[t].ouvrier && !UNITES[t].arme);
       const ordres = [], dits = [];
       window.executerOrdre = function(camp, o){ const r = a17.executerOrdre.apply(this, arguments);
-        if(camp === 'I') ordres.push({type:o.type, bat:o.bat, cle:o.cle, cibleId:o.cibleId, ok:!!(r && r.ok), motif:r && r.motif, t:temps}); return r; };
+        if(camp === 'I' || (camps[camp] && camps[camp].ia)) ordres.push({camp, type:o.type, bat:o.bat, cle:o.cle, cibleId:o.cibleId, ok:!!(r && r.ok), motif:r && r.motif, t:temps}); return r; };
       window.notifier = function(camp, texte){ if(camp === 'J') dits.push(String(typeof texte === 'function' ? texte(camp) : texte)); return a17.notifier.apply(this, arguments); };
       const refuses = () => ordres.filter(o => !o.ok);
       const de = type => ordres.filter(o => o.ok && o.type === type);
@@ -11830,6 +11830,11 @@ function testerBatimentsIA(){
           ctrlSeuil.r = {a, b, c}; return a === 'gardeFou' && b === 'rechercherModele' && c === 'gardeFou'; };
         verdict('lot IA 6 : garde-fou au seuil et avant la recherche (Difficile, dérive 45) ; Normale à 45 recherche G2 (seuil 50) ; Difficile pose un garde-fou avant de rechercher G3', ctrlSeuil() === true, ctrlSeuil.r);
         mut17('seuil de dérive ignoré', 'etapeModelesIA', [['(deriveDe(id) >= R.seuilGF || ', '(false || ']], ctrlSeuil);
+        // Garde-fou dû sans ses données, centrale détruite : l'ordinateur la rebâtit (sinon les données ne reviennent pas).
+        const ctrlRebatir = () => { scene('difficile', 1); for(const c of ents.filter(e => e.camp === 'I' && e.type === 'centrale')) tuer(c, null);
+          camps.I.donnees = 0; camps.I.derive = 45; reflechir(1); const C = de('construire'); return C.length === 1 && C[0].bat === 'centrale' && refuses().length === 0; };
+        verdict('lot IA 6 : garde-fou dû sans ses données et centrale détruite : l’ordinateur rebâtit la centrale', ctrlRebatir() === true);
+        mut17('garde-fou attendu sans ses données', 'etapeModelesIA', [[' && camps[id].donnees >= GARDE_FOUS[n + 1].donnees) return', ') return']], ctrlRebatir);
         // 7. Plafond de dérive : à 79 un black-out (+5) le dépasserait, l'ordinateur ne le donne pas ; à 70 il le donne.
         const ctrlPlafond = () => { const S = scene('difficile', 3, 1), u = poserFini('usine', 'J'); u.file.push(typeUnite);
           camps.I.derive = 79; reflechir(1); const a = de('attaqueModele').length;

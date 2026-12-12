@@ -5766,7 +5766,9 @@ function connaissanceIA(id){
 function etapeModelesIA(id, R){
   const lab = laboratoireDe(id), n = niveauGardeFous(id), libre = !!lab && !lab.recherche && !lab.gardeFou, gAcq = generationAcquise(id);
   const gfDu = !!lab && n < R.gardeFous && (deriveDe(id) >= R.seuilGF || (R.gfAvantG3 && n < 1 && gAcq >= 2 && R.gen >= 3));
-  if(gfDu && libre) return {quoi:'gardeFou', niveau:n + 1, cout:GARDE_FOUS[n + 1].cout, donnees:GARDE_FOUS[n + 1].donnees};
+  // (Sans les données du garde-fou, l'étape passe à la suite : une centrale détruite doit pouvoir être rebâtie, sans
+  // quoi les données ne reviendraient pas.)
+  if(gfDu && libre && camps[id].donnees >= GARDE_FOUS[n + 1].donnees) return {quoi:'gardeFou', niveau:n + 1, cout:GARDE_FOUS[n + 1].cout, donnees:GARDE_FOUS[n + 1].donnees};
   if(R.gen < 1 || temps < R.debut) return null;
   let centrales = 0, labos = 0, centres = 0, prod = 0;
   for(const b of ents){

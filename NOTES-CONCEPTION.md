@@ -1990,15 +1990,16 @@ Cahier `lot-ia-6-cahier.md` (dossier de notes des sessions) ; les douze recomman
   règle que celle du joueur ; mutations « gel remis », « gel remis hors ligne » et « dérive de l’ordinateur de nouveau
   gelée » (en ligne).
 
-**Essais ajoutés** (`testerBatimentsIA` § 17, 33 attentes dont 9 mutations) : porte du réglage ; Facile ; programme
+**Essais ajoutés** (`testerBatimentsIA` § 17, 35 attentes dont 10 mutations) : porte du réglage ; Facile ; programme
 complet à Difficile et à Normale avec le vrai courant des centrales ; centrale près de l’eau ; garde-fou au seuil et
-avant G3 ; plafond de dérive ; une scène par attaque (cible, prix, recharge, dérive, alerte du joueur) ; parade ;
+avant G3 ; centrale détruite rebâtie quand le garde-fou dû manque de données ; plafond de dérive ; une scène par attaque (cible, prix, recharge, dérive, alerte du joueur) ; parade ;
 ordinateur aveugle (rien sur ce qu’il ne voit pas ; réflexion sur le vrai tableau) ; rythme ; « Redémarrer » (délai,
 jamais un arrêt d’incident) ; « Couper un vol » (délai, minerai rendu) ; sauvegarde en pleine attaque et en plein
 garde-fou, et six sauvegardes abîmées refusées ; trêve ; infobulle ; partie de 900 s réglage coché jouée deux fois
-(une centrale au moins, aucune erreur, réserves jamais négatives, triche 0, aucun ordre refusé, même empreinte).
+(une centrale au moins, aucune erreur, réserves jamais négatives, triche 0, aucun ordre refusé par l’un ou l’autre
+ordinateur, même empreinte).
 Mutations : porte retirée, Facile non exclu, second laboratoire voulu, plafond de Normale relevé à G3, seuil de dérive
-ignoré, plafond de dérive retiré, assaut jamais reconnu, bâtiments d’IA pendant la réflexion aveugle, arrêt
+ignoré, garde-fou attendu sans ses données, plafond de dérive retiré, assaut jamais reconnu, bâtiments d’IA pendant la réflexion aveugle, arrêt
 d’incident redémarré.
 
 **Outils** : `partieOrdinateurs` compte maintenant les recherches, garde-fous, attaques et défenses de modèle (minerai
@@ -2006,10 +2007,19 @@ rendu compris) et le minerai volé, comme recettes ou dépenses expliquées (cha
 réglage coché. `modelesIA` ajoutée aux listes `FONCTIONS_ORDRES_*` des outils de mesure.
 
 **Vérifié** (12 décembre 2026, navigateur intégré caché, serveur local sans cache du port 8768, pages neuves, `?v=70`) :
-- `testerBatimentsIA()` : **418 / 418** à Port-Calmes (384 avant), **417 / 417** sur la Couronne de Varenne et sur les
+- `testerBatimentsIA()` : **420 / 420** à Port-Calmes (384 avant), **419 / 419** sur la Couronne de Varenne et sur les
   Gorges de Varsèche (383 avant) ; duel de référence, réglage décoché, **`30e17252`** inchangé.
 - `testerBatimentsIAEnLigne('bia')` : **42 / 42**.
 - `testerSauvegarde` **33** ; `testerCollecteurs` 14 / 14 ; `testerDeuxCibles` 18 / 18 ; `testerSatellites` 29 / 29.
+- Duel de référence réglage décoché rejoué sur le code commité : **`30e17252`**.
+- Aucun texte verrouillé par les essais n'a dû changer (question 11).
+- Suites qui passent par les outils modifiés (`partieOrdinateurs`, listes `FONCTIONS_ORDRES_*`) : `testerUltra` 2 / 3,
+  `testerGaleries('parties')` 10 / 15, `testerDefense('parties')` 3 / 6 (échecs connus d’avant ce lot, inchangés) ;
+  `testerEscarmouche` sans erreur. Non rejouées : les autres suites en ligne (le réglage y est décoché : `modelesIA` et
+  l’épargne ne font rien).
+- Les mesures en miroir ci-dessous ont été faites juste avant la correction « centrale rebâtie quand le garde-fou dû
+  manque de données » ; elle ne peut changer que les parties où un garde-fou était dû (les trois qui ont atteint G2),
+  et elles n’ont pas été rejouées.
 
 **Mesures en miroir** (cahier § 10, question 7 ; 12 décembre 2026). Pour chaque carte (Port-Calmes, Gorges de Varsèche,
 Couronne de Varenne), chaque niveau (Difficile contre Difficile, Ultra contre Ultra) et chaque graine (1 à 5), trois
@@ -2017,22 +2027,32 @@ parties de 900 s, Halden (J) contre Karsk (I), réglage coché : sans modèles d
 seulement, avec modèles pour I seulement (`etatIA(id).sansModeles` pour l'autre). 90 parties, 60 comparaisons.
 - **Aucune erreur, réserves jamais négatives, triche 0** dans les 90 parties ; aucun incident (aucune dérive au-delà
   de quelques points en 900 s).
-- **Victoires** (gagné, ou en tête en valeur à 900 s) du camp avec modèles contre le camp sans : **30 / 60 (50 %)**
-  (Port-Calmes 11 / 20, Gorges 8 / 20, Couronne 11 / 20). Le hasard de la faction pèse plus : à Port-Calmes, Karsk gagne
-  presque toujours avant 650 s, avec ou sans modèles. Objectif « au moins la moitié » : **tenu de justesse**.
+- **Victoires** (gagné, ou en tête en valeur à 900 s) du camp avec modèles contre le camp sans : **29 / 60 (48 %)**
+  (Port-Calmes 11 / 20, Gorges 8 / 20, Couronne 10 / 20). Le hasard de la faction pèse plus : à Port-Calmes, Karsk gagne
+  presque toujours avant 650 s, avec ou sans modèles. Objectif « au moins la moitié » : **manqué d'une partie** (écart
+  dans le bruit d'une série de cette taille).
 - **Les duels sont courts** : 19 parties de base sur 30 finissent avant 900 s (Port-Calmes 9 / 10, entre 457 et 788 s ;
   Gorges 7 / 10, entre 404 et 622 s ; Couronne 3 / 10). Avant 420 s, l'ordinateur n'a encore rien fait : ces parties
   sont alors identiques à la base, ou presque.
-- **Laboratoire** posé entre 541 et 897 s quand il l'est ; génération G1 le plus souvent, G2 deux fois, **jamais G3**
-  en 900 s ; 1 à 3 attaques par partie (Black-out surtout, Vol trois fois). Raison mesurée sur une partie de 1 800 s :
+- **Laboratoire** posé entre 541 et 897 s quand il l'est ; génération G1 le plus souvent, G2 trois fois, **jamais G3**
+  en 900 s ; 1 à 3 attaques par partie (Black-out surtout, Vol trois fois). Raison relevée toutes les 5 s sur une
+  partie Difficile contre Difficile (finie vers 870 s) :
   l'ordinateur attend presque toujours l'argent, souvent parce que son armée est en retard et passe d'abord.
 - **Laboratoire dans les parties de 900 s où le camp avec modèles mène** : **8 / 12 (67 %)** ; objectif « trois
   quarts » **pas tenu** (10 / 14 en comptant deux parties à égalité aux Gorges).
 - **Effet partie par partie** : très dispersé (gros gains et grosses pertes, parfois sans laboratoire : l'épargne seule
   déplace le moment des achats, et la partie part autrement). Pas de tendance nette.
 - **Non réglé** : les chiffres d'`IA_MODELES` (début 420 / 480 s, épargne 2 à 4 par s) sont ceux du cahier. Pistes à
-  décider avec le propriétaire : commencer plus tôt (300 s) ou épargner plus vite pour atteindre le laboratoire plus
-  souvent ; ou garder tel quel (effet neutre).
+  décider avec le propriétaire : commencer plus tôt ou épargner plus vite pour atteindre le laboratoire plus souvent
+  (un début à 300 s ou avant obligerait à retoucher l'attente du § 9, partie cochée de 300 s à `30e17252`) ; ou garder
+  tel quel (effet à peu près neutre).
+- **Pistes relevées avant tout réglage** (non corrigées) :
+  - `modelesIA` achète dès que les réserves couvrent le prix ; l'épargne du lot (`M.ep`) ne sert pas de porte, et ni
+    les achats ni les attaques ne tiennent compte de ce qu'`economieIA` garde pour le collecteur, la galerie, la
+    défense ou le projet lourd. Cela peut expliquer de gros écarts dans des parties sans laboratoire. À mesurer
+    (réserves et épargnes à chaque achat) avant de toucher au début ou à l'épargne.
+  - Garde-fou dû mais données insuffisantes : `etapeModelesIA` rend l'étape du garde-fou avant de regarder les
+    centrales ; une centrale détruite n'est alors rebâtie qu'une fois les données réunies. Scène à écrire.
 
 **Non fait / limites** :
 - Les chiffres d’`IA_MODELES` sont ceux du cahier, non réglés : réglage à décider avec le propriétaire, au vu des
