@@ -5734,7 +5734,9 @@ function menaceMajeureIA(id, menaces, armee, bats){
 //   ecart : s au moins entre deux attaques (en plus des recharges) ; plafond, plafondAssaut : dérive que l'attaque ne doit
 //   pas dépasser (hors assaut, en assaut) ; redemarrer : s d'attente avant de redémarrer un bâtiment ; productionSeule :
 //   seulement laboratoire, défense retournée, usine, caserne, aéroport ; couper : s d'attente avant de couper un vol ;
-//   debut : s de jeu avant la première centrale ; epargne : crédits par s mis de côté pour la prochaine étape.
+//   debut : s de jeu avant la première centrale ; epargne : crédits par s mis de côté pour la prochaine étape ;
+//   armee : ce qui bloque les achats (garde-fous exceptés), d'après le « Quand » du cahier : 'retard' (armée en retard,
+//   enRetardIA), 'menace' (ennemi armé près de la base), null (rien).
 // =====================================================================
 const IA_MODELES = {
   facile:   {gen:0, centres:0, gardeFous:3, seuilGF:50, gfAvantG3:false, attaques:[], ecart:Infinity, plafond:0, plafondAssaut:0, redemarrer:10, productionSeule:true, couper:15, debut:Infinity, epargne:2, armee:null},
@@ -5803,7 +5805,7 @@ function etapeModelesIA(id, R){
 // Épargne progressive pour la prochaine étape (appelée par economieIA, réglage coché) : R.epargne crédits par s, au plus
 // le prix de l'étape et ce que les réserves couvrent au-delà de deja (collecteur, galerie, défense, projet lourd). Rend
 // la somme à garder. Rien n'est retenu (0 rendu, M.ep gardé, borné au prochain calcul) :
-//  - en retard (enRetardIA, comme l'épargne des bâtiments de Difficile), à tous les niveaux ;
+//  - en retard (enRetardIA, comme l'épargne des bâtiments de Difficile), à tous les niveaux, sauf pour un garde-fou dû ;
 //  - quand l'étape attend autre chose que l'argent (relecture de Fable 5.2) : ses données, ou, pour un bâtiment, un
 //    chantier du camp en cours, aucun ouvrier libre, Ultra sous la menace (chantierModeleIA).
 // deja est gardé dans M.garde : modelesIA et les attaques n'achètent que sur les réserves au-delà (cahier, § 2.2 : la
@@ -5824,15 +5826,18 @@ function epargneModelesIA(C, bats, armee, deja){
   M.ep = Math.min(P.cout, (M.ep || 0) + R.epargne*dt, Math.max(0, C.reserves - M.garde));
   return M.ep;
 }
-// Aucune dépense permise par economieIA (plus aucun collecteur, ni en service ni en file) : les bâtiments d'IA n'ont
-// rien non plus pour cette réflexion (toutes les réserves sont gardées ; l'épargne du lot reste où elle était).
+// Aucune dépense permise par economieIA (plus aucun collecteur, ni en service ni en file) : ni étape ni attaque de
+// modèle pour cette réflexion (toutes les réserves sont gardées ; l'épargne du lot reste où elle était). Les défenses
+// de modèle (« Redémarrer », « Couper un vol ») restent permises : le cahier (§ 2.6) ne les soumet à aucune réserve, et
+// elles rendent un bâtiment ou arrêtent un vol (seconde relecture de Fable 5.2 : choix gardé).
 function modelesBloquesIA(C){
   if(!CAMPS_JOUEURS.includes(C.id) || C.elimine || typeof C.donnees !== 'number') return;
   const M = etatModelesIA(C.id);
   M.epT = temps; M.garde = Math.max(0, C.reserves);
 }
-// Réserves dont les bâtiments d'IA disposent : au-delà de ce que gardent les autres épargnes de l'ordinateur (M.garde,
-// posé par epargneModelesIA ; 0 avant).
+// Réserves dont l'achat d'une étape et les attaques de modèle disposent : au-delà de ce que gardent les autres épargnes
+// de l'ordinateur (M.garde, posé par epargneModelesIA, ou par modelesBloquesIA à toutes les réserves ; 0 avant).
+// Les défenses de modèle n'y passent pas (voir modelesBloquesIA).
 function reservesModelesIA(id, M){ return camps[id].reserves - (M.garde || 0); }
 // Réflexion d'un ordinateur sur ses bâtiments d'IA (appelée par majIACamp, sur le vrai tableau des entités) : défenses,
 // prochaine étape, attaques.
@@ -5905,7 +5910,8 @@ function rangRedemarrageIA(b){
   return b.def.calcul && b.def.calcul.genre === 'centrale' ? 5 : 6;
 }
 // Défenses : « Redémarrer » le bâtiment arrêté (jamais par son propre incident) ou retourné le plus urgent, après
-// R.redemarrer s ; « Couper un vol » R.couper s après l'avoir vu. Les dates vues sont gardées dans M.
+// R.redemarrer s ; « Couper un vol » R.couper s après l'avoir vu. Les dates vues sont gardées dans M. Sur les réserves
+// entières, sans la garde des autres épargnes (cahier § 2.6 ; voir modelesBloquesIA).
 function defensesModelesIA(id, R, M, lab){
   const C = camps[id], vus = {};
   let choix = null, rang = Infinity;
