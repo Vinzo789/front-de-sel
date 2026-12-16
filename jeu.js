@@ -5727,7 +5727,7 @@ function menaceMajeureIA(id, menaces, armee, bats){
 //      vu}), volT (heure où le vol subi a été vu, ou null), garde (ce que gardent les autres épargnes de l'ordinateur à
 //      son dernier calcul), retard (son armée était-elle en retard)}, créé à la première réflexion réglage coché. Sauvegardé avec
 //      etatsIA, contrôlé à la reprise (sauvegarde.js).
-//  Chiffres : niveaux, plafonds, rythmes et délais du cahier ; début et épargne choisis au lot (le cahier ne les fixe
+//  Chiffres : niveaux, plafonds, rythmes et délais du cahier ; épargne choisie au lot ; début à 300 s (décision du propriétaire, 16 décembre 2026, « Commencer à 5 min » ; le cahier ne le fixe
 //  pas). Valeurs de départ, non réglées.
 //   gen, centres : génération et centres de données visés ; gardeFous, seuilGF : garde-fous posés au plus, et dérive à
 //   partir de laquelle le suivant est posé ; gfAvantG3 : un garde-fou avant de rechercher G3 ; attaques : clés permises ;
@@ -5738,9 +5738,9 @@ function menaceMajeureIA(id, menaces, armee, bats){
 // =====================================================================
 const IA_MODELES = {
   facile:   {gen:0, centres:0, gardeFous:3, seuilGF:50, gfAvantG3:false, attaques:[], ecart:Infinity, plafond:0, plafondAssaut:0, redemarrer:10, productionSeule:true, couper:15, debut:Infinity, epargne:2, armee:null},
-  normal:   {gen:2, centres:1, gardeFous:1, seuilGF:50, gfAvantG3:false, attaques:['blackout'], ecart:180, plafond:70, plafondAssaut:70, redemarrer:10, productionSeule:true, couper:15, debut:480, epargne:3, armee:null},
-  difficile:{gen:3, centres:2, gardeFous:3, seuilGF:40, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:60, plafond:80, plafondAssaut:70, redemarrer:4, productionSeule:false, couper:0, debut:420, epargne:4, armee:'retard'},
-  ultra:    {gen:3, centres:2, gardeFous:3, seuilGF:30, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:0, plafond:80, plafondAssaut:70, redemarrer:0, productionSeule:false, couper:0, debut:420, epargne:4, armee:'menace'},
+  normal:   {gen:2, centres:1, gardeFous:1, seuilGF:50, gfAvantG3:false, attaques:['blackout'], ecart:180, plafond:70, plafondAssaut:70, redemarrer:10, productionSeule:true, couper:15, debut:300, epargne:3, armee:null},
+  difficile:{gen:3, centres:2, gardeFous:3, seuilGF:40, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:60, plafond:80, plafondAssaut:70, redemarrer:4, productionSeule:false, couper:0, debut:300, epargne:4, armee:'retard'},
+  ultra:    {gen:3, centres:2, gardeFous:3, seuilGF:30, gfAvantG3:true, attaques:CLES_ATTAQUES, ecart:0, plafond:80, plafondAssaut:70, redemarrer:0, productionSeule:false, couper:0, debut:300, epargne:4, armee:'menace'},
 };
 //   contact : px entre une de nos unités armées et un bâtiment ennemi pour qu'elle soit « engagée » ; assaut : unités
 //   engagées à partir desquelles l'ordinateur est « en assaut » ; portee : px autour d'une unité engagée où chercher la

@@ -10085,10 +10085,11 @@ function testerBatimentsIA(){
       mut('ordre des coupures inversé', 'repartirCourant', [["k.genre === 'laboratoire' ? 0 : 1", "k.genre === 'laboratoire' ? 1 : 0"]], ctrlOrdre);
       mut('règle du laboratoire retirée', 'repartirCourant', [["if(k.genre === 'centre' && !labo) continue;", ""]], ctrlLabo);
       mut('données produites à l’arrêt', 'bilanElectricite', [['if(servis.has(k.id)){ debit += k.donnees; continue; }', 'debit += k.donnees; if(servis.has(k.id)) continue;']], ctrlArret); }
-    // ---------- 9. L'ordinateur ne les construit pas avant 420 s ----------
+    // ---------- 9. L'ordinateur ne les construit pas avant 300 s ----------
     // (Lot IA 6, 12 décembre 2026, décision du propriétaire, question 1 du cahier : attente RETOURNÉE, voie A. L'ordinateur
-    // bâtit maintenant ses bâtiments d'IA, mais pas avant 420 s de jeu (IA_MODELES, debut) : à 300 s, cette partie reste
-    // exactement celle d'avant, empreinte comprise. L'inverse, une partie de 900 s où il bâtit, est à la section 17.)
+    // bâtit maintenant ses bâtiments d'IA, mais pas avant 300 s de jeu (IA_MODELES, debut ; 420 s jusqu'au 16 décembre
+    // 2026, avancé à 300 s par le propriétaire, « Commencer à 5 min ») : cette partie de 300 s reste exactement celle
+    // d'avant, empreinte comprise. L'inverse, une partie de 900 s où il bâtit, est à la section 17.)
     // (Lot IA 2, 9 décembre 2026 : attente ADAPTÉE à la nouvelle règle, pas assouplie. Avant, « aucune donnée » : il
     // n'y avait pas d'autre source que les bâtiments. Maintenant, une unité ennemie détruite donne 2 données et une
     // pompe tenue 0,1 par seconde : le stock de chaque camp doit valoir exactement cela, compté à part par l'essai
@@ -10107,7 +10108,7 @@ function testerBatimentsIA(){
           return {e:empreinteEtat().empreinte, n:ents.filter(e => estCalcul(e)).length, actif:calculActif(), donnees:campsEnJeu().map(id => camps[id].donnees),
             attendu:campsEnJeu().map(id => attendu[id] || 0), generations:campsEnJeu().map(id => camps[id].generation), satellites:campsEnJeu().map(id => sourcesDonnees(id).satellites)}; });
       } finally { window.tuer = originaux.tuer; window.majCalcul = originaux.majCalcul; }
-      verdict('partie d’ordinateurs de 300 s, option cochée (avant 420 s, début des bâtiments d’IA de l’ordinateur) : aucun bâtiment d’IA construit, aucune génération, aucune donnée de bâtiment ni de satellite ; le stock de chaque camp vaut exactement 2 par unité ennemie détruite et 0,1 par seconde par pompe tenue (compte tenu à part)'
+      verdict('partie d’ordinateurs de 300 s, option cochée (jusqu’à 300 s, début des bâtiments d’IA de l’ordinateur) : aucun bâtiment d’IA construit, aucune génération, aucune donnée de bâtiment ni de satellite ; le stock de chaque camp vaut exactement 2 par unité ennemie détruite et 0,1 par seconde par pompe tenue (compte tenu à part)'
         + (CARTE.id === 'portCalmes' ? ', empreinte du duel de référence inchangée (30e17252 depuis les pouvoirs du 11 décembre 2026 ; e396da9d avant)' : ''),
         r.actif === true && r.n === 0 && r.generations.every(g => g === 0) && r.satellites.every(s => s === 0) && r.donnees.every((d, i) => typeof d === 'number' && Math.abs(d - r.attendu[i]) < 1e-6)
         && (CARTE.id !== 'portCalmes' || r.e === '30e17252'), r); }
