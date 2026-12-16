@@ -1941,10 +1941,10 @@ Cahier `lot-ia-6-cahier.md` (dossier de notes des sessions) ; les douze recomman
   cahier ne les fixant pas ; valeurs de départ, non réglées) :
   - Facile : ni bâtiment, ni recherche, ni attaque ; s’il tient un laboratoire (camp confié en ligne), il pose ses
     garde-fous (à 50) et se défend.
-  - Normale : à partir de 480 s ; centrale(s), laboratoire, un centre, jusqu’à G2 ; Black-out seulement, au plus une
+  - Normale : à partir de 300 s (480 s jusqu’au 16 décembre 2026) ; centrale(s), laboratoire, un centre, jusqu’à G2 ; Black-out seulement, au plus une
     attaque toutes les 180 s, plafond de dérive 70 ; un garde-fou à 50 ; « Redémarrer » au bout de 10 s (laboratoire,
     défense retournée, usine, caserne, aéroport seulement), « Couper un vol » au bout de 15 s.
-  - Difficile : à partir de 420 s ; deux centres, jusqu’à G3 ; les cinq attaques, au plus une par 60 s, plafond 80
+  - Difficile : à partir de 300 s (420 s jusqu’au 16 décembre 2026) ; deux centres, jusqu’à G3 ; les cinq attaques, au plus une par 60 s, plafond 80
     (70 pendant un assaut) ; trois garde-fous, le premier avant G3, puis à 40 ; « Redémarrer » au bout de 4 s,
     « Couper » tout de suite.
   - Ultra : comme Difficile, garde-fous à 30, attaques au rythme des seules recharges, « Redémarrer » tout de suite ;
@@ -1996,7 +1996,7 @@ Cahier `lot-ia-6-cahier.md` (dossier de notes des sessions) ; les douze recomman
 
 **Attentes retournées** (accord du propriétaire, questions 1 et 6 ; aucune relâchée) :
 - `testerBatimentsIA` § 9 : à 300 s, réglage coché, toujours aucun bâtiment d’IA et l’empreinte `30e17252` (l’ordinateur
-  ne commence qu’à 420 s) ; l’inverse, une partie de 900 s où il bâtit, est au § 17.
+  ne commence qu’à 300 s, 420 s avant le 16 décembre 2026 : la partie s’arrête juste avant sa première étape) ; l’inverse, une partie de 900 s où il bâtit, est au § 17.
 - `testerBatimentsIA` § 16 et `testerBatimentsIAEnLigne` § 9 : la dérive d’un camp de l’ordinateur **monte** par la même
   règle que celle du joueur ; mutations « gel remis », « gel remis hors ligne » et « dérive de l’ordinateur de nouveau
   gelée » (en ligne).
@@ -2098,6 +2098,22 @@ n'est calé que sur l'assaut. Essais non écrits : mutations de la parade, de l'
 - Aucune erreur, réserves jamais négatives, triche 0, aucun incident. Bases finies avant 900 s : 19 / 30, comme avant.
 - Le nombre total de laboratoires n'avait pas été compté avant les corrections : pas de comparaison possible. Les
   duels restent trop courts pour que les modèles comptent.
+
+**Début avancé à 300 s** (décision du propriétaire, 16 décembre 2026, « Commencer à 5 min » ; Normale, Difficile et
+Ultra ; `?v=70`, non publié). Section 9 inchangée et toujours vraie (titre et commentaire mis à jour) ; guide : « Pas
+avant 5 minutes de jeu ». Vérifié (pages neuves, serveur local sans cache relancé sur 127.0.0.1:8768) :
+`testerBatimentsIA()` **439 / 439** à Port-Calmes, **438 / 438** aux Gorges et sur la Couronne ; en ligne **42 / 42** ;
+`testerSauvegarde` 33 ; collecteurs, deux cibles, satellites inchangés ; Ultra 2 / 3, galeries 10 / 15, défense 3 / 6
+(échecs connus) ; escarmouche sans erreur ; duel décoché **`30e17252`**.
+
+Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait par un script) :
+- **Victoires** du camp avec modèles : **32 / 60 (53 %)** (Port-Calmes 10 / 20, Gorges 9 / 20, Couronne 13 / 20) ;
+  30 / 60 avec le début à 420 / 480 s.
+- **Laboratoire** dans **21 parties sur 60** (Couronne 13, Port-Calmes 5, Gorges 3), dès 480 s ; 11 avant. G2 quatre
+  fois (Couronne), jamais G3 ; 22 attaques en tout (14 avant).
+- **Laboratoire dans les parties de 900 s où le camp avec modèles mène** : **9 / 13 (69 %)** (7 / 13 avant) ; objectif
+  « trois quarts » encore manqué de justesse.
+- Aucune erreur, réserves jamais négatives, triche 0, aucun incident ; bases finies avant 900 s : 19 / 30.
 
 **Non fait / limites** :
 - Les chiffres d’`IA_MODELES` ne sont pas réglés : réglage à décider avec le propriétaire, au vu des mesures
