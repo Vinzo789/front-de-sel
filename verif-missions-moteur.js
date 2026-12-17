@@ -5790,10 +5790,11 @@ window.vaEtVientA1A5 = vaEtVientA1A5;
 const CAS_ULTRA = {
   portCalmes:[
     {nom:'UH(J)-D g1 (Bastion #50 : ordre périmé, bascule de cible)', liste:[campU('J', 'halden', 'ultra'), campU('I', 'karsk', 'difficile')], graine:1},
-    // (26 novembre 2026, seconde passe du lot : vainqueur non exigé. Avec les blessés qui restent derrière leur groupe et
-    // la défense qui respecte la position de tir, les deux Ultra de cette graine se tiennent jusqu'à 1 500 s, partie nulle.
-    // Le cas sert à contrôler le harceleur enrôlé dans l'assaut (A4) : va-et-vient A1 à A5 toujours exigés à 0.)
-    {nom:'UU H(J) g1 (Lynx #60 : harceleur enrôlé dans l’assaut)', liste:[campU('J', 'halden', 'ultra'), campU('I', 'karsk', 'ultra')], graine:1, uu:true, victoireNonExigee:true},
+    // (17 décembre 2026 : vainqueur de nouveau exigé, comme à l'origine. Il ne l'était plus depuis le 26 novembre (partie
+    // nulle à 1 500 s, imputée aux blessés reculés et à la défense qui respecte la position de tir) ; rejouée à la version
+    // 70, avant toute correction, la partie a de nouveau un vainqueur (Karsk, I, à 618 s), et LOT_IA.blesses n'y change
+    // rien (même empreinte sans lui).)
+    {nom:'UU H(J) g1 (Lynx #60 : harceleur enrôlé dans l’assaut)', liste:[campU('J', 'halden', 'ultra'), campU('I', 'karsk', 'ultra')], graine:1, uu:true},
     // (26 novembre 2026 : verdict d'origine remis à la troisième passe ; avec les hélicoptères comptés dans les forces de
     // tête, Halden Ultra regagne cette partie, à 637 s.)
     {nom:'UH(I)-D g2 galeries, pas irrégulier 202 (Rempart #64 : recul / avance)', liste:[campU('J', 'karsk', 'difficile'), campU('I', 'halden', 'ultra')], graine:2, galeries:true, irregulier:202},
@@ -5801,10 +5802,10 @@ const CAS_ULTRA = {
   gorgesVarseche:[
     {nom:'UH(J)-D g1 (Rempart #76 : recul / avance, seuil du barycentre)', liste:[campU('J', 'halden', 'ultra'), campU('I', 'karsk', 'difficile')], graine:1},
     {nom:'UH(I)-D g1 (six collecteurs coincés dans un couloir)', liste:[campU('J', 'karsk', 'difficile'), campU('I', 'halden', 'ultra')], graine:1},
-    // (26 novembre 2026, seconde passe du lot : Ultra ne doit pas perdre, la victoire n'est plus exigée. Avec la défense qui
-    // respecte la position de tir (LOT_IA.posteDefense), la partie reste nulle à 1 500 s ; sans ce réglage, Ultra gagne à
-    // 1 013 s. Le défaut contrôlé ici (B2 : assaut lancé au-devant d'une vague, défaite) est l'absence de défaite.)
-    {nom:'UH(J)-D g2 (assaut au-devant d’une vague)', liste:[campU('J', 'halden', 'ultra'), campU('I', 'karsk', 'difficile')], graine:2, nonDefaite:true},
+    // (17 décembre 2026 : victoire d'Ultra de nouveau exigée, comme à l'origine. Depuis le 26 novembre, seule l'absence de
+    // défaite l'était (partie nulle à 1 500 s, imputée à LOT_IA.posteDefense) ; rejouée à la version 70, avant toute
+    // correction, Ultra gagne à 674 s. Le cas contrôle aussi la poursuite d'un avion en vol par l'assaut, corrigée ce jour.)
+    {nom:'UH(J)-D g2 (assaut au-devant d’une vague)', liste:[campU('J', 'halden', 'ultra'), campU('I', 'karsk', 'difficile')], graine:2},
     {nom:'UH(J)-D g1, pas irrégulier 101', liste:[campU('J', 'halden', 'ultra'), campU('I', 'karsk', 'difficile')], graine:1, irregulier:101},
   ],
 };
@@ -5819,7 +5820,7 @@ function testerUltra(){
     const bloque = Math.max(0, ...ids.map(id => (m.blocageMax || {})[id] || 0));
     const vevA = vaEtVientA1A5(m.pairesVaEtVient);
     const triche = Object.values(m.triche).every(t => t === '0 / 0');
-    const victoire = c.victoireNonExigee || (c.nonDefaite && !m.gagnants) || (c.uu ? !!m.gagnants : ids.includes(m.gagnants));
+    const victoire = c.uu ? !!m.gagnants : ids.includes(m.gagnants);
     const ok = !m.erreur && vevA === 0 && bloque <= 30 && triche && victoire;
     V.push({nom:c.nom, ok, detail:{vainqueur:m.vainqueur, duree:m.duree, vaEtVientA1A5:vevA, vaEtVientDefaut:vaEtVientDefaut(m.pairesVaEtVient), vaEtVient:m.vaEtVient,
       paires:m.pairesVaEtVient, collecteurBloqueDaffilee:bloque, collecteurBloqueTotal:ids.map(id => (m.collecteursBloques || {})[id] || 0), triche:m.triche, erreur:m.erreur, empreinte:m.empreinte}});
@@ -5827,6 +5828,97 @@ function testerUltra(){
   return {carte:CARTE.id, bilan:V.filter(v => v.ok).length + ' / ' + V.length, verdicts:V};
 }
 window.testerUltra = testerUltra;
+// Allers-retours d'Ultra, corrections du 17 décembre 2026 (scènes construites, toute carte ; ordinateurs arrêtés, les
+// fonctions d'Ultra appelées à la main) :
+//  A4 pendant l'assaut : une unité sans rôle, loin du rassemblement et près de l'assaut, qui y est enrôlée
+//    (LOT_IA.rejoindre) perd son ordre « aller » vers le rassemblement ; une unité en plein recul garde le sien.
+//  A2 « avion » : une unité au sol de l'assaut lâche un avion en vol hors de sa portée, et le moteur ne la relance pas
+//    derrière lui avant la réflexion suivante ; elle tire sur l'avion à sa portée ; un avion juste au-delà de sa portée
+//    ne lui est pas préféré à un fantassin à portée ; une unité hors de l'assaut et la DCA (Rempart) ne sont pas touchées.
+// Ex. : testerVaEtVientUltra()  →  {bilan:'n / m', verdicts:[...]}
+function testerVaEtVientUltra(){
+  if(MISSION) return {bilan:'0 / 1', verdicts:[{nom:'page', ok:false, detail:'depuis la page d’escarmouche (?verif)'}]};
+  window.enregistrerVictoire = () => {};
+  const V = [], ok = (nom, c, detail) => V.push({nom, ok:!!c, detail});
+  const LISTE = [{id:'J', faction:'halden', equipe:'A', ia:false}, {id:'I', faction:'karsk', equipe:'B', ia:true, niveau:'ultra'}];
+  const scene = () => {
+    reinitialiserPartie(); prochainId = 1;
+    demarrer('halden', LISTE);
+    for(const id in etatsIA) etatsIA[id].active = false;
+    for(const e of ents) if(e.est === 'unite') e.mort = true;
+    miseAJour(0.05);
+    projectiles.length = 0;
+  };
+  const qg = id => ents.find(e => e.camp === id && e.type === 'qg' && !e.mort);
+  const unite = (type, camp, x, y) => { const p = pointLibre(x, y); return creerUnite(type, camp, p.x, p.y); };
+  const contexte = (id, R) => {
+    const bats = ents.filter(e => e.camp === id && e.est === 'batiment' && !e.mort), uns = ents.filter(e => e.camp === id && e.est === 'unite' && !e.mort);
+    const S = etatUltra(id), A = analyserUltra(id, S, bats, uns);
+    return {S, A, ctx:{C:camps[id], F:FACTIONS[camps[id].faction], bats, uns, armee:uns.filter(u => !u.def.avion), avions:uns.filter(u => u.def.avion), qg:qg(id), centre:qg(id), rassemblement:R}};
+  };
+  try {
+    avecGraine(31, () => {
+      // ---- A4 pendant l'assaut.
+      scene();
+      const qI = qg('I'), qJ = qg('J'), R = {x:qI.x, y:qI.y};
+      const P = {x:(qI.x + qJ.x)/2, y:(qI.y + qJ.y)/2};
+      const assaut = [];
+      for(let k = 0; k < 10; k++){ const u = unite('lynx', 'I', P.x + (k % 5)*30 - 60, P.y + Math.floor(k/5)*30 - 15); u.ultra = 'assaut'; assaut.push(u); }
+      // Les deux unités à 520 px devant le groupe, vers l'objectif : au-delà du rattrapage (REJOINT_ENTREE) du barycentre
+      // (qui les compte, une fois enrôlées), en avance, donc « attend le groupe » ; c'est là que la marche laissait un
+      // ordre « aller » en place.
+      const dJ = Math.hypot(qJ.x - P.x, qJ.y - P.y) || 1, fx = (qJ.x - P.x)/dJ, fy = (qJ.y - P.y)/dJ;
+      const h = unite('lynx', 'I', P.x + fx*520 - fy*40, P.y + fy*520 + fx*40), r = unite('lynx', 'I', P.x + fx*520 + fy*40, P.y + fy*520 - fx*40);
+      for(const u of [h, r]){ u.ultra = null; u.ordre = {type:'aller', x:R.x, y:R.y}; }
+      r.ultraRecul = temps;   // recul de combattreUltra en cours : son ordre reste
+      const {S, A, ctx} = contexte('I', R);
+      S.phase = 'assaut'; S.cible = qJ; S.campCible = 'J'; S.valeurDepart = 2000;
+      const g0 = barycentre(assaut.concat([h, r]));
+      ok('A4 : scène (assaut à plus de 900 px du rassemblement ; les deux unités à moins de 600 px de l’assaut, à plus de ' + ULTRA.REJOINT_ENTREE + ' px du barycentre, devant lui)',
+        dist(P, R) > 900 && [h, r].every(u => assaut.some(a => dist(u, a) < 600) && dist(u, g0) > ULTRA.REJOINT_ENTREE && (u.x - g0.x)*fx + (u.y - g0.y)*fy > 0 && dist(u, R) > 900),
+        {d:Math.round(dist(P, R)), dh:Math.round(dist(h, g0)), dr:Math.round(dist(r, g0))});
+      attaquerUltra('I', S, A, ctx, assaut.concat([h, r]));
+      ok('A4 : unité enrôlée dans l’assaut, ordre « aller » vers le rassemblement effacé', h.ultra === 'assaut' && !(h.ordre && h.ordre.type === 'aller'), {role:h.ultra, ordre:h.ordre && h.ordre.type});
+      ok('A4 : unité en plein recul enrôlée, son ordre « aller » gardé', r.ultra === 'assaut' && !!r.ordre && r.ordre.type === 'aller', {role:r.ultra, ordre:r.ordre && r.ordre.type});
+      ok('A4 : phase toujours « assaut » (pas de retraite dans la scène)', S.phase === 'assaut', S.phase);
+
+      // ---- A2 « avion ».
+      // auSol : un fantassin ennemi à sa portée (très résistant, donc de faible note), l'unité sans cible au départ.
+      const essaiAvion = (role, ecart, auSol, type) => {
+        scene();
+        const qI2 = qg('I'), qJ2 = qg('J'), P2 = {x:(qI2.x + qJ2.x)/2, y:(qI2.y + qJ2.y)/2};
+        const u = unite(type || 'lynx', 'I', P2.x, P2.y); u.ultra = role;
+        const pa = u.def.porteeAir || u.def.portee;
+        const av = creerUnite('rafale', 'J', u.x + pa + u.def.rayon + ecart, u.y); av.alt = HAUTEUR_VOL; av.ordre = null;
+        const sol = auSol ? unite('operateur', 'J', u.x, u.y + 120) : null;
+        if(sol){ sol.pv = sol.pvMax = 1e5; sol.ordre = null; }
+        u.cible = sol ? null : av; u.ordre = {type:'attaqueDeplacement', x:u.x - 600, y:u.y}; u.chemin = null; u.scan = 0;
+        const {S, A} = contexte('I', {x:qI2.x, y:qI2.y});
+        S.phase = 'assaut';
+        combattreUltra('I', S, A, [u]);
+        const apres = u.cible, d = Math.round(distBord(u, av));
+        // Moteur seul pendant 0,5 s (l'avion ne bouge pas) : l'unité ne reprend pas l'avion.
+        let reprise = false;
+        for(let k = 0; k < 10; k++){ majUnite(u, 0.05); if(u.cible === av) reprise = true; }
+        return {u, av, sol, apres, reprise, d, pa, enVol:enVol(av)};
+      };
+      const a = essaiAvion('assaut', 100);
+      ok('A2 avion : unité d’assaut, avion en vol à 100 px au-delà de sa portée : cible lâchée', a.enVol && a.d > a.pa && a.apres !== a.av, {d:a.d, portee:a.pa, cible:a.apres && a.apres.type});
+      ok('A2 avion : le moteur ne la relance pas sur l’avion pendant 0,5 s', !a.reprise, {reprise:a.reprise});
+      const b = essaiAvion('assaut', -40);
+      ok('A2 avion : avion à sa portée : il reste sa cible', b.enVol && b.d <= b.pa && b.apres === b.av, {d:b.d, portee:b.pa, cible:b.apres && b.apres.type});
+      const c = essaiAvion(null, 100);
+      ok('A2 avion : unité hors de l’assaut : rien ne change (cible gardée)', c.apres === c.av, {cible:c.apres && c.apres.type});
+      const e = essaiAvion('assaut', 30, true);
+      ok('A2 avion : avion juste au-delà de sa portée (moins de 60 px) et fantassin à sa portée : le fantassin est choisi', e.d > e.pa && e.d <= e.pa + 60 && !!e.sol && distBord(e.u, e.sol) <= e.u.def.portee && e.apres === e.sol,
+        {d:e.d, portee:e.pa, cible:e.apres && e.apres.type});
+      const f = essaiAvion('assaut', 100, false, 'rempart');
+      ok('A2 avion : DCA de l’assaut (Rempart) : rien ne change (cible gardée)', !f.u.def.sol && f.apres === f.av, {sol:f.u.def.sol, cible:f.apres && f.apres.type});
+    });
+  } catch(e){ ok('exécution de l’essai', false, e.message + ' ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
+  return {bilan:V.filter(v => v.ok).length + ' / ' + V.length, verdicts:V};
+}
+window.testerVaEtVientUltra = testerVaEtVientUltra;
 // Bilan d'une ou plusieurs séries (tableau de parties de RESULTATS[cle].parties).
 function bilanSerieUltra(parties){
   const B = {parties:parties.length, contreDifficile:{n:0, victoires:0, haldenContreKarsk:{n:0, v:0}, durees:[]}, ultraContreUltra:{n:0, J:0, I:0, aucun:0},

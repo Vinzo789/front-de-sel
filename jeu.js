@@ -7472,6 +7472,8 @@ const ULTRA = {
   COLLECTEUR_CEDE:5,        // s d'immobilité d'un collecteur vide avant qu'il cède le passage (B1)
   COLLECTEUR_RECULE:12,     // s d'immobilité d'un collecteur plein avant qu'il recule vers son champ (B1)
   CHAMP_ENCOMBRE:40,        // s pendant lesquels le champ d'un collecteur qui a cédé est évité
+  // 17 décembre 2026 (allers-retours d'Ultra) :
+  REFLEXION_AVION:0.8,      // s : balayage du moteur retardé, pour une unité d'assaut près d'un avion hors de portée
 };
 // (L'interrupteur d'essai ultraV44, qui redonnait le comportement de la version 44 correction par correction, a été
 // retiré après l'étude par retrait ; une copie de cette version est dans travaux/ia-ultra/jeu-avec-interrupteur.js.)
@@ -8426,6 +8428,12 @@ function attaquerUltra(id, S, A, ctx, libres){
   if(lotIA(id) && LOT_IA.rejoindre && enAssaut.length) for(const u of reserve){
     if(u.ultra || dist(u, R) <= 900 || !enAssaut.some(a => dist(a, u) < 600)) continue;
     u.ultra = 'assaut'; enAssaut.push(u);
+    // (17 décembre 2026, A4 pendant l'assaut : l'ordre « aller » qu'elle avait reçu, repli de harceleur vers le
+    // rassemblement ou retour au rassemblement, est effacé ; la marche groupée ci-dessous lui donne sa place. Sans cela
+    // la marche, qui ne remplace pas un ordre « aller » d'une unité en avance du groupe, la laissait rentrer, puis la
+    // renvoyait en avant : relevé à Port-Calmes, Lynx #48, graine 2, galeries, pas irrégulier 202, 537 à 540 s. Esquive
+    // et recul en cours gardent leur ordre.)
+    if(u.ordre && u.ordre.type === 'aller' && !(u.ultraEsquive && temps - u.ultraEsquive < 2) && !(u.ultraRecul && temps - u.ultraRecul < 1.5)){ u.ordre = null; u.chemin = null; }
   }
   auRassemblement();
   if(!enAssaut.length){
@@ -8527,6 +8535,16 @@ function prioriteCibleUltra(e, mesAppareils){
   if(e.pv < e.pvMax*0.35) p *= 1.6;
   return p;
 }
+// Avion ennemi en vol que le balayage du moteur ferait poursuivre à l'unité u (dans son rayon de recherche avec un
+// ordre, portée + 180, comme chercherCible), mais hors de sa portée contre ce qui vole (pa). Lecture seule.
+function avionAPoursuivreUltra(A, u, pa){
+  for(const K of Object.values(A.ennemis)) for(const e of K.armee){
+    if(e.mort || !e.def.avion || !enVol(e)) continue;
+    const d = distBord(u, e);
+    if(d > pa && d <= u.def.portee + 180 && peutCibler(u, e)) return true;
+  }
+  return false;
+}
 function combattreUltra(id, S, A, combattants){
   const assigne = new Map();   // cible -> dégâts par seconde déjà promis
   for(const u of combattants){
@@ -8536,6 +8554,7 @@ function combattreUltra(id, S, A, combattants){
     // A1 (21 novembre 2026) : ne gardent leurs distances que les unités à longue portée qui tirent au sol (pas la DCA,
     // qui ne peut pas répondre), et seulement devant une menace qui peut vraiment les toucher.
     const garde = D.sol && D.portee >= 300;
+    const chasseAvion = u.ultra === 'assaut' && S.phase === 'assaut' && !!D.air && !!D.sol && !D.aerien;   // (DCA exclue : son rôle)
     let best = null, bs = 0, actuel = 0, vuActuel = false, menace = null, dm = Infinity;
     voisinsUltra(A, u.x, u.y, Math.max(portee, 380), e => {
       const d = distBord(u, e);
@@ -8544,6 +8563,7 @@ function combattreUltra(id, S, A, combattants){
         const m = d - e.def.portee; if(m < dm){ dm = m; menace = e; }   // marge : distance au-delà de sa portée
       }
       if(d > portee || !peutCibler(u, e) || (D.porteeMin && d < D.porteeMin)) return;
+      if(chasseAvion && e.def.avion && enVol(e) && d > (D.porteeAir || D.portee)) return;   // (avion hors de portée : voir plus bas)
       const k = efficacite(D.arme, e);
       if(k <= 0) return;
       const dps = D.degats * (D.salve || 1) / D.cadence * k;
@@ -8581,6 +8601,17 @@ function combattreUltra(id, S, A, combattants){
       }
     }
     if(best && best !== u.cible && bs > actuel*1.25) u.cible = best;
+    // (17 décembre 2026, A2 « avion » : une unité au sol de l'assaut ne poursuit pas un avion en vol hors de sa portée.
+    // Le balayage du moteur la lançait derrière l'avion, à rebours de la marche, puis le point d'étape la ramenait, et le
+    // passage suivant recommençait : relevé à Gorges, Halden Ultra contre Karsk Difficile, graine 2, quatre unités sur un
+    // Rafale à 460 puis 475 s. L'unité tire encore sur l'avion qui passe à portée. Le balayage du moteur est retardé
+    // jusqu'à la réflexion suivante seulement quand un avion en vol est dans son rayon de poursuite ; c'est un champ du
+    // moteur déjà existant, sans tirage nouveau.)
+    if(chasseAvion){
+      const pa = D.porteeAir || D.portee;
+      if(u.cible && !u.cible.mort && u.cible.def.avion && enVol(u.cible) && distBord(u, u.cible) > pa) u.cible = null;
+      if(!u.cible && avionAPoursuivreUltra(A, u, pa)) u.scan = Math.max(u.scan || 0, ULTRA.REFLEXION_AVION);
+    }
     const c = u.cible;
     if(c && !c.mort){ const k = efficacite(D.arme, c); assigne.set(c, (assigne.get(c) || 0) + D.degats * (D.salve || 1) / D.cadence * k); }
   }

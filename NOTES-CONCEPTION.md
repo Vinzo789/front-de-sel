@@ -2183,6 +2183,32 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
       Difficile et Ultra) : **validés par le propriétaire le 18 décembre 2026** (« ok »). Les mentions « Choix faits
       sans le propriétaire, à valider » des sections plus haut et de la section générale valent donc « validés le
       18 décembre 2026 », sauf les points changés ci-dessus.
+#### Allers-retours d'Ultra corrigés (17 décembre 2026, décision du propriétaire « Corriger »)
+- **Mesure de départ** (version 70, rejouée) : les deux cas assouplis de `testerUltra` avaient de nouveau un vainqueur
+  (UU H(J) g1 : Karsk à 618 s ; Gorges UH(J)-D g2 : Ultra à 674 s) ; `LOT_IA.blesses` n'y change rien (même
+  empreinte). Leurs verdicts d'origine sont remis (vainqueur exigé, victoire d'Ultra exigée) ; la correction de
+  `defendreUltra` envisagée n'a donc pas été faite.
+- **[rejoué] A4 pendant l'assaut** : un harceleur renvoyé au rassemblement puis enrôlé dans l'assaut en cours
+  (`LOT_IA.rejoindre`) gardait son ordre « aller » ; la marche ne le remplaçait pas (unité en avance), d'où un retour
+  de 400 px puis un renvoi en avant (Port-Calmes, UH(I)-D g2 galeries, pas irrégulier 202, Lynx #48 à 537-540 s).
+  L'ordre est désormais effacé à l'enrôlement (sauf esquive ou recul en cours). `571b39fe` → `7c63271f`.
+- **[rejoué] A2 « avion »** : les unités au sol de l'assaut poursuivaient un Rafale en vol hors de portée, à rebours de
+  la marche, puis le point d'étape les ramenait (Gorges, UH(J)-D g2, 4 unités, 460 et 475 s). Une unité d'assaut qui
+  tire au sol et en l'air (DCA exclue) lâche un avion hors de sa portée, ne le choisit plus, et le balayage du moteur
+  (champ `scan`, existant) est retardé de `ULTRA.REFLEXION_AVION` = 0,8 s quand un avion est dans son rayon de
+  poursuite (`avionAPoursuivreUltra`). Le moteur commun n'est pas modifié. `5dbf10a5` → `2af2ebf6`.
+- **Non fait, non justifié par la mesure** : position de tir en défense, cliquet du Rempart, durée minimale de poste,
+  mémoire d'échec des relances.
+- **Résultats** : `testerUltra()` 3/3 à Port-Calmes et 4/4 à Gorges, sans assouplissement ; `testerVaEtVientUltra()`
+  10/10 (nouvel essai, 8 mutations vérifiées) ; séries de 14 parties par carte : victoires contre Difficile 11/12 et
+  12/12, inchangées ; va-et-vient A1 à A5 4 → 0 et 5 → 0. Référence `30e17252` inchangée ; quatre camps graine 99
+  `930417e8` inchangée ; `testerBatimentsIA` 515/515 ; `testerSauvegarde` 33/33 (références identiques) ;
+  `testerDefense` 84/84 ; `testerGaleries('parties')` 12/15 (Port-Calmes) et 10/15 (Gorges), inchangés.
+- **Choix de l'auteur** : le code d'Ultra écrit `u.scan` (délai de balayage du moteur) ; seuil de 0,8 s non réglé.
+- **Défauts notés, non corrigés** : un blessé replié revient parfois vers un point de repos resté derrière lui
+  (Gorges, UH(J)-D g2, Lynx #49, 506 s) ; des va-et-vient hors assaut restent (1 à 5 par partie, par exemple
+  « défense → retour à un ordre périmé »), ils ne comptent pas dans A1 à A5.
+
 12. **Relecture** : « Ok + test fable 5.2 » : relecture et essais par Fable 5.2 à la fin de la phase B.
 
 ### Reste à faire, phase A (17 décembre 2026, toujours `?v=70`, non publié)
@@ -3721,12 +3747,8 @@ de travail (non publiés) : `travaux/ia-ultra/MESURES-BATIMENTS.md`, `MESURES-RE
     pose presque jamais de Parasol, de radar ni de Zénith ; aucune défense antimissile vue sur la grande carte ;
   - « de bonnes stratégies » : aucun gain de force prouvé ; l'ordinateur n'est ni nettement plus fort ni
     nettement plus faible (les écarts ci-dessus sont dans le bruit à ce nombre de parties) ;
-  - `testerUltra()` sur Gorges : 3 sur 4, **échec assumé** du cas « UH(J)-D g1, pas irrégulier 101 » (un
-    opérateur fait un va-et-vient à 864 s en revenant vers un point d'étape périmé) ; non rejoué par
-    l'orchestrateur ;
-  - deux cas de `testerUltra` restent assouplis : « UU H(J) g1 » (partie nulle à 25 min, vainqueur non exigé) et
-    « UH(J)-D g2 » à Gorges (« pas de défaite » au lieu de « victoire ») ; cause : la défense qui respecte la
-    position de tir ;
+  - (17 décembre 2026, phase B : les deux points qui suivaient ici, l'échec assumé de Gorges et les deux cas
+    assouplis de `testerUltra`, sont réglés ; voir « Allers-retours d'Ultra corrigés » dans « Reste à faire, phase B ».)
   - le harcèlement d'Ultra (voulu) reste ce qu'un joueur voit le plus comme « attaque puis repart » ; à huit
     camps, Ultra change parfois d'objectif en route (décision laissée au propriétaire).
 - **Non vérifié** : le jeu à la souris ; un joueur humain face à ces ordinateurs (toutes les mesures opposent des
