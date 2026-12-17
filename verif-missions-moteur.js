@@ -9455,6 +9455,15 @@ async function testerBatimentsIAEnLigne(cle){
         && r.d.bats[1].retournee.par === 'I' && r.d.bats[1].arret === null, r);
       verdict('codec : bit 16 de l’en-tête posé seulement avec la section ; sans elle, octets d’avant (pas de section relue) ; section tronquée refusée sans exception',
         (r.drap & 16) === 16 && (r.drap0 & 16) === 0 && r.ia0 === false && r.err0 === null && r.n > r.n0 && r.memeReste && r.dt === 'invalide', r); }
+    // 2 bis. Codec, avions aux armes coupées d'un aéroport à l'arrêt (17 décembre 2026, bit 64 du bâtiment).
+    { const r = dansH(() => { const C = Reseau.Codec, e = fabriquerInstantane(), b0 = {id:4242, arret:{par:'J', reste:5, incident:false}, retournee:null, protege:null, recherche:null, gardeFou:null};
+        const enc = av => { const x = Object.assign({}, e); x.ia = {camps:[], bats:[av === undefined ? Object.assign({}, b0) : Object.assign({}, b0, {avions:av})]}; return C.encoder(x, null); };
+        const o1 = enc(undefined), o2 = enc([]), o3 = enc([12, 34]), d1 = C.decoder(o1, null), d3 = C.decoder(o3, null);
+        let dt = null; try { dt = C.decoder(o3.slice(0, o3.length - 1), null); } catch(x){ dt = {exception:x.message}; }
+        return {meme:o1.length === o2.length && Array.from(o1).every((v, i) => v === o2[i]), plus:o3.length - o1.length, av1:d1.ia && d1.ia.bats[0].avions, av3:d3.ia && d3.ia.bats[0].avions,
+          arret3:d3.ia && d3.ia.bats[0].arret && d3.ia.bats[0].arret.par, dt:dt && (dt.erreur || dt.exception || 'lu')}; });
+      verdict('codec (17 décembre 2026) : avions aux armes coupées d’un aéroport à l’arrêt ; liste absente ou vide : mêmes octets qu’avant ; [12, 34] : 5 octets de plus, relus à l’identique ; section tronquée refusée sans exception',
+        r.meme === true && r.plus === 5 && JSON.stringify(r.av1) === '[]' && JSON.stringify(r.av3) === '[12,34]' && r.arret3 === 'J' && r.dt === 'invalide', r); }
     // 3. L'invité construit une centrale ; l'hôte lui pose un laboratoire.
     dansH(() => { for(const id of campsEnJeu()) if(camps[id].ia) etatIA(id).active = false; });   // ordinateurs immobiles
     const libre = type => dansH(() => { const q = ents.find(e => e.camp === 'I' && e.type === 'qg');
@@ -9520,6 +9529,47 @@ async function testerBatimentsIAEnLigne(cle){
     verdict('invité : son garde-fou est accepté par l’hôte, il voit le garde-fou en cours', gf, rF);
     dansH(() => { entiteParId(ids.lab).gardeFou.reste = 0.2; });
     verdict('invité : garde-fou posé, vu chez lui (niveau 1)', await attendre(() => niveauGardeFous('I') === 1 && !iI(ids.lab).gardeFou, 15), niveauGardeFous('I'));
+    // 7 bis. « Arrêt » de l'invité (décision du propriétaire, 17 décembre 2026) : tenu chez l'hôte, où tournent les délégués,
+    // jusqu'à son ordre suivant ; rien chez l'invité. Témoin : l'ouvrier est d'abord pris par la logistique (centrale entamée).
+    const idW = dansH(() => { const t = Object.keys(UNITES).find(k => UNITES[k].ouvrier && !UNITES[k].arme), c = entiteParId(ids.cen), p = pointLibre(c.x - 160, c.y + 120), w = creerUnite(t, 'I', p.x, p.y);
+      if(!ents.includes(w)) ents.push(w); c.pv = c.pvMax*0.5; return w.id; });
+    const prisW = await attendre(() => dansH(() => { const w = entiteParId(idW); return !!w && !!w.delegue && w.delegue.genre === 'reparer'; }), 15);
+    await attendre(() => !!iI(idW), 10);
+    const ctrlArretEnLigne = async () => {
+      const w0 = iI(idW), rS = ordonner({type:'arret', ids:[idW]});
+      const tenu = await attendre(() => dansH(() => { const w = entiteParId(idW); return w.arretJoueur === true && !w.delegue && w.ordre === null; }), 5);
+      await new Promise(ok => setTimeout(ok, 1500));
+      const reste = dansH(() => { const w = entiteParId(idW); return w.arretJoueur === true && !w.delegue && w.ordre === null; }), chezInvite = 'arretJoueur' in iI(idW);
+      ordonner({type:'droit', ids:[idW], x:w0.x + 40, y:w0.y});
+      const leve = await attendre(() => dansH(() => !('arretJoueur' in entiteParId(idW))), 5);
+      ctrlArretEnLigne.r = {rS, tenu, reste, chezInvite, leve};
+      return (!rS || rS.ok !== false) && tenu && reste && !chezInvite && leve; };
+    verdict('invité (17 décembre 2026) : son ouvrier, pris par la logistique chez l’hôte (témoin), est tenu par son « Arrêt » hors des délégués chez l’hôte (encore 1,5 s plus tard), rien chez l’invité ; son ordre suivant lève l’arrêt chez l’hôte',
+      prisW && await ctrlArretEnLigne() === true, {prisW, r:ctrlArretEnLigne.r});
+    // 7 ter. Aéroport de l'invité à l'arrêt (17 décembre 2026) : l'hôte envoie la liste de ses avions, l'invité les voit
+    // désarmés (fiche) ; arrêt levé, plus rien. Section forgée : seulement les avions du camp de l'aéroport, connus.
+    const aero = dansH(() => { const q = ents.find(e => e.camp === 'I' && e.type === 'qg'), qJ = ents.find(e => e.camp === 'J' && e.type === 'qg');
+      for(let d = 4; d < 24; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide('aeroport', q.c + dc, q.r + dr, false)){
+        const a = construireBatiment('I', 'aeroport', q.c + dc, q.r + dr, []); a.enCours = false; a.progres = 1; a.pv = a.pvMax;
+        const u = creerUnite('rafale', 'I', a.x, a.y); if(!ents.includes(u)) ents.push(u); stationnerAvion(u, a, 0);
+        const pJ = pointLibre(qJ.x, qJ.y + 200), uJ = creerUnite('rafale', 'J', pJ.x, pJ.y); if(!ents.includes(uJ)) ents.push(uJ); uJ.attente = {x:pJ.x, y:pJ.y};
+        return {a:a.id, u:u.id, uJ:uJ.id}; }
+      return null; });
+    const vusAvions = !!aero && await attendre(() => iI(aero.a) && iI(aero.u) && iI(aero.uJ), 10);
+    const ctrlCoupesVues = async () => {
+      dansH(() => { entiteParId(aero.a).arret = {reste:30, par:'J'}; });
+      const vu = await attendre(() => invite.coupes.has(aero.u) && etatAvion(iI(aero.u)) === 'Cloué au sol : aéroport à l’arrêt', 5);
+      dansH(() => { delete entiteParId(aero.a).arret; });
+      const fin = await attendre(() => !invite.coupes.has(aero.u) && etatAvion(iI(aero.u)) !== 'Cloué au sol : aéroport à l’arrêt', 5);
+      ctrlCoupesVues.r = {vu, fin}; return vu && fin; };
+    const ctrlCoupesForgees = async () => {
+      appliquerIAInvite({camps:[], bats:[{id:aero.a, arret:{par:'J', reste:5}, avions:[aero.u, aero.uJ, 65000]}]});
+      const l = Array.from(invite.coupes).sort().join(), ok = l === String(aero.u);
+      const remis = await attendre(() => invite.coupes.size === 0 && generationAcquise('I') === 1 && camps.I.donnees > 0, 10);
+      ctrlCoupesForgees.r = {l, remis}; return ok && remis; };
+    verdict('invité (17 décembre 2026) : aéroport à l’arrêt chez l’hôte, l’invité voit son avion désarmé (« Cloué au sol : aéroport à l’arrêt ») ; arrêt levé, plus rien',
+      vusAvions && await ctrlCoupesVues() === true, {aero, vusAvions, r:ctrlCoupesVues.r});
+    verdict('invité : section forgée, seuls les avions connus du camp de l’aéroport sont désarmés ; l’instantané suivant remet l’état de l’hôte', vusAvions && await ctrlCoupesForgees() === true, ctrlCoupesForgees.r);
     // 8. Section forgée : chaque valeur bornée, rien hors des camps de joueurs, recherche seulement sur un laboratoire.
     { const r = (() => { appliquerIAInvite({camps:[{camp:'Z', donnees:9}, {camp:'N', donnees:9}, {camp:'I', generation:9, gardeFous:7, donnees:-5, derive:1e9, incident:1e9, vol:{par:'Z', reste:5, pris:5}, brouille:{par:'J', reste:1e9}, delegues:255, recharges:[[99, 5], [0, 1e9]], reperes:[]}],
         bats:[{id:ids.cen, recherche:{gen:1, reste:5}, gardeFou:{niveau:1, reste:5}, arret:{par:'Q', reste:5}, protege:-3}, {id:ids.lab, recherche:{gen:7, reste:5}}]});
@@ -9610,6 +9660,10 @@ async function testerBatimentsIAEnLigne(cle){
     await mut('dérive de l’ordinateur de nouveau gelée (lot IA 6)', 'majDerive', [['  ajouterDerive(camp, deriveParSeconde', '  if(C.ia) return;\n  ajouterDerive(camp, deriveParSeconde']], ctrlGel);
     await mut('bâtiment d’IA reçu sans le réglage', 'batimentRecu', [['if(BATIMENTS[b.type].calcul && !calculActif()) return null;', '']], ctrlSansBatiment);
     await mut('section écrite sans le réglage', 'fabriquerInstantane', [['if(calculActif()) etat.ia = sectionIAPourReseau();', 'etat.ia = sectionIAPourReseau();']], ctrlSansSection);
+    // (17 décembre 2026) « Arrêt » de l'invité ; avions aux armes coupées en ligne.
+    await mut('« Arrêt » de l’invité sans effet chez l’hôte', 'appliquerOrdre', [['const tenir = calculActif() && !camps[camp].ia;', 'const tenir = false;']], ctrlArretEnLigne);
+    await mut('avions désarmés absents de la section', 'sectionIAPourReseau', [['avions:e.def.aeroport && e.arret ?', 'avions:false && e.def.aeroport && e.arret ?']], ctrlCoupesVues);
+    await mut('avion d’un autre camp désarmé chez l’invité', 'appliquerIAInvite', [[' && u.camp === e.camp) coupes.add(id)', ') coupes.add(id)']], ctrlCoupesForgees);
     await mut('camp inconnu accepté dans la section', 'appliquerIAInvite', [['const campOk = c => CAMPS_JOUEURS.includes(c) && aCle(camps, c)', 'const campOk = c => aCle(camps, c)']],
       () => { appliquerIAInvite({camps:[{camp:'N', donnees:5}], bats:[]}); const ok = !('donnees' in camps.N); delete camps.N.donnees; return ok; });
     // 12. Sauvegarde par l'hôte, tout le monde quitte, reprise (le paramètre calcul=1 retiré : la case vient de la sauvegarde).
@@ -9932,7 +9986,10 @@ function testerBatimentsIA(){
     // (lot IA 3) fonctions mutées par la section 12
     capturerExtracteur:window.capturerExtracteur, dansAura:window.dansAura,
     multiplicateurPareFeu:window.multiplicateurPareFeu, empechementCibleAttaque:window.empechementCibleAttaque, empechementAttaque:window.empechementAttaque, lancerAttaque:window.lancerAttaque,
-    prelevementVol:window.prelevementVol, lancerDefenseModele:window.lancerDefenseModele, majBatiment:window.majBatiment, majAttaques:window.majAttaques, radarsActifs:window.radarsActifs};
+    prelevementVol:window.prelevementVol, lancerDefenseModele:window.lancerDefenseModele, majBatiment:window.majBatiment, majAttaques:window.majAttaques, radarsActifs:window.radarsActifs,
+    // (17 décembre 2026) fonctions mutées par la section 12.11 (aéroport à l'arrêt)
+    avionAuSol:window.avionAuSol, avionDecolle:window.avionDecolle, avionEnVol:window.avionEnVol, passeAttaque:window.passeAttaque, baseAvion:window.baseAvion,
+    etatAvion:window.etatAvion, majIAAviation:window.majIAAviation, armesCoupees:window.armesCoupees};
   const typeUnite = Object.keys(UNITES).find(t => UNITES[t].arme && !UNITES[t].avion && UNITES[t].forme !== 'helico' && !UNITES[t].ouvrier && !UNITES[t].collecteur);
   const grilleTouchee = [];   // [indice, valeur d'origine] des cases d'eau posées pour l'essai
   const lancer = liste => {
@@ -10483,6 +10540,14 @@ function testerBatimentsIA(){
       const nomme = (liste, camp) => liste.filter(v => v[1].includes(nomCamp(camp)));
       const dureeBlackout = (S, cas, gJ, gI) => { camps.J.generation = gJ; if(gI !== null) camps.I.generation = gI; libre(cas);
         const r = attP('J', S.lJ, 'blackout', cas); return r.ok === true && cas.arret ? cas.arret.reste : String(r.motif); };
+      // Scène de la 12.11 (aéroport à l'arrêt, 17 décembre 2026) : I garde un laboratoire servi (sinon la parade physique
+      // lèverait l'arrêt posé à la main) ; deux aéroports au joueur (aJ, mis à l'arrêt ; aT, témoin) ; une cible costaude de
+      // I à mi-chemin des deux QG. av : avion costaud posé sur une place ; enVol : le même mis en vol à dx px de la cible.
+      const sc11 = () => { scene(3, 3); const aJ = pose('aeroport', 'J'), aT = pose('aeroport', 'J'), qJ = qgDe('J'), qI = qgDe('I'), m = pointLibre((qJ.x + qI.x)/2, (qJ.y + qI.y)/2);
+        const cI = unite(typeUnite, 'I', m.x, m.y, true);
+        const av = (b, i) => stationnerAvion(unite('rafale', 'J', b.x, b.y, true), b, i);
+        const enVol = (u, dx) => { u.phase = 'vol'; u.auSol = false; u.alt = ALT_CROISIERE; u.x = cI.x + dx; u.y = cI.y; u.angle = Math.atan2(cI.y - u.y, cI.x - u.x); u.vit = u.def.vitesse; return u; };
+        return {aJ, aT, cI, av, enVol}; };
       window.productionCentrale = b => prod[b.camp] !== undefined ? prod[b.camp] : 20;
       window.notifier = (camp, texte, genre) => { if(ecoute) vus.push([camp, texte, genre]); return a12.notifier(camp, texte, genre); };
       // (Lot IA 4 : la dérive des modèles est neutralisée pendant cette section, qui lance de nombreuses attaques sur
@@ -11037,6 +11102,42 @@ function testerBatimentsIA(){
           mut('radars qui comptent malgré le brouillage', 'radarsActifs', [['if(campBrouille(camp)) return 0;', '']], ctrlBrouille);
           mut('pompe capturée qui garde son black-out', 'capturerExtracteur', [['oublierEffetsModele(b);', '']], ctrlPompe);
           mut('aura d’un bâtiment à l’arrêt', 'dansAura', [[' || b.arret', '']], ctrlAura); }
+        // --- 12.11 Aéroport à l'arrêt (décision du propriétaire, 17 décembre 2026) ---
+        // Plus de réparation, de réarmement ni de décollage ; tous ses avions (u.base), même en vol, ont leurs armes coupées.
+        // Choix : hélicoptères exclus ; avion lancé sur la piste qui finit son envol, celui qui roule revient à sa place ;
+        // atterrir permis ; baseAvion évite un aéroport à l'arrêt sauf en dernier recours ; pas de nouvelle alerte.
+        verdict('aéroport à l’arrêt : avion posé ni réparé, ni réarmé (décompte gelé), ni décollage malgré son ordre ; fiche « Cloué au sol : aéroport à l’arrêt » ; l’arrêt levé, il est réparé, réarmé et décolle',
+          ctrlSolGele() === true, ctrlSolGele.r);
+        verdict('aéroport à l’arrêt : un avion qui roule vers la piste revient à sa place (posé, à 1 px près)', ctrlSortie() === true, ctrlSortie.r);
+        verdict('aéroport à l’arrêt : avion en vol avec l’ordre « attaquer » : aucun tir, plus de cible, ordre gardé, fiche « Armes coupées : aéroport à l’arrêt » ; l’avion d’un autre aéroport (témoin) tire ; un avion sans ordre ne riposte pas ; l’arrêt levé, il reprend son attaque',
+          ctrlVolDesarme() === true, ctrlVolDesarme.r);
+        verdict('aéroport à l’arrêt : filet dans la passe d’attaque (aucun tir, même cible dans l’axe et à portée) ; levé, le tir part', ctrlFilet() === true, ctrlFilet.r);
+        verdict('aéroport à l’arrêt : un avion sans aéroport adopte le plus proche en service, et celui à l’arrêt seulement en dernier recours', ctrlAdoption() === true, ctrlAdoption.r);
+        verdict('aéroport à l’arrêt : textes de la fiche (posé, en vol ; puis « Stationné, prêt à décoller », « En attente (cercle) ») ; un hélicoptère de l’aéroport n’est pas touché', ctrlFiche() === true, ctrlFiche.r);
+        verdict('aéroport à l’arrêt : l’ordinateur ne lance pas ses avions (ni interception, ni frappe) ; levé, il intercepte', ctrlIA() === true, ctrlIA.r);
+        verdict('aéroport à l’arrêt : sauvegarde reprise sans refus, avions toujours désarmés, décompte de réarmement toujours gelé (rien de nouveau dans la sauvegarde)', ctrlSauvegardeAeroport() === true, ctrlSauvegardeAeroport.r);
+        verdict('aéroport à l’arrêt : atterrir reste permis (avion en vol, ordre « rentrer » : il passe en approche)', ctrlAtterrit() === true, ctrlAtterrit.r);
+        { const K = sc11(), rB = ecouter(() => attP('I', dernier('I', 'laboratoire'), 'blackout', K.aJ)), dits = vus.map(x => x[1]);
+          verdict('aéroport à l’arrêt : le black-out d’un aéroport ne donne aucune alerte de plus (rien sur les avions ni les armes ; témoin sans mutation)',
+            rB.ok === true && !!K.aJ.arret && dits.length > 0 && dits.every(x => !/avion|armes/i.test(x)), {rB, dits}); libre(K.aJ); }
+        { const mut11 = (nom, nomFn, remplacements, ctrl) => {
+            const temoinAvant = ctrl(); let pendant = null;
+            try { window[nomFn] = fonctionModifiee(nomFn, remplacements); pendant = ctrl(); }
+            catch(e){ pendant = 'erreur : ' + e.message; }
+            finally { window[nomFn] = originaux[nomFn]; }
+            const temoinApres = ctrl();
+            verdict('mutation « ' + nom + ' » (aéroport à l’arrêt) : le contrôle échoue, témoin intact avant et après', temoinAvant === true && pendant === false && temoinApres === true, {temoinAvant, pendant, temoinApres}); };
+          mut11('aéroport à l’arrêt qui répare, réarme et fait décoller', 'avionAuSol', [['  if(b.arret) return;\n', '']], ctrlSolGele);
+          mut11('avion qui roule vers la piste d’un aéroport à l’arrêt et décolle', 'avionDecolle', [["if(u.phase === 'sortie' && b.arret){ u.phase = 'rangement'; return; }", '']], ctrlSortie);
+          mut11('avion en vol armé malgré l’arrêt', 'avionEnVol', [['if(armesCoupees(u) && !(o', 'if(false && !(o']], ctrlVolDesarme);
+          mut11('passe d’attaque sans filet', 'passeAttaque', [[' && !armesCoupees(u)) tirerAvion', ') tirerAvion']], ctrlFilet);
+          mut11('aéroport à l’arrêt adopté comme un autre', 'baseAvion', [[' + (b.arret ? 1e6 : 0)', '']], ctrlAdoption);
+          mut11('fiche qui ignore l’arrêt', 'etatAvion', [["coupe ? 'Cloué au sol", "false ? 'Cloué au sol"]], ctrlFiche);
+          mut11('ordinateur qui lance un avion désarmé', 'majIAAviation', [['    if(armesCoupees(u)) continue;', '']], ctrlIA);
+          mut11('armes coupées qui ignorent l’arrêt', 'armesCoupees', [['return !!(u.base && !u.base.mort && aLArret(u.base));', 'return false;']], ctrlVolDesarme);
+          mut11('hélicoptère désarmé comme un avion', 'armesCoupees', [['if(!u || !u.def || !u.def.avion) return false;', 'if(!u || !u.def) return false; if(u.heliport) return !!u.heliport.arret;']], ctrlFiche);
+          mut11('sauvegarde : réarmement repris malgré l’arrêt', 'avionAuSol', [['  if(b.arret) return;\n', '']], ctrlSauvegardeAeroport);
+          mut11('avion désarmé qui ne peut plus se poser', 'avionEnVol', [["if(u.munitions <= 0 || (o && o.type === 'rentrer')){", "if(!armesCoupees(u) && (u.munitions <= 0 || (o && o.type === 'rentrer'))){"]], ctrlAtterrit); }
       } catch(e){ verdict('section 12 (lot IA 3) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
       finally {
         window.productionCentrale = a12.prodC; window.notifier = a12.notifier; REGLES_COLLECTE.places = a12.places;
@@ -11087,7 +11188,60 @@ function testerBatimentsIA(){
       function ctrlPompe(){ const p = M12.pompe; libre(p); p.camp = 'I'; p.arret = {reste:20, par:'J'}; capturerExtracteur(p, 'J');
         const ok = p.camp === 'J' && !p.arret && p.protege === PROTECTION_ATTAQUE; libre(p); p.camp = 'I'; return ok; }
       function ctrlAura(){ const M = M12; libre(M.rel); const a = dansAura(M.uAura); M.rel.arret = {reste:5, par:'J'}; const b = dansAura(M.uAura); libre(M.rel); return a === true && b === false; }
-      function ctrlBrouille(){ const n0 = radarsActifs('I'); camps.I.brouille = {par:'J', reste:5}; const n1 = radarsActifs('I'); delete camps.I.brouille; return n0 === 1 && n1 === 0; } }
+      function ctrlBrouille(){ const n0 = radarsActifs('I'); camps.I.brouille = {par:'J', reste:5}; const n1 = radarsActifs('I'); delete camps.I.brouille; return n0 === 1 && n1 === 0; }
+      // 12.11 (17 décembre 2026) : chaque contrôle monte sa scène (sc11).
+      function ctrlSolGele(){ const K = sc11(), u = K.av(K.aJ, 0); u.pv = u.pvMax*0.5; u.munitions = 0; u.rearmeT = 6; u.ordre = {type:'aller', x:K.cI.x, y:K.cI.y};
+        K.aJ.arret = {reste:30, par:'I'}; avancer(3);
+        const gele = u.phase === 'sol' && u.pv === u.pvMax*0.5 && u.munitions === 0 && u.rearmeT === 6 && etatAvion(u) === 'Cloué au sol : aéroport à l’arrêt';
+        libre(K.aJ); avancer(1); const repare = u.pv > u.pvMax*0.5 && u.rearmeT < 6;
+        avancer(8); const part = u.phase !== 'sol';
+        ctrlSolGele.r = {gele, repare, part, phase:u.phase, pv:u.pv/u.pvMax, rearmeT:u.rearmeT}; return gele && repare && part; }
+      function ctrlSortie(){ const K = sc11(), b = K.aJ, u = K.av(b, 1), p = PLACES_AEROPORT[1];
+        u.ordre = {type:'aller', x:K.cI.x, y:K.cI.y}; u.phase = 'sortie'; u.auSol = false; u.sensPiste = 1;
+        u.x = b.x + p.x + (b.x - PISTE_SEUIL - (b.x + p.x))*0.5; u.y = b.y + p.y + (b.y + PISTE_Y - (b.y + p.y))*0.5;
+        b.arret = {reste:30, par:'I'}; avancer(8);
+        const d = Math.hypot(u.x - (b.x + p.x), u.y - (b.y + p.y)); ctrlSortie.r = {phase:u.phase, d}; libre(b);
+        return u.phase === 'sol' && d < 1; }
+      function ctrlVolDesarme(){ const K = sc11(), uJ = K.enVol(K.av(K.aJ, 0), 300), uT = K.enVol(K.av(K.aT, 0), -300), uR = K.enVol(K.av(K.aJ, 2), 0);
+        uR.y = K.cI.y + 250; uJ.ordre = {type:'attaquer', cible:K.cI}; uT.ordre = {type:'attaquer', cible:K.cI};
+        const t0 = {J:uJ.tirT, T:uT.tirT, R:uR.tirT}, m0 = uJ.munitions;
+        K.aJ.arret = {reste:30, par:'I'}; avancer(8);
+        const desarme = uJ.tirT === t0.J && uJ.munitions === m0 && uJ.cible === null && !!uJ.ordre && uJ.ordre.type === 'attaquer' && etatAvion(uJ) === 'Armes coupées : aéroport à l’arrêt' && uR.tirT === t0.R;
+        const temoin = uT.tirT !== t0.T;
+        uR.ordre = null; infliger(uR, 1, K.cI); const visee = uR.cible === K.cI; avancer(0.5); const riposte = uR.cible === null && uR.tirT === t0.R;
+        libre(K.aJ); avancer(8); const reprend = uJ.tirT !== t0.J;
+        ctrlVolDesarme.r = {desarme, temoin, visee, riposte, reprend, uJ:[uJ.tirT, uJ.munitions, !!uJ.cible, uJ.ordre && uJ.ordre.type, etatAvion(uJ)], uT:uT.tirT, uR:uR.tirT};
+        return desarme && temoin && visee && riposte && reprend; }
+      function ctrlFilet(){ const K = sc11(), u = K.enVol(K.av(K.aJ, 0), 120);
+        const essai = () => { u.x = K.cI.x + 120; u.y = K.cI.y; u.angle = Math.PI; u.recharge = 0; u.passe = null; u.munitions = 4; u.tirT = -1; u.poursuiteT = 0; passeAttaque(u, K.cI, 0.05); return u.tirT; };
+        K.aJ.arret = {reste:30, par:'I'}; const t1 = essai(); libre(K.aJ); const t2 = essai();
+        ctrlFilet.r = {t1, t2, temps}; return t1 === -1 && t2 === temps; }
+      function ctrlAdoption(){ const K = sc11(), u = K.enVol(K.av(K.aJ, 0), 0); u.x = K.aJ.x + 40; u.y = K.aJ.y - 60;
+        const nu = () => { u.base = null; u.place = -1; u.rechercheT = 0; };
+        nu(); const b0 = baseAvion(u);
+        K.aJ.arret = {reste:30, par:'I'}; nu(); const b1 = baseAvion(u);
+        nu(); K.aT.mort = true; const b2 = baseAvion(u); K.aT.mort = false; libre(K.aJ);
+        ctrlAdoption.r = {b0:b0 && b0.id, b1:b1 && b1.id, b2:b2 && b2.id, aJ:K.aJ.id, aT:K.aT.id};
+        return b0 === K.aJ && b1 === K.aT && b2 === K.aJ; }
+      function ctrlFiche(){ const K = sc11(), s = K.av(K.aJ, 0), v = K.enVol(K.av(K.aJ, 1), 600), h = unite('frelon', 'J', K.aJ.x + 80, K.aJ.y + 80, true); v.attente = {x:v.x, y:v.y}; h.heliport = K.aJ;
+        K.aJ.arret = {reste:30, par:'I'}; const a = [etatAvion(s), etatAvion(v), armesCoupees(h)]; libre(K.aJ); const b = [etatAvion(s), etatAvion(v)];
+        ctrlFiche.r = {a, b};
+        return a[0] === 'Cloué au sol : aéroport à l’arrêt' && a[1] === 'Armes coupées : aéroport à l’arrêt' && a[2] === false && b[0] === 'Stationné, prêt à décoller' && b[1] === 'En attente (cercle)'; }
+      function ctrlIA(){ sc11(); const aI = pose('aeroport', 'I'), u = stationnerAvion(unite('rafale', 'I', aI.x, aI.y, true), aI, 0); u.pretT = -999;
+        const f = unite('f15', 'J', aI.x + 300, aI.y, true); f.phase = 'vol'; f.auSol = false; f.alt = ALT_CROISIERE;
+        aI.arret = {reste:30, par:'J'}; majIAAviation('I', [aI], [u], []); const o1 = u.ordre;
+        libre(aI); majIAAviation('I', [aI], [u], []); const o2 = u.ordre; u.ordre = null;
+        ctrlIA.r = {o1, o2:o2 && o2.type}; return o1 === null && !!o2 && o2.type === 'attaquer' && o2.cible === f; }
+      function ctrlAtterrit(){ const K = sc11(), v = K.enVol(K.av(K.aJ, 0), 600); v.ordre = {type:'rentrer'}; K.aJ.arret = {reste:30, par:'I'}; avancer(0.2); const ph = v.phase; libre(K.aJ);
+        ctrlAtterrit.r = {ph}; return ph === 'approche'; }
+      function ctrlSauvegardeAeroport(){ const K = sc11(), v = K.enVol(K.av(K.aJ, 0), 600), s = K.av(K.aJ, 1); s.munitions = 0; s.rearmeT = 4; v.attente = {x:v.x, y:v.y};
+        K.aJ.arret = {reste:20, par:'I'}; const ids = {a:K.aJ.id, v:v.id, s:s.id};
+        let err = null; try { Sauvegarde.restaurer(JSON.parse(JSON.stringify(Sauvegarde.capturer('aéroport')))); enJeu = true; } catch(x){ err = x.message; }
+        for(const id of campsEnJeu()) if(camps[id].ia) etatIA(id).active = false;
+        const E = id => ents.find(e => e.id === id), a = E(ids.a), v2 = E(ids.v), s2 = E(ids.s);
+        const lu = !err && !!a && !!v2 && !!s2 && !!a.arret && armesCoupees(v2) && armesCoupees(s2) && s2.rearmeT === 4 && v2.base === a && s2.base === a;
+        avancer(2); const gele = !!s2 && s2.rearmeT === 4 && s2.munitions === 0 && s2.phase === 'sol';
+        ctrlSauvegardeAeroport.r = {err, lu, gele}; return lu && gele; } }
     // ---------- 13. Lot IA 4 (11 décembre 2026, version 66) : dérive des modèles et garde-fous ----------
     // Scènes posées à la main, comme la section 12 (électricité fixée par l'essai, générations et valeurs posées) ; tout
     // le reste est le code du jeu. Section à part : son propre try / finally, qui remet option, brouillard, galeries, mode
@@ -11466,7 +11620,8 @@ function testerBatimentsIA(){
     // finally, qui remet option, brouillard, galeries, mode réseau, notifier, productionCentrale et les fonctions mutées.
     { const a14 = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, notifier:window.notifier, prodC:window.productionCentrale};
       const o14 = {};
-      for(const k of ['delegueActif', 'librePourDelegue', 'lacherDelegues', 'delegueDefense', 'ennemisVusDelegue', 'delegueLogistique', 'delegueTactique', 'delegueCarte', 'commanderDelegue', 'zonesDelegue', 'analyserUltra']) o14[k] = window[k];
+      for(const k of ['delegueActif', 'librePourDelegue', 'lacherDelegues', 'delegueDefense', 'ennemisVusDelegue', 'delegueLogistique', 'delegueTactique', 'delegueCarte', 'commanderDelegue', 'zonesDelegue', 'analyserUltra',
+        'appliquerOrdre', 'leverArretJoueur', 'confierCampAOrdinateur']) o14[k] = window[k];   // (17 décembre 2026 : « Arrêt » du joueur, 14.14)
       optionCalcul = true; optionBrouillard = false; optionGaleries = false;
       const prod = {J:20, I:20}, vus = []; let ecoute = false;
       const ecouter = f => { vus.length = 0; ecoute = true; try { return f(); } finally { ecoute = false; } };
@@ -11750,8 +11905,8 @@ function testerBatimentsIA(){
             optionCalcul = false; reinitialiserPartie(); Sauvegarde.restaurer(JSON.parse(t1)); enJeu = true; } }
         // --- 14.11 Rien sans délégué, rien sans le réglage ---
         { sceneDefense([], 3); avancer(2); const t = JSON.stringify(Sauvegarde.capturer('rien').etat);
-          verdict('lot IA 5, partie sans délégué coché (G3, intrus près de la base) : aucun champ du lot (« delegues », « carte », « delegue », « delegueImmobile ») ni dans le jeu ni dans la sauvegarde',
-            !/"(delegues|carte|delegue|delegueImmobile)":/.test(t) && ents.every(e => !('delegue' in e) && !('delegueImmobile' in e)) && !('delegues' in camps.J), t.match(/"(delegues|carte|delegue|delegueImmobile)":.{0,30}/));
+          verdict('lot IA 5, partie sans délégué coché (G3, intrus près de la base) : aucun champ du lot (« delegues », « carte », « delegue », « delegueImmobile », « arretJoueur ») ni dans le jeu ni dans la sauvegarde',
+            !/"(delegues|carte|delegue|delegueImmobile|arretJoueur)":/.test(t) && ents.every(e => !('delegue' in e) && !('delegueImmobile' in e) && !('arretJoueur' in e)) && !('delegues' in camps.J), t.match(/"(delegues|carte|delegue|delegueImmobile|arretJoueur)":.{0,30}/));
           sceneDefense(['defense'], 3); optionCalcul = false; let n = -1; try { avancer(1); n = ents.filter(e => 'delegue' in e).length; } finally { optionCalcul = true; }
           verdict('lot IA 5, réglage décoché en cours de partie (case cochée restée au camp) : les délégués ne font rien', n === 0, n); }
         // --- 14.12 Textes ---
@@ -11760,6 +11915,70 @@ function testerBatimentsIA(){
           verdict('lot IA 5, infobulles : ce que fait le délégué, sa génération, « Ne contredit jamais vos ordres, ne dépense rien ; coupé pendant un incident du modèle. », et son état',
             /^Délégué défense \(G3\) : unités sans ordre qui vont à la rencontre des ennemis armés à moins de 600 px d’un bâtiment \(environ 1,6 fois leur force\), puis rentrent\. Ne contredit jamais vos ordres, ne dépense rien ; coupé pendant un incident du modèle\. État : actif\.$/.test(hD)
             && /^Délégué lecture de la carte \(G2, brouillard de guerre\) : .* \(60 s\), seulement ce que vous avez vu\. .* État : décoché\.$/.test(hC) && /^Délégué logistique \(G1\) : collecteurs coincés .* État : décoché\.$/.test(hL), {hD, hC, hL}); }
+        // --- 14.14 « Arrêt » du joueur (décision du propriétaire, 17 décembre 2026) : hors des délégués jusqu'au prochain ordre ---
+        // Réglage coché et camp d'un joueur seulement ; ni avion (il rentre), ni collecteur (déjà garé). Levé par l'ordre
+        // suivant du joueur qui fait agir l'unité (construction comprise), et quand le camp passe à l'ordinateur.
+        { const S = sceneDefense(['defense'], 1), P = S.L[0]; avancer(0.6); const tem = mq(P) === 'defense';
+          executerOrdre('J', {type:'arret', ids:[P.id]}); const a = P.arretJoueur === true; avancer(3);
+          const tenu = P.ordre === null && !P.delegue && P.arretJoueur === true;
+          executerOrdre('J', {type:'droit', ids:[P.id], x:P.x, y:P.y + 80}); const leve = !('arretJoueur' in P);
+          avancer(4); const repris = mq(P) === 'defense';
+          verdict('« Arrêt » (17 décembre 2026) : défenseur pris par le délégué (témoin), arrêté (touche S) : 3 s plus tard toujours sans ordre ni marque ; un nouvel ordre lève l’arrêt, et l’ordre fini, le délégué le reprend',
+            tem && a && tenu && leve && repris, {tem, a, tenu, leve, repris}); }
+        { const S = scene(1, ['logistique']), us = pose('usine', 'J'); us.pv = us.pvMax*0.6;
+          const w = unite('technicien', 'J', pt(us, -300, 120)); avancer(1); const tem = mq(w) === 'reparer';
+          executerOrdre('J', {type:'arret', ids:[w.id]}); avancer(2); const tenu = ord(w) === null && mq(w) === null && w.arretJoueur === true;
+          const p1 = caseLibre('caserne', 'J'), r1 = executerOrdre('J', {type:'construire', bat:'caserne', c:p1[0], r:p1[1], ouvrierIds:[w.id]});
+          const c1 = r1.ok === true && ord(w) === 'construire' && !('arretJoueur' in w);
+          executerOrdre('J', {type:'arret', ids:[w.id]}); const a2 = w.arretJoueur === true;
+          const p2 = caseLibre('caserne', 'J'), r2 = executerOrdre('J', {type:'construire', bat:'caserne', c:p2[0], r:p2[1]});
+          const c2 = r2.ok === true && ord(w) === 'construire' && !('arretJoueur' in w);
+          verdict('« Arrêt » : ouvrier envoyé réparer par la logistique (témoin), arrêté : 2 s plus tard ni ordre ni marque ; un ordre de construction le désigne et lève l’arrêt ; sans ouvrier désigné, l’ouvrier arrêté peut être choisi, et son arrêt est levé',
+            tem && tenu && c1 && a2 && c2, {tem, tenu, r1, c1, a2, r2, c2}); }
+        { const S = scene(1, ['logistique']), us = pose('usine', 'J'); us.pv = us.pvMax*0.6;
+          const w = unite('technicien', 'J', pt(us, -300, 120)), L = unite('lynx', 'J', pt(us, -300, -60));
+          executerOrdre('J', {type:'arret', ids:[w.id, L.id]}); const a = w.arretJoueur === true && L.arretJoueur === true;
+          const q = pt(us, -500, 0), r = executerOrdre('J', {type:'attaqueDeplacement', ids:[w.id, L.id], x:q.x, y:q.y});
+          const l1 = !('arretJoueur' in L) && !!L.ordre, w1 = w.arretJoueur === true && ord(w) === null;
+          avancer(2); const w2 = mq(w) === null && ord(w) === null;
+          verdict('« Arrêt » : attaque-déplacement sur une sélection mixte : l’arrêt est levé sur l’unité armée qui reçoit l’ordre, pas sur l’ouvrier, qui ne reçoit rien et que la logistique ne reprend pas',
+            a && r.ok === true && l1 && w1 && w2, {a, r, l1, w1, w2}); }
+        verdict('« Arrêt » : attaque-déplacement sur un ennemi désigné : l’arrêt est levé sur l’unité armée qui reçoit « attaquer », pas sur l’ouvrier de la sélection', ctrlArretMixteCible() === true, ctrlArretMixteCible.r);
+        { scene(3, ['defense']); const qJ = qgDe('J'), A = unite('f15', 'J', pt(qJ, -250, 0)), H = unite('frelon', 'J', pt(qJ, -250, 80)), c = unite('collecteur', 'J', pt(qJ, -250, -80));
+          const r = executerOrdre('J', {type:'arret', ids:[A.id, H.id, c.id]});
+          verdict('« Arrêt » : un avion rentre à son aéroport, sans arrêt du joueur ; un hélicoptère est tenu ; un collecteur est garé, sans arrêt du joueur',
+            r.ok === true && !!A.ordre && A.ordre.type === 'rentrer' && !('arretJoueur' in A) && H.arretJoueur === true && c.gare === true && !('arretJoueur' in c), {r, A:[A.phase, A.ordre, A.arretJoueur], H:H.arretJoueur, c:[c.gare, c.arretJoueur]}); }
+        { let sans = null, ecrit = null; optionCalcul = false;
+          try { lancer(duel); const u = ents.find(e => e.camp === 'J' && e.est === 'unite' && !e.def.avion && !e.def.collecteur);
+            executerOrdre('J', {type:'arret', ids:[u.id]}); sans = !('arretJoueur' in u); ecrit = /"arretJoueur"/.test(JSON.stringify(Sauvegarde.capturer('sans'))); }
+          finally { optionCalcul = true; }
+          scene(3, []); const uI = unite('lynx', 'I', pt(qgDe('I'), -200, 0)), rI = executerOrdre('I', {type:'arret', ids:[uI.id]}), ia = rI.ok === true && !('arretJoueur' in uI);
+          const L = unite('lynx', 'J', pt(qgDe('J'), -200, 0)); executerOrdre('J', {type:'arret', ids:[L.id]}); const pose1 = L.arretJoueur === true;
+          let purge = null; try { confierCampAOrdinateur('J', 'normal'); purge = !('arretJoueur' in L); } finally { camps.J.ia = false; etatIA('J').active = false; }
+          verdict('« Arrêt » : rien sans le réglage (ni dans le jeu ni dans la sauvegarde) ; rien pour un camp tenu par l’ordinateur ; camp du joueur confié à l’ordinateur : arrêts effacés',
+            sans === true && ecrit === false && ia && pose1 && purge === true, {sans, ecrit, rI, ia, pose1, purge}); }
+        { const S = scene(3, ['defense']), qJ = qgDe('J'), us = pose('usine', 'J');
+          const L = unite('lynx', 'J', pt(qJ, -200, 0)), A = unite('f15', 'J', pt(qJ, -250, 100)), c = unite('collecteur', 'J', pt(qJ, -250, -100)), uI = unite('lynx', 'I', pt(qgDe('I'), -200, 0));
+          executerOrdre('J', {type:'arret', ids:[L.id]});
+          const sv = Sauvegarde.capturer('arretJoueur'), t = JSON.stringify(sv), e0 = JSON.stringify(sv.etat), AJ = '"arretJoueur":true';
+          const rep = (id, est) => '"id":' + id + ',"est":"' + est + '",', P = {L:rep(L.id, 'unite'), us:rep(us.id, 'batiment'), A:rep(A.id, 'unite'), c:rep(c.id, 'unite'), uI:rep(uI.id, 'unite')};
+          const une = (x, k) => x.split(k).length === 2, dansEnt = (r, champ) => t.replace(r, r + champ + ',');
+          verdict('« Arrêt » : sauvegarde, champ écrit une fois ; repères uniques', [AJ].concat(Object.values(P)).every(k => une(t, k)), [AJ].concat(Object.values(P)).filter(k => !une(t, k)));
+          optionCalcul = false; lancer(duel); reinitialiserPartie(); let err = null;
+          try { Sauvegarde.restaurer(JSON.parse(t)); enJeu = true; } catch(x){ err = x.message; }
+          const L2 = ents.find(e => e.id === L.id);
+          verdict('« Arrêt » : reprise, l’unité est toujours arrêtée ; sauvegarde refaite identique', !err && !!L2 && L2.arretJoueur === true && JSON.stringify(Sauvegarde.capturer('arretJoueur').etat) === e0, err);
+          const mM = /délégué illisible/, refus = (nom, t2, motif) => { const avant = photoEtat(); let e = null; try { Sauvegarde.restaurer(JSON.parse(t2)); } catch(x){ e = x.message; }
+            verdict('« Arrêt » : sauvegarde refusée pour la bonne raison, rien de changé : ' + nom, !!e && motif.test(e) && t2 !== t && photoEtat() === avant, e); };
+          refus('valeur autre que « true »', t.replace(AJ, '"arretJoueur":1'), mM);
+          refus('arrêt sur un bâtiment', dansEnt(P.us, AJ), mM);
+          refus('arrêt sur un avion', dansEnt(P.A, AJ), mM);
+          refus('arrêt sur un collecteur', dansEnt(P.c, AJ), mM);
+          refus('arrêt sur une unité d’un camp tenu par l’ordinateur', dansEnt(P.uI, AJ), mM);
+          { optionCalcul = false; lancer(duel); const tS = JSON.stringify(Sauvegarde.capturer('sans')), u = ents.find(e => e.camp === 'J' && e.est === 'unite' && e.def.arme && !e.def.avion), PU = rep(u.id, 'unite');
+            let e = null; try { Sauvegarde.restaurer(JSON.parse(tS.replace(PU, PU + AJ + ','))); } catch(x){ e = x.message; }
+            verdict('« Arrêt » : partie sans le réglage, un arrêt du joueur glissé est refusé (« sans le réglage »)', une(tS, PU) && /sans le réglage/.test(e || ''), e);
+            optionCalcul = true; } }
         // --- 14.13 Mutations du lot IA 5 (chacune doit faire échouer SON contrôle) ---
         { const mut = (nom, nomFn, remplacements, ctrl) => {
             const t0 = ctrl(); let p = null;
@@ -11783,7 +12002,19 @@ function testerBatimentsIA(){
           mut('débord 0 de la Frappe lu comme « rien » (Ultra)', 'analyserUltra', [['(f.pouvoir in debord ? debord[f.pouvoir] : 80)', '(debord[f.pouvoir] || 80)']], ctrlDebordFrappe);
           mut('alerte d’approche sans pause', 'delegueCarte', [['&& temps >= K.alerteT', '']], ctrlPause);
           mut('repère gardé sur une position revue', 'delegueCarte', [[' && !pointVu(V, r.x, r.y, 0)', '']], ctrlRepere);
-          mut('décocher garde les marques', 'commanderDelegue', [['if(u.delegue && u.delegue.de === cle) delete u.delegue; ', '']], ctrlDecocher); }
+          mut('décocher garde les marques', 'commanderDelegue', [['if(u.delegue && u.delegue.de === cle) delete u.delegue; ', '']], ctrlDecocher);
+          // « Arrêt » du joueur (17 décembre 2026).
+          mut('« Arrêt » qui ne tient pas l’unité', 'librePourDelegue', [[' || u.arretJoueur) return false;', ') return false;']], ctrlArretTient);
+          mut('« Arrêt » jamais levé', 'leverArretJoueur', [['if(u && u.arretJoueur) delete u.arretJoueur;', ';']], ctrlArretLeve);
+          mut('construction qui ne lève pas l’« Arrêt »', 'appliquerOrdre', [['if(b) leverArretJoueur(v.ouvriers);', '']], ctrlArretConstruire);
+          mut('attaque-déplacement qui lève l’« Arrêt » de toute la sélection', 'appliquerOrdre', [["if(v.entites && o.type !== 'attaqueDeplacement') leverArretJoueur(v.entites);", 'if(v.entites) leverArretJoueur(v.entites);']], ctrlArretMixte);
+          mut('« Arrêt » posé sans le réglage', 'appliquerOrdre', [['const tenir = calculActif() && !camps[camp].ia;', 'const tenir = !camps[camp].ia;']], ctrlArretSansReglage);
+          mut('« Arrêt » posé sur un camp de l’ordinateur', 'appliquerOrdre', [['const tenir = calculActif() && !camps[camp].ia;', 'const tenir = calculActif();']], ctrlArretOrdinateur);
+          mut('« Arrêt » posé sur un avion', 'appliquerOrdre', [['else if(tenir && !u.def.collecteur) u.arretJoueur = true;', 'if(tenir && !u.def.collecteur) u.arretJoueur = true;']], ctrlArretAvion);
+          mut('« Arrêt » posé sur un collecteur', 'appliquerOrdre', [['else if(tenir && !u.def.collecteur)', 'else if(tenir)']], ctrlArretCollecteur);
+          mut('attaque-déplacement sur un ennemi qui ne lève pas l’« Arrêt »', 'appliquerOrdre', [['u.cible = cible; delete u.arretJoueur; }', 'u.cible = cible; }']], ctrlArretMixteCible);
+          mut('attaque-déplacement vers un point qui ne lève pas l’« Arrêt »', 'appliquerOrdre', [['leverArretJoueur(unites); ', '']], ctrlArretMixte);
+          mut('camp confié qui garde les « Arrêt »', 'confierCampAOrdinateur', [['for(const u of ents) if(u.camp === camp && u.arretJoueur) delete u.arretJoueur;', '']], ctrlArretConfie); }
       } catch(e){ verdict('section 14 (lot IA 5) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
       finally {
         for(const k in o14) window[k] = o14[k];
@@ -11815,7 +12046,30 @@ function testerBatimentsIA(){
         return ecouter(() => { carteA(t0); glisser(S, 60); carteA(t0 + 2); glisser(S, 60); carteA(t0 + 4); return dits('J', /^Lecture de la carte/).length; }) === 1; }
       function ctrlRepere(){ const S = sceneCarte(); avancer(0.6); const r = {x:S.us.x, y:S.us.y, n:2, t:temps - 5}; S.C.carte.reperes.push(r); avancer(0.6); return !S.C.carte.reperes.includes(r); }
       function ctrlDecocher(){ const S = sceneDefense(['defense'], 1), L = S.L[0]; ordreDelegue(L, 'defense', 'defense', {type:'aller', x:L.x + 100, y:L.y});
-        const r = coch(S.lJ, 'defense', false); return r.ok === true && !L.delegue && !('delegues' in S.C); } }
+        const r = coch(S.lJ, 'defense', false); return r.ok === true && !L.delegue && !('delegues' in S.C); }
+      // « Arrêt » du joueur (17 décembre 2026).
+      function ctrlArretTient(){ const S = sceneDefense(['defense'], 1), P = S.L[0]; avancer(0.6); if(mq(P) !== 'defense') return null;
+        executerOrdre('J', {type:'arret', ids:[P.id]}); avancer(1); return P.ordre === null && !P.delegue; }
+      function ctrlArretLeve(){ const S = sceneDefense(['defense'], 1), P = S.L[0]; executerOrdre('J', {type:'arret', ids:[P.id]}); executerOrdre('J', {type:'droit', ids:[P.id], x:P.x, y:P.y + 80});
+        avancer(4); return mq(P) === 'defense'; }
+      function ctrlArretConstruire(){ scene(1, []); const w = unite('technicien', 'J', pt(qgDe('J'), -250, 0)); executerOrdre('J', {type:'arret', ids:[w.id]});
+        const p = caseLibre('caserne', 'J'), r = executerOrdre('J', {type:'construire', bat:'caserne', c:p[0], r:p[1], ouvrierIds:[w.id]});
+        return r.ok === true && ord(w) === 'construire' && !('arretJoueur' in w); }
+      function ctrlArretMixte(){ scene(1, []); const qJ = qgDe('J'), w = unite('technicien', 'J', pt(qJ, -250, 60)), L = unite('lynx', 'J', pt(qJ, -250, -60)), q = pt(qJ, -450, 0);
+        executerOrdre('J', {type:'arret', ids:[w.id, L.id]}); executerOrdre('J', {type:'attaqueDeplacement', ids:[w.id, L.id], x:q.x, y:q.y});
+        return w.arretJoueur === true && !('arretJoueur' in L); }
+      function ctrlArretMixteCible(){ scene(1, []); const qJ = qgDe('J'), w = unite('technicien', 'J', pt(qJ, -250, 60)), L = unite('lynx', 'J', pt(qJ, -250, -60)), en = unite('conscrit', 'I', pt(qJ, 250, 0), true);
+        executerOrdre('J', {type:'arret', ids:[w.id, L.id]}); const r = executerOrdre('J', {type:'attaqueDeplacement', ids:[w.id, L.id], x:en.x, y:en.y, cibleId:en.id});
+        ctrlArretMixteCible.r = {r, L:[L.ordre && L.ordre.type, L.arretJoueur], w:[ord(w), w.arretJoueur]};
+        return r.ok === true && !!L.ordre && L.ordre.type === 'attaquer' && L.ordre.cible === en && !('arretJoueur' in L) && w.arretJoueur === true && ord(w) === null; }
+      function ctrlArretSansReglage(){ optionCalcul = false;
+        try { lancer(duel); const u = ents.find(e => e.camp === 'J' && e.est === 'unite' && !e.def.avion && !e.def.collecteur); executerOrdre('J', {type:'arret', ids:[u.id]}); return !('arretJoueur' in u); }
+        finally { optionCalcul = true; } }
+      function ctrlArretOrdinateur(){ scene(3, []); const uI = unite('lynx', 'I', pt(qgDe('I'), -200, 0)), r = executerOrdre('I', {type:'arret', ids:[uI.id]}); return r.ok === true && !('arretJoueur' in uI); }
+      function ctrlArretAvion(){ scene(3, []); const A = unite('f15', 'J', pt(qgDe('J'), -250, 0)); executerOrdre('J', {type:'arret', ids:[A.id]}); return !('arretJoueur' in A) && !!A.ordre && A.ordre.type === 'rentrer'; }
+      function ctrlArretCollecteur(){ scene(3, []); const c = unite('collecteur', 'J', pt(qgDe('J'), -250, 0)); executerOrdre('J', {type:'arret', ids:[c.id]}); return c.gare === true && !('arretJoueur' in c); }
+      function ctrlArretConfie(){ scene(3, []); const L = unite('lynx', 'J', pt(qgDe('J'), -200, 0)); executerOrdre('J', {type:'arret', ids:[L.id]}); const a = L.arretJoueur === true;
+        try { confierCampAOrdinateur('J', 'normal'); return a && !('arretJoueur' in L); } finally { camps.J.ia = false; etatIA('J').active = false; } } }
     // ---------- 15. Lot IA 7, relecture de Fable 5.2 : repères d'un camp passé à l'ordinateur ou éliminé ----------
     // En ligne, un camp de joueur peut passer à l'ordinateur (absence, reprise) ou être éliminé sans que la partie
     // finisse : ses repères doivent quand même s'effacer, sinon la sauvegarde est refusée à la reprise.

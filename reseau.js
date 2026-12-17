@@ -1153,8 +1153,9 @@ function ecrireBatiment(w, q, nouveau, tq){
 //   u16 minerai pris ; si brouillage u8 camp auteur, u16 s ; si suite : u8 délégués (un bit par délégué), u8 n recharges
 //   puis (u8 clé, u16 s), u8 n repères puis (u16 x, u16 y, u8 nombre, u8 âge en s).
 //   u16 n bâtiments ; par bâtiment : u16 id, u8 f (bit 0 arrêt, 1 arrêt d'incident, 2 défense retournée, 3 protégé,
-//   4 recherche, 5 garde-fou) ; arrêt : u8 camp auteur, u16 s ; retournée : u8 camp, u16 s ; protégé : u16 s ;
-//   recherche : u8 génération, u16 s ; garde-fou : u8 niveau, u16 s.
+//   4 recherche, 5 garde-fou, 6 avions aux armes coupées) ; arrêt : u8 camp auteur, u16 s ; retournée : u8 camp, u16 s ;
+//   protégé : u16 s ; recherche : u8 génération, u16 s ; garde-fou : u8 niveau, u16 s ; avions aux armes coupées
+//   (aéroport à l'arrêt, 17 décembre 2026) : u8 n puis n × u16 id (liste vide : bit à 0, aucun octet, comme avant).
 // Les clés (recharges, délégués) sont des indices choisis par jeu.js : le codec ne connaît que des nombres.
 const BIT_IA = 16;
 const dixiemes = s => u16r((+s || 0)*10);
@@ -1178,13 +1179,15 @@ function ecrireSectionIA(w, ia){
   }
   w.u16(B.length);
   for(const b of B){
-    const f = (b.arret ? 1 : 0) | (b.arret && b.arret.incident ? 2 : 0) | (b.retournee ? 4 : 0) | (b.protege != null ? 8 : 0) | (b.recherche ? 16 : 0) | (b.gardeFou ? 32 : 0);
+    const A = Array.isArray(b.avions) ? b.avions.slice(0, 255) : [];
+    const f = (b.arret ? 1 : 0) | (b.arret && b.arret.incident ? 2 : 0) | (b.retournee ? 4 : 0) | (b.protege != null ? 8 : 0) | (b.recherche ? 16 : 0) | (b.gardeFou ? 32 : 0) | (A.length ? 64 : 0);
     w.u16(b.id & 0xFFFF); w.u8(f);
     if(b.arret){ w.u8(indexDe('camps', b.arret.par)); w.u16(dixiemes(b.arret.reste)); }
     if(b.retournee){ w.u8(indexDe('camps', b.retournee.par)); w.u16(dixiemes(b.retournee.reste)); }
     if(b.protege != null) w.u16(dixiemes(b.protege));
     if(b.recherche){ w.u8(u8r(b.recherche.gen)); w.u16(dixiemes(b.recherche.reste)); }
     if(b.gardeFou){ w.u8(u8r(b.gardeFou.niveau)); w.u16(dixiemes(b.gardeFou.reste)); }
+    if(A.length){ w.u8(A.length); for(const id of A) w.u16(id & 0xFFFF); }
   }
 }
 // Lecture (forme seulement : camps connus de la table, nombres dans leurs bornes de format) ; jeu.js contrôle le sens.
@@ -1205,12 +1208,13 @@ function lireSectionIA(L){
   }
   const nb = L.u16();
   for(let i = 0; i < nb; i++){
-    const id = L.u16(), f = L.u8(), b = {id, arret:null, retournee:null, protege:null, recherche:null, gardeFou:null};
+    const id = L.u16(), f = L.u8(), b = {id, arret:null, retournee:null, protege:null, recherche:null, gardeFou:null, avions:[]};
     if(f & 1) b.arret = {par:nomDe('camps', L.u8()), reste:L.u16()/10, incident:(f & 2) !== 0};
     if(f & 4) b.retournee = {par:nomDe('camps', L.u8()), reste:L.u16()/10};
     if(f & 8) b.protege = L.u16()/10;
     if(f & 16) b.recherche = {gen:L.u8(), reste:L.u16()/10};
     if(f & 32) b.gardeFou = {niveau:L.u8(), reste:L.u16()/10};
+    if(f & 64){ const na = L.u8(); for(let k = 0; k < na; k++) b.avions.push(L.u16()); }
     bats.push(b);
   }
   return {camps, bats};

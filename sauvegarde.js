@@ -301,7 +301,9 @@ const Sauvegarde = (() => {
     // Délégués (lot IA 5) : marque d'une unité tenue par un délégué. Délégué connu et coché par le camp de l'unité ; genre
     // connu, posé par ce délégué (« retour » : par n'importe lequel) ; point de départ sur la carte et heure lisibles ; ordre
     // objet ou null ; reprise (ordre de récolte à rendre) seulement sur un collecteur. delegueImmobile (collecteur suivi
-    // par la logistique) : {x, y, t} lisibles.
+    // par la logistique) : {x, y, t} lisibles. arretJoueur (« Arrêt » du joueur, 17 décembre 2026) : true seulement, sur
+    // une unité qui n'est ni un avion ni un collecteur, d'un camp tenu par un joueur (purgé quand le camp passe à
+    // l'ordinateur) ; sans lien avec les cases cochées (un « Arrêt » donné avant de cocher tient).
     const fini = v => typeof v === 'number' && isFinite(v);
     const voirDelegue = e => {
       const m = e.delegue, q = e.delegueImmobile;
@@ -313,6 +315,8 @@ const Sauvegarde = (() => {
           || !(m.ordre === null || obj(m.ordre)) || !(m.reprise === undefined || (obj(m.reprise) && e.def.collecteur))) throw new Error('délégué illisible');
       }
       if(q !== undefined && (e.est !== 'unite' || !e.def.collecteur || !obj(q) || !fini(q.x) || !fini(q.y) || !fini(q.t) || q.t < 0 || q.t > r.temps)) throw new Error('délégué illisible');
+      if(e.arretJoueur !== undefined){ const Ca = r.camps[e.camp];
+        if(e.arretJoueur !== true || e.est !== 'unite' || e.def.avion || e.def.collecteur || !obj(Ca) || Ca.ia === true) throw new Error('délégué illisible'); }
     };
     for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); voirDelegue(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); voirDelegue(u); }); } }
     for(const id of Object.keys(r.camps)){
@@ -422,9 +426,9 @@ const Sauvegarde = (() => {
       // Sans le réglage, aucun bâtiment d'IA ni stock de données (une sauvegarde modifiée ne doit pas en glisser).
       // (Lot IA 3 : ni effet d'attaque, ni protection, ni recharge, ni vol, ni brouillage.)
       // (Lot IA 4 : ni dérive, ni garde-fou, ni incident.)
-      // (Lot IA 5 : ni délégué coché, ni lecture de la carte, ni marque de délégué sur une unité.)
+      // (Lot IA 5 : ni délégué coché, ni lecture de la carte, ni marque de délégué sur une unité, ni arrêt du joueur.)
       if(sv.meta.batimentsIA !== true && (r.ents.some(e => e && ((e.def && e.def.calcul) || e.arret !== undefined || e.retournee !== undefined || e.protege !== undefined || e.gardeFou !== undefined
-          || e.delegue !== undefined || e.delegueImmobile !== undefined))
+          || e.delegue !== undefined || e.delegueImmobile !== undefined || e.arretJoueur !== undefined))
         || Object.keys(r.camps).some(id => { const C = r.camps[id]; return C.donnees !== undefined || C.generation !== undefined || C.rechargesModele !== undefined || C.vol !== undefined || C.brouille !== undefined
           || C.derive !== undefined || C.gardeFous !== undefined || C.incident !== undefined || C.delegues !== undefined || C.carte !== undefined; })))
         throw new Error('bâtiments d’IA sans le réglage');

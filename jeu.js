@@ -1322,6 +1322,15 @@ function generationEnService(camp){ return calculActif() && camps[camp] ? bilanE
 function aLArret(b){ return !!(b && b.arret); }
 function estRetournee(b){ return !!(b && b.retournee); }
 function campBrouille(camp){ const C = camps[camp]; return !!(C && C.brouille); }
+// Avion rattaché (u.base) à un aéroport à l'arrêt (black-out, black-out de zone, incident du modèle ; décision du
+// propriétaire du 17 décembre 2026) : armes coupées, même en vol ; posé, ni réparé, ni réarmé, ni décollage. Fonction
+// pure, toujours fausse sans attaque ni incident (réglage « Bâtiments d'IA » décoché : jamais). Hélicoptères (u.heliport)
+// non concernés. Chez l'invité, qui ne connaît pas u.base : liste reçue de l'hôte (invite.coupes, posée par appliquerIAInvite).
+function armesCoupees(u){
+  if(!u || !u.def || !u.def.avion) return false;
+  if(roleMonde === 'invite') return !!(invite.coupes && invite.coupes.has(u.id));
+  return !!(u.base && !u.base.mort && aLArret(u.base));
+}
 // Recharge restante (s) d'une attaque ou d'une défense pour un camp ; 0 : disponible.
 function rechargeModele(camp, cle){ const C = camps[camp], R = C && C.rechargesModele; return R && R[cle] > 0 ? R[cle] : 0; }
 function poserRechargeModele(camp, cle, s){ const C = camps[camp]; (C.rechargesModele || (C.rechargesModele = {}))[cle] = s; }
@@ -1843,7 +1852,11 @@ function aideGardeFou(n){
 //    camp  : delegues = {clé: true} (cases cochées) ; carte = {alerteT, suivi:{id: distance}, reperes:[{x, y, n, t}]}
 //            (lecture de la carte : prochaine alerte permise, ennemis suivis, dernières positions vues) ;
 //    unité : delegue = {de (clé du délégué), genre, ordre (l'ordre qu'il a donné, ou null), x, y (point de départ),
-//            t (heure de la prise), reprise (ordre de récolte à rendre, collecteurs seulement)}.
+//            t (heure de la prise), reprise (ordre de récolte à rendre, collecteurs seulement)} ;
+//            arretJoueur = true (17 décembre 2026 : unité arrêtée par « Arrêt », réglage coché, camp d'un joueur, jamais un
+//            avion ni un collecteur ; levé par l'ordre suivant du joueur qui la fait agir, et quand le camp passe à
+//            l'ordinateur). Exception voulue au « créé seulement quand il sert » : posé même sans délégué coché, pour qu'un
+//            « Arrêt » donné avant de cocher tienne.
 //  Réflexion toutes les DELEGUE.periode s, aux créneaux du temps de jeu (rien à garder en mémoire). Aucun tirage au
 //  hasard. Chiffres : valeurs de départ reprises d'Ultra, non mesurées.
 // =====================================================================
@@ -1929,10 +1942,13 @@ function commanderDelegue(camp, cle, actif){
 }
 // Un ordre du joueur sur ces entités : le délégué les lâche (appelé par appliquerOrdre).
 function lacherDelegues(liste){ for(const u of liste) if(u && u.delegue) delete u.delegue; }
-// L'unité est-elle libre pour un délégué ? Sans ordre (et pas un collecteur garé par le joueur), ou déjà tenue par un
-// délégué. Une marque dont l'ordre a été remplacé par un autre (autre que null) est levée ici.
+// Décision du propriétaire (17 décembre 2026) : « Arrêt » tient l'unité hors des délégués jusqu'au prochain ordre du
+// joueur. Levé seulement sur les unités qui reçoivent cet ordre (appliquerOrdre), et quand le camp passe à l'ordinateur.
+function leverArretJoueur(liste){ for(const u of liste) if(u && u.arretJoueur) delete u.arretJoueur; }
+// L'unité est-elle libre pour un délégué ? Sans ordre (et pas un collecteur garé par le joueur, ni une unité arrêtée par
+// le joueur : arretJoueur), ou déjà tenue par un délégué. Une marque dont l'ordre a été remplacé par un autre (autre que null) est levée ici.
 function librePourDelegue(u){
-  if(u.mort || u.dans || u.demo) return false;
+  if(u.mort || u.dans || u.demo || u.arretJoueur) return false;   // « Arrêt » du joueur : hors des délégués jusqu'à son prochain ordre
   const m = u.delegue;
   if(m){ if(u.ordre && u.ordre !== m.ordre && u.ordre !== m.reprise){ delete u.delegue; return false; } return true; }
   return !u.ordre && !u.gare;
@@ -3695,7 +3711,7 @@ function baseAvion(u){
   for(const b of ents){
     if(b.est !== 'batiment' || !b.def.aeroport || b.camp !== u.camp || b.mort || b.enCours) continue;
     if(aeroportPlein(b)) continue;
-    const d = dist(u, b);
+    const d = dist(u, b) + (b.arret ? 1e6 : 0);   // aéroport à l'arrêt (17 décembre 2026) : en dernier recours (il y serait désarmé)
     if(d < bd){ bd = d; best = b; }
   }
   if(best){ u.base = best; u.place = placeLibre(best); }
@@ -3791,7 +3807,7 @@ function passeAttaque(u, c, dt){
   }
   volVers(u, cap, dt, 1);
   const ecart = Math.abs(diffAngle(u.angle, cap)), virage = D.vitesse/D.virage;
-  if(d <= A.portee && ecart < (A.cone || 0.3) && u.recharge <= 0 && u.munitions > 0) tirerAvion(u, c, A, d);
+  if(d <= A.portee && ecart < (A.cone || 0.3) && u.recharge <= 0 && u.munitions > 0 && !armesCoupees(u)) tirerAvion(u, c, A, d);   // (armes coupées : filet)
   u.poursuiteT += dt;
   // Fin de passe : cible dépassée, ou coincée à l'intérieur de son cercle de virage (il lui tournerait
   // autour sans jamais l'avoir dans l'axe) ; une poursuite qui s'éternise est rompue de la même façon.
@@ -3808,6 +3824,8 @@ function avionAuSol(u, dt){
   if(!b){ u.phase = 'vol'; u.auSol = false; return; }   // filet : jamais d'avion posé sans aéroport
   u.auSol = true; u.alt = 0; u.vit = 0; u.cible = null; u.passe = null;
   u.angle = tournerVers(u.angle, Math.PI/2, dt*3);
+  // Aéroport à l'arrêt (17 décembre 2026) : ni réparation, ni réarmement (rearmeT gelé), ni décollage ; l'ordre est gardé.
+  if(b.arret) return;
   if(u.pv < u.pvMax) u.pv = Math.min(u.pvMax, u.pv + REPARATION_SOL*dt);
   if(u.munitions < D.munitions){
     u.rearmeT -= dt;
@@ -3827,6 +3845,9 @@ function avionAuSol(u, dt){
 function avionDecolle(u, dt){
   const D = u.def, b = u.base, s = u.sensPiste || 1;
   if(!b){ u.phase = 'vol'; return; }
+  // Aéroport mis à l'arrêt pendant qu'il roule vers la piste (17 décembre 2026) : il revient à sa place (rangement
+  // d'avionSePose, qui le remet en « sol »). Déjà lancé sur la piste (« decollage ») : il finit son envol, armes coupées.
+  if(u.phase === 'sortie' && b.arret){ u.phase = 'rangement'; return; }
   const cap = s > 0 ? 0 : Math.PI, xSeuil = b.x - s*PISTE_SEUIL, yAxe = b.y + PISTE_Y;
   if(u.phase === 'sortie'){
     const dx = xSeuil - u.x, dy = yAxe - u.y, d = Math.hypot(dx, dy);
@@ -3936,6 +3957,18 @@ function avionEnVol(u, dt){
     if(b){ engagerApproche(u, b); return; }
     // Aucun aéroport pour l'accueillir : il attend en l'air, jusqu'à ce qu'il y en ait un.
     if(o && o.type === 'rentrer') u.ordre = null;
+    if(!u.attente) u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y))};
+    attendre(u, dt);
+    return;
+  }
+  // --- Armes coupées : aéroport à l'arrêt (décision du propriétaire du 17 décembre 2026) ---
+  // Ni engagement, ni passe, ni riposte (u.cible posé par infliger est oublié). « aller » et « chemin » sont suivis plus
+  // bas, sans combat. « attaquer » et « attaque-déplacement » sont gardés et repris à la fin de l'arrêt ; en attendant, il
+  // tourne sur son point d'attente actuel (créé là où il est s'il n'en a pas), jamais sur le point d'une
+  // attaque-déplacement. Le retour (ordre « rentrer », munitions vides, moins de 35 % des PV) passe avant. Aucun tirage.
+  if(armesCoupees(u) && !(o && (o.type === 'aller' || o.type === 'chemin'))){
+    u.cible = null; u.passe = null; u.poursuiteT = 0;
+    if(o && o.type === 'attaquer' && (o.cible.mort || !peutCibler(u, o.cible))) u.ordre = o = null;
     if(!u.attente) u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y))};
     attendre(u, dt);
     return;
@@ -5613,6 +5646,7 @@ function majIAAviation(camp, bats, avions, menacesSol){
   for(const u of avions){
     const D = u.def, o = u.ordre;
     if(u.phase !== 'sol' && u.phase !== 'vol') continue;                  // sur la piste ou en approche
+    if(armesCoupees(u)) continue;   // aéroport à l'arrêt (17 décembre 2026) : ni interception, ni frappe, ni « prêt »
     if(u.munitions <= 0 || (u.phase === 'sol' && u.munitions < D.munitions)) continue;   // rentre ou se réarme
     // Avion très entamé : il rentre se faire réparer et ne repart qu'aux deux tiers de ses PV.
     if(u.phase === 'vol' && u.pv < u.pvMax*0.35){ if(!o || o.type !== 'rentrer'){ u.ordre = {type:'rentrer'}; u.cible = null; u.attente = null; } continue; }
@@ -6137,7 +6171,7 @@ function majIACampVoyant(id, ia){
     }
     for(const u of avions){
       const D = u.def;
-      if(D.armeAir && u.phase === 'sol' && !u.ordre && u.munitions >= D.munitions && u.pv >= u.pvMax*0.66 && peutCibler(u, vm))
+      if(D.armeAir && u.phase === 'sol' && !u.ordre && u.munitions >= D.munitions && u.pv >= u.pvMax*0.66 && peutCibler(u, vm) && !armesCoupees(u))
         u.ordre = {type:'attaquer', cible:vm};
     }
   }
@@ -7910,7 +7944,7 @@ function majUltra(id, ia, ctx){
     }
     for(const u of avions){
       const D = u.def;
-      if(D.armeAir && u.phase === 'sol' && !u.ordre && u.munitions >= D.munitions && u.pv >= u.pvMax*0.66 && peutCibler(u, vm)) u.ordre = {type:'attaquer', cible:vm};
+      if(D.armeAir && u.phase === 'sol' && !u.ordre && u.munitions >= D.munitions && u.pv >= u.pvMax*0.66 && peutCibler(u, vm) && !armesCoupees(u)) u.ordre = {type:'attaquer', cible:vm};
     }
     libres = combattants.filter(u => !contre.includes(u));
     S.phase = 'regroupe';
@@ -9193,8 +9227,9 @@ function construireBarrePouvoirs(){
   }
 }
 function etatAvion(u){
+  const coupe = armesCoupees(u);   // aéroport à l'arrêt (17 décembre 2026)
   switch(u.phase){
-    case 'sol': return u.munitions < u.def.munitions ? 'Réarmement (' + Math.ceil(Math.max(0, u.rearmeT)) + ' s)' : 'Stationné, prêt à décoller';
+    case 'sol': return coupe ? 'Cloué au sol : aéroport à l’arrêt' : u.munitions < u.def.munitions ? 'Réarmement (' + Math.ceil(Math.max(0, u.rearmeT)) + ' s)' : 'Stationné, prêt à décoller';
     case 'sortie': return 'Roule vers la piste';
     case 'decollage': return 'Décollage';
     case 'approche': return 'Retour à l’aéroport';
@@ -9202,6 +9237,7 @@ function etatAvion(u){
     case 'roulage': case 'rangement': return 'Roule vers sa place';
   }
   if(u.munitions <= 0) return u.base ? 'Retour à l’aéroport' : 'Sans munitions : aucun aéroport libre';
+  if(coupe) return 'Armes coupées : aéroport à l’arrêt';
   if(u.cible) return 'Passe d’attaque';
   if(u.ordre) return u.ordre.type === 'rentrer' ? 'Retour à l’aéroport' : u.ordre.type === 'attaqueDeplacement' ? 'Patrouille offensive' : 'En route';
   return 'En attente (cercle)';
@@ -9327,7 +9363,7 @@ function construirePanneau(){
   }
   if(unites.length){
     if(unites.every(u => u.def.avion)) ajouter('Retour à l’aéroport<span class="c">touche S</span>', 'Les avions rentrent se poser et attendent sur leur place.', arreter);
-    else ajouter('Arrêt<span class="c">touche S</span>', 'Annule les ordres en cours.' + (unites.some(u => u.def.avion) ? ' Les avions rentrent à leur aéroport.' : ''), arreter);
+    else ajouter('Arrêt<span class="c">touche S</span>', 'Annule les ordres en cours.' + (calculActif() && deleguesDe(campLocal()) ? ' Les délégués n’y touchent plus avant votre prochain ordre.' : '') + (unites.some(u => u.def.avion) ? ' Les avions rentrent à leur aéroport.' : ''), arreter);
   }
   // Immeuble occupé par le joueur (28 novembre 2026, lot 4) : un bouton fait sortir tout l'escadron (ordre « sortir »).
   if(selection.length === 1 && estImmeuble(e) && !e.ruine && e.occupants.length){
@@ -10812,6 +10848,7 @@ function appliquerOrdre(camp, o, v){
   const fait = (retour, plus) => Object.assign({ok:true}, retour ? {retour} : null, plus || null);
   if(v.avis) notifier(camp, v.avis);   // ordre accepté mais transformé (galerie adverse fermée) : on le dit
   if(v.entites) lacherDelegues(v.entites);   // lot IA 5 : un ordre du joueur reprend la main sur ses unités (rien sans délégué)
+  if(v.entites && o.type !== 'attaqueDeplacement') leverArretJoueur(v.entites);   // tout ordre qui désigne l'unité lève son « Arrêt » (attaque-déplacement : plus bas, seulement celles qui reçoivent l'ordre)
   switch(o.type){
     // Brouillard de guerre (décembre 2026) : un ennemi que l'équipe ne voit pas et ne connaît pas ne peut pas être
     // désigné (clic sur la minicarte, ordre d'un invité) : l'ordre devient un déplacement vers le point. Décoché :
@@ -10819,23 +10856,32 @@ function appliquerOrdre(camp, o, v){
     case 'droit': return fait(appliquerOrdreDroit(camp, v.entites, o.x, o.y, cibleOrdre(camp, o, v.cible)));
     case 'attaqueDeplacement': {
       const unites = v.entites.filter(e => !e.def.ouvrier && (e.def.arme || e.def.repare)), cible = cibleOrdre(camp, o, v.cible);
-      if(cible && hostile(camp, cible.camp)){ for(const u of unites) if(u.def.arme && peutCibler(u, cible)){ u.ordre = {type:'attaquer', cible}; u.cible = cible; } }
-      else ordonnerFormation(unites, o.x, o.y, 'attaqueDeplacement');
+      // (17 décembre 2026 : l'« Arrêt » n'est levé que sur les unités qui reçoivent un ordre ; les ouvriers et unités sans
+      // arme de la sélection, ou qui ne peuvent pas viser la cible, restent à l'arrêt.)
+      if(cible && hostile(camp, cible.camp)){ for(const u of unites) if(u.def.arme && peutCibler(u, cible)){ u.ordre = {type:'attaquer', cible}; u.cible = cible; delete u.arretJoueur; } }
+      else { leverArretJoueur(unites); ordonnerFormation(unites, o.x, o.y, 'attaqueDeplacement'); }
       return fait([{x:o.x, y:o.y, couleur:'#ff6b4a'}]);
     }
-    case 'arret':
+    case 'arret': {
+      // Décision du propriétaire (17 décembre 2026) : « Arrêt » tient l'unité hors des délégués jusqu'au prochain ordre du
+      // joueur (arretJoueur, levé par leverArretJoueur). Seulement réglage « Bâtiments d'IA » coché et camp tenu par un
+      // joueur. Jamais un avion (S le renvoie à l'aéroport, aucun délégué ne prend d'avion), ni un collecteur (déjà garé).
+      const tenir = calculActif() && !camps[camp].ia;
       for(const u of v.entites){
         u.ordre = null; u.cible = null; u.chemin = null;
         if(u.def.collecteur) u.gare = true;   // garé : il ne reprend la récolte que sur un nouvel ordre
         // Un avion ne s'arrête pas en l'air : il oublie son point d'attente et rentre se poser.
         if(u.def.avion){ u.attente = null; u.passe = null; if(u.phase !== 'sol') u.ordre = {type:'rentrer'}; }
+        else if(tenir && !u.def.collecteur) u.arretJoueur = true;
       }
       return fait();
+    }
     case 'ralliement':
       for(const b of v.entites) if(!b.def.arme && !b.def.immeuble) b.rally = {x:o.x, y:o.y};   // (immeuble, lot 4 : jamais de ralliement)
       return fait([{x:o.x, y:o.y, couleur:'#7dff8a'}]);
     case 'construire': {
       const b = construireBatiment(camp, o.bat, o.c, o.r, v.ouvriers);
+      if(b) leverArretJoueur(v.ouvriers);   // ordre de construction : lève l'« Arrêt » (ouvrier désigné, ou choisi par ouvrierPour)
       return b ? fait(null, {id:b.id}) : {ok:false, motif:'Réserves insuffisantes.', code:'reserves', genre:'alerte'};
     }
     case 'produire': return commander(v.bat, o.unite) ? fait(null, {id:v.bat.id}) : {ok:false, motif:'Commande refusée.', code:'production'};
@@ -14274,7 +14320,8 @@ function sectionIAPourReseau(){
     if(!e.arret && !e.retournee && e.protege === undefined && !e.recherche && !e.gardeFou) continue;
     bats.push({id:e.id, arret:e.arret ? {par:e.arret.par, reste:e.arret.reste, incident:e.arret.incident === true} : null,
       retournee:e.retournee ? {par:e.retournee.par, reste:e.retournee.reste} : null, protege:e.protege === undefined ? null : e.protege,
-      recherche:e.recherche ? {gen:e.recherche.gen, reste:e.recherche.reste} : null, gardeFou:e.gardeFou ? {niveau:e.gardeFou.niveau, reste:e.gardeFou.reste} : null});
+      recherche:e.recherche ? {gen:e.recherche.gen, reste:e.recherche.reste} : null, gardeFou:e.gardeFou ? {niveau:e.gardeFou.niveau, reste:e.gardeFou.reste} : null,
+      avions:e.def.aeroport && e.arret ? avionsDe(e).map(u => u.id) : null});   // (17 décembre 2026) avions aux armes coupées
   }
   return {camps:campsIA, bats};
 }
@@ -14318,6 +14365,13 @@ function appliquerIAInvite(ia){
     if(r && labo && r.recherche && entierEntre(r.recherche.gen, 1, MODELES.length - 1)) e.recherche = {gen:r.recherche.gen, reste:bornerNb(r.recherche.reste, 0, MODELES[r.recherche.gen].temps, 0)}; else if(labo) e.recherche = null; else delete e.recherche;
     if(r && labo && r.gardeFou && entierEntre(r.gardeFou.niveau, 1, GARDE_FOUS.length - 1)) e.gardeFou = {niveau:r.gardeFou.niveau, reste:bornerNb(r.gardeFou.reste, 0, GARDE_FOUS[r.gardeFou.niveau].temps, 0)}; else delete e.gardeFou;
   }
+  // Avions aux armes coupées (17 décembre 2026) : seulement un avion vivant du camp d'un aéroport vu à l'arrêt, au plus
+  // PLACES_AEROPORT.length par aéroport ; liste refaite à chaque instantané (l'hôte envoie tout à chaque fois).
+  const coupes = new Set();
+  for(const e of ents){ if(e.est !== 'batiment' || e.mort || !e.def.aeroport || !e.arret) continue; const r = B.get(e.id);
+    for(const id of (r && Array.isArray(r.avions) ? r.avions : []).slice(0, PLACES_AEROPORT.length)){ const u = invite.index.get(id);
+      if(u && !u.mort && u.est === 'unite' && u.def.avion && u.camp === e.camp) coupes.add(id); } }
+  invite.coupes = coupes;
 }
 // Camps tenus par un humain distant (ni l'ordinateur, ni le joueur local de l'hôte).
 function campsDistants(){ return campsEnJeu().filter(id => !camps[id].ia && id !== campLocal()); }
@@ -14450,6 +14504,7 @@ function majChoixDifficulte(){
 function confierCampAOrdinateur(camp, niveau){
   const C = camps[camp]; if(!C) return;
   C.ia = true;
+  for(const u of ents) if(u.camp === camp && u.arretJoueur) delete u.arretJoueur;   // (17 décembre 2026) l'ordinateur pilote sans passer par appliquerOrdre
   const E = etatIA(camp), dk = DIFFICULTES[niveau] || DIFFICULTES.normal;
   E.niveau = DIFFICULTES[niveau] ? niveau : 'normal'; E.revenu = dk.revenu; E.premiereVague = dk.premiereVague; E.vague = dk.vague; E.frappeT = 0; E.t = 0.3; E.active = true;
 }
@@ -14460,13 +14515,14 @@ function confierCampAOrdinateur(camp, niveau){
 // cle -> {oui, t} réponses du joueur pas encore confirmées par l'hôte (défense en ligne, 20 novembre 2026).
 const invite = {tampon:[], courant:null, precedent:null, Ta:0, init:false, pause:false, index:new Map(), morts:false,
   verifT:1, recus:0, appliques:0, recalages:0, extrapolations:0, reculs:0, resynchros:0, rejetes:0, jetes:0, ecarts:[], dernierRecu:0, elim:new Map(),
-  interceptions:[], reponsesLocales:{}, dedans:new Map()};
+  interceptions:[], reponsesLocales:{}, dedans:new Map(), coupes:new Set()};
+// coupes (17 décembre 2026) : identifiants des avions aux armes coupées (aéroport à l'arrêt), reçus de l'hôte.
 // dedans (29 novembre 2026, lot 4 en ligne) : id -> unité de l'invité entrée dans un immeuble (hors de ents et de l'index,
 // le même objet revient dans ents à sa sortie : ni effet de mort, ni fantôme dans la sélection ou les groupes).
 function reinitialiserInvite(){
   Object.assign(invite, {tampon:[], courant:null, precedent:null, Ta:0, init:false, pause:false, index:new Map(), morts:false,
     verifT:1, recus:0, appliques:0, recalages:0, extrapolations:0, reculs:0, resynchros:0, rejetes:0, jetes:0, ecarts:[], dernierRecu:0, elim:new Map(),
-    interceptions:[], reponsesLocales:{}, dedans:new Map()});
+    interceptions:[], reponsesLocales:{}, dedans:new Map(), coupes:new Set()});
 }
 // Élimination sûre chez l'invité (défaut du 14 novembre 2026, troisième tour) : un seul instantané faux (forgé par un
 // joueur qui a le code, limite L3) ne suffit plus à afficher une défaite ou une victoire définitive.

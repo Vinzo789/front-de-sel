@@ -2139,6 +2139,52 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
   textes sont ceux des lots IA 3 et 4, vérifiés par les essais.
 - Relu par Fable 5.2 (question 12) ; corrections ci-dessus, relues une seconde fois (voir « Seconde relecture de Fable 5.2 »).
 
+### Reste à faire, phase B (17-18 décembre 2026, toujours `?v=70`, non publié)
+
+Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 et le 18) :
+
+1. **Bâtiments d'IA de l'ordinateur** : « Plus agressif » (épargner plus vite ; laboratoire et G3 plus souvent).
+2. **Trois écarts au cahier du lot IA 6** (Normale à 300 s fixes, Ultra sans `S.domine`, brouillage seulement en
+   assaut) : **acceptés**.
+3. **Frappe de précision** : « Corriger ». Le débord 0 de la Frappe était lu comme « rien » par `|| 80` : la zone
+   évitée était trop large de 80 px, pour les délégués (`zonesDelegue`) comme pour Ultra (`analyserUltra`). Les deux
+   lisent maintenant `(f.pouvoir in debord ? debord[f.pouvoir] : 80)` (le dépôt n'a aucun `??`). Référence
+   `30e17252` inchangée (ni Ultra ni délégué dans le duel). Essai : zones 85 / 245 / 315 / 145 pour Frappe, Essaim,
+   Marteau et marqueur de galerie, délégué et Ultra, deux mutations ; la borne haute de l'essai 14.6 resserrée de 260
+   à 200 (c'est un renforcement : elle tue l'ancien code).
+4. **« Arrêt » et délégués** : « Jusqu'au prochain ordre ».
+5. **Aéroport à l'arrêt** : ni réparation, ni réarmement, ni décollage, et **tous ses avions** (même en vol) ont
+   leurs armes coupées pendant l'arrêt.
+6. **Électricité** : « demandés » (fiche de la centrale) et « demandée » (infobulle de la barre, titre du HTML),
+   au lieu de « utilisés » / « utilisée ». Pour tenir dans la fiche à 1280 × 800 (250 px, 229 utiles), la parenthèse
+   de l'eau devient « (+3 eau) » : « Produit 8 (+3 eau) · demandés : 14 » mesure environ 198 px, contre 249 px avec
+   « grâce à l’eau ». Essai et deux mutations.
+7. **Nom du camp** : « camp Bleu » partout. Neuf textes changés (`capturerExtracteur`, `suffixeCamp`,
+   `ouvrirDialogueAlliance`, `baseVisee`, `verifierEliminations`, le mode `?echo`, `problemeRepriseEnLigne`,
+   `demarrerHote`, `demarrerInvite`). Essai de source sur ces fonctions, plus `suffixeCamp` appelé, deux mutations.
+8. **Captures du guide** : « Refaire ».
+9. **Allers-retours d'Ultra** : « Corriger », et remettre les vraies attentes de `testerUltra`.
+10. **Galeries de l'ordinateur** : « Régler » (il bâtit sa galerie plus tôt et s'en sert).
+11. **Choix faits sans le propriétaire** : la liste complète lui a été montrée le 18 décembre
+    (`choix-a-valider.md`, dossier de notes des sessions, 45 points). Réponses :
+    - **Brouillard** (lot IA 3, choix 15) : « pas de trahison ». Le souvenir d'un bâtiment adverse détruit hors de vue
+      répond maintenant comme un bâtiment caché encore debout : en visée d'attaque de modèle, « Bâtiment hors de vue »
+      (au lieu de « Visez un bâtiment ennemi ») ; le curseur est le même (`fantomeLocal`, `estFantome`, rendus par
+      `entiteSousEcran` au curseur et au clic, jamais à la sélection). Le clic droit et l'attaque-déplacement sur ce
+      souvenir restent un déplacement vers le point, comme avant (ils ne sont pas refusés « Cible inconnue ou
+      détruite »). Sans brouillard, rien ne change. Essai et deux mutations.
+    - **« Champs riches »** dans trois descriptions de cartes (Gorges, Val des Brunelles, Couronne) et deux lignes du
+      guide : corrigé (tous les champs valent 10 000 depuis la v60). Essai sur les descriptions.
+    - **Vaisseau des Surprises sur la Couronne** : « milieu » : il garde son arrivée au milieu d'un bord.
+    - **Tous les autres choix** (points 9 à 45 de la liste : défilement, confort, difficulté en partie, onglet IA,
+      missiles de Karsk, guide en HTML, galeries, défense antimissile, missiles lourds, allure des galeries, règles,
+      collecteurs, Couronne, pompes, grande carte en ligne, immeubles, Trois Rivières, cartes des campagnes,
+      brouillard et satellites, sauvegarde, connexion, fin de partie de l'invité, retour au menu, lots IA 1 à 7,
+      Difficile et Ultra) : **validés par le propriétaire le 18 décembre 2026** (« ok »). Les mentions « Choix faits
+      sans le propriétaire, à valider » des sections plus haut et de la section générale valent donc « validés le
+      18 décembre 2026 », sauf les points changés ci-dessus.
+12. **Relecture** : « Ok + test fable 5.2 » : relecture et essais par Fable 5.2 à la fin de la phase B.
+
 ### Reste à faire, phase A (17 décembre 2026, toujours `?v=70`, non publié)
 
 Le propriétaire veut développer ce qui reste avant de publier (« avant de publier on va développer tout ce que reste a
@@ -2344,8 +2390,14 @@ ligne**, derrière le réglage « Bâtiments d’IA », décoché par défaut. L
   laboratoire à l’arrêt (génération en service 0). Cocher demande la génération **acquise** (`empechementDelegue`) ;
   décocher est toujours permis et lève les marques du délégué. Un délégué ne prend que des unités **sans ordre**
   (`librePourDelegue`) ; tout ordre du joueur sur une unité lève sa marque (`lacherDelegues`, une ligne dans
-  `appliquerOrdre`), « Arrêt » compris. **Mais** après « Arrêt », une unité est de nouveau sans ordre : un délégué
-  peut la reprendre au créneau suivant (une demi-seconde), sauf un collecteur, qui reste garé et n’est plus touché. Rien n’est dépensé ; pas de dérive en
+  `appliquerOrdre`), « Arrêt » compris. « Arrêt » tient l'unité hors des délégués jusqu'au prochain
+  ordre du joueur qui la fait agir (`arretJoueur = true`, décision du propriétaire du 17 décembre 2026, phase B ; réglage
+  coché et camp d'un joueur seulement ; jamais un avion, qui rentre, ni un collecteur, déjà garé). Le drapeau est levé
+  par `leverArretJoueur` : tout ordre qui désigne l'unité, une construction (même sans ouvrier désigné : `ouvrierPour`
+  peut choisir un ouvrier arrêté), et, pour une attaque-déplacement, seulement les unités qui reçoivent l'ordre ;
+  `confierCampAOrdinateur` l'efface. Il est posé même sans délégué coché (exception voulue au « créé seulement quand il
+  sert »). Contrôlé par `voirDelegue` (« délégué illisible ») et par le refus « sans le réglage » (essais 14.14, en
+  ligne 7 bis). (Avant la phase B : un délégué pouvait la reprendre une demi-seconde plus tard.) Rien n’est dépensé ; pas de dérive en
   plus ; aucun tirage au hasard (réflexion par créneaux de 0,5 s, `majDelegues`, appelée à la fin de `majCalcul`).
 - **Marques** : une unité prise par un délégué porte `delegue` {de, genre, ordre, x, y, t, reprise?} : le délégué,
   ce qu’il fait (abri, passage, reparer, esquive, repli, defense, retour), l’ordre qu’il a donné (le même objet que
@@ -2407,7 +2459,7 @@ script) ; les autres suites (galeries, défense, brouillard, satellites, confort
 ligne) : seules des fonctions du réglage « Bâtiments d’IA » ont changé, plus une ligne dans `appliquerOrdre` (sans
 effet sans marque) ; **l’équilibrage** (aucun chiffre n’a été joué) ; aucune relecture par Fable 5.2 pour l’instant.
 
-**Défaut noté hors du lot, non corrigé** : dans `analyserUltra` (et repris tel quel dans `zonesDelegue`, pour garder
+**Défaut noté hors du lot** (**corrigé le 18 décembre 2026, phase B**, décision du propriétaire) : dans `analyserUltra` (et repris tel quel dans `zonesDelegue`, pour garder
 le même comportement), le débord de la frappe de précision vaut 0 dans la table, mais `debord[f.pouvoir] || 80`
 donne 80, puisque 0 compte comme « rien » : la zone évitée autour d’une frappe est donc 80 px plus large que prévu
 (prudence en plus, pas de plantage). Correction possible : `?? 80` aux deux endroits, à décider.
@@ -2420,10 +2472,8 @@ donne 80, puisque 0 compte comme « rien » : la zone évitée autour d’une fr
    si vous l’y envoyez.
 3. **Hélicoptères exclus du repli** (ils esquivent seulement au sol) ; les avions ne sont pris par aucun délégué.
 4. **Marques et « Arrêt »** : une unité prise garde la trace du délégué et de son point de départ ; tout ordre de
-   votre part la lâche, y compris « Arrêt ». **Point à trancher** : après « Arrêt », une unité (autre qu’un
-   collecteur) redevient « sans ordre », et un délégué peut la reprendre une demi-seconde plus tard (par exemple un
-   défenseur que vous arrêtez repart vers l’intrus). **Recommandation** : qu’« Arrêt » tienne l’unité hors des
-   délégués un moment (par exemple 30 s), ou jusqu’à votre prochain ordre ; non programmé, en attente de votre choix.
+   votre part la lâche, y compris « Arrêt ». **Tranché** (17 décembre 2026, phase B) : « Arrêt » tient l'unité hors des
+   délégués jusqu'à votre prochain ordre (essais 14.14, en ligne 7 bis).
 5. **Croix blanches** sur la carte réduite pour les repères, avec le nombre d’unités, de plus en plus pâles.
 6. **Les quatre cases remplacent la description** du laboratoire dans la fiche (faute de place ailleurs).
 7. **Seuils** repris d’Ultra (et quelques-uns ajoutés : 6 s d’abri au moins, 400 px pour reprendre, 1 400 px pour
@@ -2806,8 +2856,21 @@ autres empreintes de référence de la v60 (seul le duel est rejoué) ; un vrai 
 refusés : vérifié par la suite, pas avec un invité) ; les captures du guide datent de la v63 ; **l’équilibrage**
 (aucun chiffre n’a été joué).
 
-**Limites** : un aéroport à l’arrêt ne produit plus, mais les avions posés continuent d’y être réparés, réarmés
-et d’en décoller (relevé par la relecture, laissé tel quel) ; un bâtiment à l’arrêt reste réparable. Fiche d’un
+**Aéroport à l'arrêt** (décision du propriétaire, 17 décembre 2026, phase B) : black-out, black-out de zone ou
+incident du modèle. Les avions posés ne sont plus réparés ni réarmés (`rearmeT` gelé) et ne décollent plus. Tous les
+avions rattachés (`u.base`), même en vol, ont leurs armes coupées (`armesCoupees`, état déduit, rien de sauvegardé) :
+ni engagement, ni passe, ni riposte ; ils tournent sur leur point d'attente (créé sur place s'il manque) ; « attaquer »
+et « attaque-déplacement » sont gardés ; « aller », « chemin » et « rentrer » restent permis. Choix de l'auteur :
+hélicoptères exclus ; un avion lancé sur la piste finit son envol, celui qui roule revient à sa place ; atterrir reste
+permis ; `baseAvion` évite un aéroport à l'arrêt sauf en dernier recours (+1e6 px) ; pas de nouvelle alerte ; un avion
+désarmé sans ordre ni point d'attente tourne sur place. L'ordinateur ne lance pas un avion désarmé (`majIAAviation`,
+vaisseau-mère). Fiche : « Cloué au sol : aéroport à l’arrêt » / « Armes coupées : aéroport à l’arrêt ». En ligne : la
+section IA porte la liste des avions d'un aéroport à l'arrêt (bit 64 du bâtiment, u8 n puis n × u16) ; l'invité la
+filtre (avion connu, vivant, du camp de l'aéroport, 3 au plus) dans `invite.coupes`. Référence `30e17252` inchangée.
+Essais : 12.11, codec 2 bis et en ligne 7 ter. Non mesuré : un black-out de 30 à 60 s sur un aéroport cloue toute
+l'aviation d'un camp (équilibrage à suivre). Défaut d'avant, non corrigé : la fiche de l'aéroport chez l'invité dit
+« Avions : 0 / 3 ».
+**Limites** : un bâtiment à l’arrêt reste réparable. Fiche d’un
 centre de données arrêté parce que le laboratoire du camp subit un black-out : elle dit « électricité
 insuffisante » ; cela ne peut arriver qu’au joueur attaqué, donc pas avant le lot IA 6, **à corriger à ce
 moment-là**. L’ordinateur ne lance aucune attaque et n’utilise aucune défense (lot IA 6) ; comme il n’a pas de
@@ -2861,10 +2924,10 @@ sans raccourci clavier.
 13. **Trêve du mode Surprises** (relevé par la relecture, **non tranché**) : quand les camps s’allient contre
     l’envahisseur, les tirs en cours entre eux sont annulés, mais les attaques de modèle déjà lancées (black-out,
     vol, brouillage, défense retournée) vont à leur terme. Les arrêter à la trêve demande une dizaine de lignes.
-14. **Nom du camp avec majuscule** dans les nouveaux messages (« le camp Bleu »), en minuscule dans les messages
+14. **Nom du camp avec majuscule** (**tranché le 18 décembre 2026, phase B : « camp Bleu » partout**) dans les nouveaux messages (« le camp Bleu »), en minuscule dans les messages
     plus anciens (« camp bleu ») : laissé tel quel ; uniformiser demande de toucher les essais, le guide et les
     notes ensemble.
-15. **Brouillard** : en visée, cliquer l’emplacement d’un bâtiment gardé en mémoire répond « Visez un bâtiment
+15. **Brouillard** (**tranché le 18 décembre 2026, phase B : même réponse, « pas de trahison »**) : en visée, cliquer l’emplacement d’un bâtiment gardé en mémoire répond « Visez un bâtiment
     ennemi » s’il a été détruit et « Bâtiment hors de vue » s’il existe encore : le message renseigne donc un peu
     sur ce qu’on ne voit pas. Laissé tel quel ; à traiter avec le curseur de survol, qui a le même travers depuis
     le lot du brouillard.
@@ -4226,6 +4289,9 @@ développement, le 11 novembre 2026 :
   page fausse la seconde.
 
 ## Choix faits sans le propriétaire, à valider
+
+(**18 décembre 2026** : tous validés par le propriétaire, sauf ce que la phase B a changé ; voir « Reste à faire,
+phase B ».)
 
 - (`?v=42`, 20 novembre 2026, demande du propriétaire) **Difficulté réglable en cours de partie**, en escarmouche
   contre l'ordinateur seulement (ni mission, ni en ligne) : liste déroulante à côté du bouton Pause
