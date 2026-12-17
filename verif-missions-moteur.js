@@ -3991,13 +3991,17 @@ function testerGaleries(quoi, numero){
   // tauxAuPrix, IA_GALERIE.ultra.avantAeroport). 3e partie (DH-DK, graines 1 à 20, tirs légers) : Port-Calmes, Halden
   // bâtit et tire dans 19 parties, Karsk dans 20, contre-tir dans 2 ; Gorges, Halden 17, Karsk 11, contre-tir dans 7.
   // Sur Port-Calmes, la graine 24 est l'une des rares sans galerie de Halden (armée en retard, aéroport détruit vers
-  // 540 s), donc sans galerie par hasard (5 graines sur 50) ; sur Gorges elle montrait tout sauf le contre-tir.
+  // 540 s), donc sans galerie par hasard (dans le relevé ci-dessus, graines 1 à 20, Halden bâtit et tire dans 19 parties
+  // sur 20 ; le chiffre « 5 graines sur 50 » écrit d'abord ne reposait sur aucun relevé consigné : retiré à la relecture
+  // Fable 5.2) ; sur Gorges elle montrait tout sauf le contre-tir.
   // Rechoisie : 57, qui montre tout (contre-tir compris) sur les deux cartes (graines essayées sur les deux : 13, 17,
   // 23, 53, 57, 65, 77, 80 ; 57, 65 et 77 conviennent aux deux). 1re partie : graine 10 inchangée, toujours conforme.
   // 2e partie (Ultra Halden, graine 11) gardée et toujours en échec : Port-Calmes, galerie posée à 503 s (680 s avant),
   // un missile commandé à 675 s, partie gagnée à 715 s avant le tir (missile de 120 s) ; Gorges, aucune galerie (Ultra
   // ne domine jamais, galerie au plan après 600 s seulement). Ultra Halden ne tire que dans 3 parties sur 20
   // (Port-Calmes) et 0 sur 20 (Gorges) : ce n'est pas un hasard de graine.
+  // Limite (relecture Fable 5.2) : le vert de la 3e partie montre que le comportement réglé EXISTE sur une graine choisie
+  // (contre-tir dans 2 parties sur 20 à Port-Calmes, 7 sur 20 à Gorges) ; ce n'est pas une mesure de fiabilité.
   function essaisParties(){
     const parties = [
       {nom:'Difficile (J, Karsk) contre Normale (I, Halden)', graine:10, sujets:['J'], riposte:'ripostePouvoir',
@@ -4012,7 +4016,9 @@ function testerGaleries(quoi, numero){
     // sans la défense de l'ordinateur (sansDefenseIA). Correction du 20 novembre 2026 : la galerie passe avant la
     // défense (sauf tir déjà subi), et la partie se joue de nouveau AVEC la défense. Graine 24 (au lieu de 25,
     // qui ne montre plus de tir) : les deux galeries, des tirs des deux côtés, un contre-tir, et chez chacun une
-    // batterie et deux radars. sansDefense reste possible dans la liste, pour mesurer.
+    // batterie et deux radars. (Depuis le réglage du 17 décembre 2026, graine 57 : voir le commentaire au-dessus de
+    // essaisParties ; la 24 n'a plus de galerie de Halden à Port-Calmes.) sansDefense reste possible dans la liste,
+    // pour mesurer.
     const DUREE = 900;
     for(const P of parties){
       if(typeof numero === 'number' && parties.indexOf(P) !== numero) continue;
@@ -4120,26 +4126,34 @@ function testerGaleries(quoi, numero){
     const c0 = compteur(), k0 = contre();
     V('réglage du 17 décembre : compteur des tirs légers (legersTires) : tir ordinaire 1, tir lourd non compté, contre-tir 1',
       c0.ok && k0.ok, {tirs:c0, contreTir:k0});
-    const c1 = avecFonction('ouvrirGalerie', o => function(b){ const r = o.apply(this, arguments); if(r){ const M = memoireGalerieIA(b.camp); M.legersTires = (M.legersTires || 0) + 1; } return r; }, compteur);
+    // (Relecture Fable 5.2, 17 décembre 2026 : la mutation « lourd compté » ajoute 1 au seul tir lourd, comme si la garde
+    // « if(!lourd) » de tirGalerieIA était ôtée : léger 1, lourd 2. Avant, elle comptait aussi le léger en double, et
+    // c'était la clause du léger qui faisait échouer le critère, jamais celle du lourd.)
+    const c1 = avecFonction('ouvrirGalerie', o => function(b){ const lourd = !!(b.gal && b.gal.lourd > 0), r = o.apply(this, arguments); if(r && lourd){ const M = memoireGalerieIA(b.camp); M.legersTires = (M.legersTires || 0) + 1; } return r; }, compteur);
     const k1 = avecFonction('contreTirGalerieIA', o => function(id){ const M = memoireGalerieIA(id), s = M.legersTires; const r = o.apply(this, arguments); if(s === undefined) delete M.legersTires; else M.legersTires = s; return r; }, contre);
-    V('réglage du 17 décembre, mutations : tout tir compté (lourd compris), contre-tir non compté : le critère échoue', !c1.ok && !k1.ok, {toutCompte:c1, contreNonCompte:k1});
+    V('réglage du 17 décembre, mutations : tir lourd compté (léger 1, lourd 2), contre-tir non compté : le critère échoue',
+      !c1.ok && c1.leger.legersTires === 1 && c1.lourd.legersTires === 2 && !k1.ok, {lourdCompte:c1, contreNonCompte:k1});
 
     // 3. Épargne de la galerie, Difficile (Normale inchangée) : [première réflexion, 2 s plus tard].
     //    Taux au prix (Aiguille 1 200 : 7,2 par s ; Terrier 1 000 : 6), épargne complète quand les réserves dépassent
     //    déjà le prix (argent qui dort) ; en difficulté (char ennemi près du QG), rien n'est retenu, comme avant.
-    const epargne = (id, n, reserves, menace, ep0) => {
+    const epargne = (id, n, reserves, menace, ep0, gardeC) => {
       scene(); niveau(id, n); camps[id].reserves = reserves;
       const M = memoireGalerieIA(id), cout = BATIMENTS[typeGal(id)].cout;
       if(ep0 != null) M.epargne = ep0;
       if(menace) unite('ours', id === 'I' ? 'J' : 'I', qg(id).x + 150, qg(id).y);
-      const a = epargneGalerieIA(camps[id], [], bats(id), 0, cout);
-      temps += 2; const b = epargneGalerieIA(camps[id], [], bats(id), 0, cout);
+      const a = epargneGalerieIA(camps[id], [], bats(id), gardeC || 0, cout);
+      temps += 2; const b = epargneGalerieIA(camps[id], [], bats(id), gardeC || 0, cout);
       return [r2(a), r2(b)];
     };
     const mesures = () => ({auPrixH:epargne('J', 'difficile', 1100), auPrixK:epargne('I', 'difficile', 900), normaleH:epargne('J', 'normal', 1100),
-      surplusD:epargne('J', 'difficile', 20000), surplusN:epargne('J', 'normal', 20000), gardeD:epargne('J', 'difficile', 1100, true, 500), gardeN:epargne('J', 'normal', 1100, true, 500)});
+      surplusD:epargne('J', 'difficile', 20000), surplusN:epargne('J', 'normal', 20000), gardeD:epargne('J', 'difficile', 1100, true, 500), gardeN:epargne('J', 'normal', 1100, true, 500),
+      // (Relecture Fable 5.2, 17 décembre 2026) Surplus jugé au-delà de la garde du collecteur : réserves 1 500, garde 400,
+      // il ne reste que 1 100, sous le prix (1 200) : épargne au taux, sans saut ; et en difficulté, rien, même avec
+      // 20 000 de réserves.
+      surplusGardeD:epargne('J', 'difficile', 1500, false, null, 400), surplusMenaceD:epargne('J', 'difficile', 20000, true)});
     const critere = m => m.auPrixH.join() === '0,14.4' && m.auPrixK.join() === '0,12' && m.normaleH.join() === '0,12' && m.surplusD.join() === '1200,1200' && m.surplusN.join() === '0,12'
-      && m.gardeD.join() === '0,0' && m.gardeN.join() === '0,0';
+      && m.gardeD.join() === '0,0' && m.gardeN.join() === '0,0' && m.surplusGardeD.join() === '0,14.4' && m.surplusMenaceD.join() === '0,0';
     const e0 = mesures();
     V('réglage du 17 décembre : épargne de la galerie de Difficile au prix (Aiguille 14,4 en 2 s, Terrier 12), complète quand les réserves dépassent le prix, rien retenu en difficulté ; Normale inchangée (12 en 2 s, rien d’un coup, rien en difficulté)',
       critere(e0), e0);
@@ -4147,6 +4161,12 @@ function testerGaleries(quoi, numero){
     const e1 = avecReglage(D, 'tauxAuPrix', undefined, mesures), e2 = avecReglage(D, 'surplus', false, mesures);
     V('réglage du 17 décembre, mutations (tauxAuPrix, surplus ôtés tour à tour de IA_GALERIE.difficile) : le critère échoue à chaque fois',
       !critere(e1) && !critere(e2), {sansTauxAuPrix:e1, sansSurplus:e2});
+    // (Relecture Fable 5.2) Surplus jugé sur les réserves entières (garde oubliée) ; surplus appliqué avant le test de
+    // difficulté : le critère échoue, et sur la mesure visée.
+    const e3 = avecFonction('epargneGalerieIA', () => fonctionModifiee('epargneGalerieIA', [['R.surplus && borne >= cout', 'R.surplus && C.reserves >= cout']]), mesures);
+    const e4 = avecFonction('epargneGalerieIA', () => fonctionModifiee('epargneGalerieIA', [["if(!R || !R.epargneTaux || enDifficulteGalerieIA(", "if(R && R.surplus && C.reserves >= cout) return (M.epargne = cout);\n  if(!R || !R.epargneTaux || enDifficulteGalerieIA("]]), mesures);
+    V('réglage du 17 décembre (relecture Fable 5.2), mutations : surplus sans la garde du collecteur, surplus avant le test de difficulté : le critère échoue',
+      !critere(e3) && e3.surplusGardeD.join() !== '0,14.4' && !critere(e4) && e4.surplusMenaceD.join() !== '0,0', {sansGarde:e3.surplusGardeD, avantDifficulte:e4.surplusMenaceD});
 
     // 4. Ultra : galerie juste AVANT l'aéroport dans son plan (avantAeroport) quand elle y entre (armée qui domine) ;
     //    jamais avec une armée en retard ; Difficile : toujours après l'aéroport (et la batterie qui le suit).
@@ -5994,6 +6014,9 @@ function testerVaEtVientUltra(){
   try {
     avecGraine(31, () => {
       // ---- A4 pendant l'assaut.
+      // (Relecture Fable 5.2, 17 décembre 2026 : scène dans une fonction, rejouée en fin d'essai sous mutation ; q,
+      // troisième unité, en pleine esquive d'une zone (ultraEsquive), garde aussi son ordre.)
+      const sceneA4 = () => {
       scene();
       const qI = qg('I'), qJ = qg('J'), R = {x:qI.x, y:qI.y};
       const P = {x:(qI.x + qJ.x)/2, y:(qI.y + qJ.y)/2};
@@ -6004,22 +6027,28 @@ function testerVaEtVientUltra(){
       // ordre « aller » en place.
       const dJ = Math.hypot(qJ.x - P.x, qJ.y - P.y) || 1, fx = (qJ.x - P.x)/dJ, fy = (qJ.y - P.y)/dJ;
       const h = unite('lynx', 'I', P.x + fx*520 - fy*40, P.y + fy*520 + fx*40), r = unite('lynx', 'I', P.x + fx*520 + fy*40, P.y + fy*520 - fx*40);
-      for(const u of [h, r]){ u.ultra = null; u.ordre = {type:'aller', x:R.x, y:R.y}; }
+      const q = unite('lynx', 'I', P.x + fx*520, P.y + fy*520);
+      for(const u of [h, r, q]){ u.ultra = null; u.ordre = {type:'aller', x:R.x, y:R.y}; }
       r.ultraRecul = temps;   // recul de combattreUltra en cours : son ordre reste
+      q.ultraEsquive = temps; // esquive en cours (esquiverZonesUltra) : son ordre reste
       const {S, A, ctx} = contexte('I', R);
       S.phase = 'assaut'; S.cible = qJ; S.campCible = 'J'; S.valeurDepart = 2000;
-      const g0 = barycentre(assaut.concat([h, r]));
+      const g0 = barycentre(assaut.concat([h, r, q]));
+      return {P, R, h, r, q, S, A, ctx, assaut, g0, fx, fy};
+      };
+      const {P, R, h, r, q, S, A, ctx, assaut, g0, fx, fy} = sceneA4();
       ok('A4 : scène (assaut à plus de 900 px du rassemblement ; les deux unités à moins de 600 px de l’assaut, à plus de ' + ULTRA.REJOINT_ENTREE + ' px du barycentre, devant lui)',
         dist(P, R) > 900 && [h, r].every(u => assaut.some(a => dist(u, a) < 600) && dist(u, g0) > ULTRA.REJOINT_ENTREE && (u.x - g0.x)*fx + (u.y - g0.y)*fy > 0 && dist(u, R) > 900),
         {d:Math.round(dist(P, R)), dh:Math.round(dist(h, g0)), dr:Math.round(dist(r, g0))});
-      attaquerUltra('I', S, A, ctx, assaut.concat([h, r]));
+      attaquerUltra('I', S, A, ctx, assaut.concat([h, r, q]));
       ok('A4 : unité enrôlée dans l’assaut, ordre « aller » vers le rassemblement effacé', h.ultra === 'assaut' && !(h.ordre && h.ordre.type === 'aller'), {role:h.ultra, ordre:h.ordre && h.ordre.type});
       ok('A4 : unité en plein recul enrôlée, son ordre « aller » gardé', r.ultra === 'assaut' && !!r.ordre && r.ordre.type === 'aller', {role:r.ultra, ordre:r.ordre && r.ordre.type});
+      const qGarde = q.ultra === 'assaut' && !!q.ordre && q.ordre.type === 'aller', qEtat = [q.ultra, q.ordre && q.ordre.type];
       ok('A4 : phase toujours « assaut » (pas de retraite dans la scène)', S.phase === 'assaut', S.phase);
 
       // ---- A2 « avion ».
       // auSol : un fantassin ennemi à sa portée (très résistant, donc de faible note), l'unité sans cible au départ.
-      const essaiAvion = (role, ecart, auSol, type) => {
+      const essaiAvion = (role, ecart, auSol, type, phase) => {
         scene();
         const qI2 = qg('I'), qJ2 = qg('J'), P2 = {x:(qI2.x + qJ2.x)/2, y:(qI2.y + qJ2.y)/2};
         const u = unite(type || 'lynx', 'I', P2.x, P2.y); u.ultra = role;
@@ -6029,17 +6058,46 @@ function testerVaEtVientUltra(){
         if(sol){ sol.pv = sol.pvMax = 1e5; sol.ordre = null; }
         u.cible = sol ? null : av; u.ordre = {type:'attaqueDeplacement', x:u.x - 600, y:u.y}; u.chemin = null; u.scan = 0;
         const {S, A} = contexte('I', {x:qI2.x, y:qI2.y});
-        S.phase = 'assaut';
+        S.phase = phase || 'assaut';
+        if(!auSol) u.chemin = [{x:av.x, y:av.y}];   // chemin que le moteur aurait calculé vers l'avion (relecture Fable 5.2)
         combattreUltra('I', S, A, [u]);
-        const apres = u.cible, d = Math.round(distBord(u, av));
+        const apres = u.cible, d = Math.round(distBord(u, av)), cheminOublie = u.chemin === null;
         // Moteur seul pendant 0,5 s (l'avion ne bouge pas) : l'unité ne reprend pas l'avion.
         let reprise = false;
         for(let k = 0; k < 10; k++){ majUnite(u, 0.05); if(u.cible === av) reprise = true; }
-        return {u, av, sol, apres, reprise, d, pa, enVol:enVol(av)};
+        return {u, av, sol, apres, reprise, d, pa, enVol:enVol(av), cheminOublie};
+      };
+      // (Relecture Fable 5.2, 17 décembre 2026) Trois réflexions rejouées dans l'ordre du moteur : majUnite à chaque pas
+      // de 0,05 s, puis le décompte de la réflexion (même arithmétique que majIA) et combattreUltra quand il échoit ;
+      // l'avion est tenu à 100 px au-delà de sa portée, à l'opposé de l'ordre. L'unité ne doit jamais le reprendre pour
+      // cible, et avancer vers son ordre presque à sa vitesse (vitesse × durée).
+      const cycles = () => {
+        scene();
+        const qI2 = qg('I'), qJ2 = qg('J'), P2 = {x:(qI2.x + qJ2.x)/2, y:(qI2.y + qJ2.y)/2};
+        const u = unite('lynx', 'I', P2.x, P2.y); u.ultra = 'assaut';
+        const pa = u.def.porteeAir || u.def.portee, ecart = pa + u.def.rayon + 100;
+        const av = creerUnite('rafale', 'J', u.x + ecart, u.y); av.alt = HAUTEUR_VOL; av.ordre = null;
+        u.cible = av; u.ordre = {type:'attaqueDeplacement', x:u.x - 900, y:u.y}; u.chemin = null; u.scan = 0;
+        const reflechir = () => { const {S, A} = contexte('I', {x:qI2.x, y:qI2.y}); S.phase = 'assaut'; combattreUltra('I', S, A, [u]); };
+        const x0 = u.x, dt = 0.05; let tR = PERIODE_REFLEXION_IA, reprises = 0, reflexions = 1, pas = 0;
+        reflechir();
+        while(reflexions < 4){
+          av.x = u.x + ecart; av.y = u.y;
+          majUnite(u, dt); pas++;
+          if(u.cible === av) reprises++;
+          if(tR > 0) tR -= dt;
+          if(tR <= 0){ tR = PERIODE_REFLEXION_IA; reflechir(); reflexions++; }
+        }
+        const avance = x0 - u.x, attendu = u.def.vitesse*pas*dt;
+        return {reprises, pas, avance:Math.round(avance), attendu:Math.round(attendu), ok:reprises === 0 && avance >= 0.85*attendu};
       };
       const a = essaiAvion('assaut', 100);
       ok('A2 avion : unité d’assaut, avion en vol à 100 px au-delà de sa portée : cible lâchée', a.enVol && a.d > a.pa && a.apres !== a.av, {d:a.d, portee:a.pa, cible:a.apres && a.apres.type});
       ok('A2 avion : le moteur ne la relance pas sur l’avion pendant 0,5 s', !a.reprise, {reprise:a.reprise});
+      ok('A2 avion (relecture Fable 5.2) : le chemin que le moteur avait calculé vers l’avion est oublié avec lui', a.cheminOublie, {chemin:a.u.chemin});
+      const cy = cycles();
+      ok('A2 avion (relecture Fable 5.2) : trois réflexions rejouées dans l’ordre du moteur, avion tenu au-delà de sa portée : jamais repris pour cible, avance vers l’ordre d’au moins 85 % de vitesse × durée',
+        cy.ok, cy);
       const b = essaiAvion('assaut', -40);
       ok('A2 avion : avion à sa portée : il reste sa cible', b.enVol && b.d <= b.pa && b.apres === b.av, {d:b.d, portee:b.pa, cible:b.apres && b.apres.type});
       const c = essaiAvion(null, 100);
@@ -6049,6 +6107,18 @@ function testerVaEtVientUltra(){
         {d:e.d, portee:e.pa, cible:e.apres && e.apres.type});
       const f = essaiAvion('assaut', 100, false, 'rempart');
       ok('A2 avion : DCA de l’assaut (Rempart) : rien ne change (cible gardée)', !f.u.def.sol && f.apres === f.av, {sol:f.u.def.sol, cible:f.apres && f.apres.type});
+      const g = essaiAvion('assaut', 100, false, null, 'diversion');
+      ok('A2 avion (relecture Fable 5.2) : unité marquée « assaut » pendant la diversion : rien ne change (cible gardée)', g.apres === g.av, {cible:g.apres && g.apres.type});
+      // ---- Mutations (relecture Fable 5.2, 17 décembre 2026), en fin d'essai : chaque contrôle ajouté doit échouer.
+      const avecFn = (nom, remplacements, fn) => { const o = window[nom]; try { window[nom] = fonctionModifiee(nom, remplacements); return fn(); } catch(x){ return 'erreur : ' + x.message; } finally { window[nom] = o; } };
+      const avecUltra = (val, fn) => { const o = ULTRA.REFLEXION_AVION; ULTRA.REFLEXION_AVION = val; try { return fn(); } finally { ULTRA.REFLEXION_AVION = o; } };
+      const m1 = avecUltra(0.8, cycles), m2 = avecUltra(0.5, cycles);
+      const m3 = avecFn('combattreUltra', [["u.cible = null; u.chemin = null; }", 'u.cible = null; }']], () => essaiAvion('assaut', 100).cheminOublie);
+      const m4 = avecFn('combattreUltra', [["u.ultra === 'assaut' && S.phase === 'assaut' && ", "u.ultra === 'assaut' && "]], () => { const x = essaiAvion('assaut', 100, false, null, 'diversion'); return x.apres === x.av; });
+      const m5 = avecFn('attaquerUltra', [[' && !(u.ultraEsquive && temps - u.ultraEsquive < 2)', '']], () => { const k = sceneA4(); attaquerUltra('I', k.S, k.A, k.ctx, k.assaut.concat([k.h, k.r, k.q])); return !!k.q.ordre && k.q.ordre.type === 'aller'; });
+      ok('A4 (relecture Fable 5.2) : unité en pleine esquive enrôlée, son ordre « aller » gardé', qGarde, {q:qEtat});
+      ok('mutations (relecture Fable 5.2) : REFLEXION_AVION à 0,8 (la période) ou 0,5 : l’avion est repris ; chemin vers l’avion gardé ; chasse lâchée hors de la phase d’assaut ; exception d’esquive ôtée : chaque contrôle échoue',
+        m1.ok === false && m1.reprises > 0 && m2.ok === false && m3 === false && m4 === false && m5 === false, {m1, m2, m3, m4, m5});
     });
   } catch(e){ ok('exécution de l’essai', false, e.message + ' ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
   return {bilan:V.filter(v => v.ok).length + ' / ' + V.length, verdicts:V};
@@ -8732,6 +8802,15 @@ window.resumeAssauts = resumeAssauts;
 // Essais de correction (diagnostic du 26 novembre 2026) : copie d'une fonction de jeu.js avec des remplacements de
 // texte, pour la passer à mesureAssauts (opts.essai), sans toucher à jeu.js. essaiParCamp : seuls les camps listés
 // prennent la nouvelle version (parties en miroir nouveau contre ancien).
+// (Relecture Fable 5.2, 17 décembre 2026) Copie de l'objet Sauvegarde bâtie sur le texte de sauvegarde.js modifié : vraie
+// mutation d'un contrôle interne au module (le jeu garde son Sauvegarde ; l'essai appelle la copie).
+function sauvegardeModifiee(remplacements){
+  const x = new XMLHttpRequest(); x.open('GET', 'sauvegarde.js?mutation=' + Date.now(), false); x.send();
+  let src = x.responseText;
+  for(const [a, b] of remplacements){ if(!src.includes(a)) throw new Error('texte introuvable dans sauvegarde.js : ' + a); src = src.replace(a, b); }
+  return new Function(src + '\nreturn Sauvegarde;')();
+}
+window.sauvegardeModifiee = sauvegardeModifiee;
 function fonctionModifiee(nom, remplacements){
   let src = window[nom].toString();
   for(const [a, b] of remplacements){ if(!src.includes(a)) throw new Error('texte introuvable dans ' + nom + ' : ' + a); src = src.replace(a, b); }
@@ -8876,7 +8955,12 @@ function scenariosSauvegarde(){
     {nom:'missile de galerie en vol, pas irréguliers', liste:[c('J', 'karsk', 'A', 'difficile'), c('I', 'halden', 'B', 'ultra')], graine:5, t1:5, t2:200, galeries:true, attendreEvenement:'missile', irregulier:true},
     // (17 décembre 2026 : t2 900 → 800 ; sur la Couronne de Varenne, la partie finit à 857 s, et une partie finie ne se
     // sauvegarde pas : échec constaté sur la v69 publiée comme sur la v70.)
-    {nom:'pouvoir en cours (frappe, essaim ou marteau)', liste:[c('J', 'halden', 'A', 'ultra'), c('I', 'karsk', 'B', 'ultra')], graine:9, t1:200, t2:800, attendreEvenement:'pouvoir'},
+    // (Relecture Fable 5.2, 17 décembre 2026 : t2 800 → 560. Fins mesurées à la v70 corrigée (premier pouvoir, puis fin de
+    // partie) : Port-Calmes 412 s puis 1 105 s ; Gorges de Varsèche 443 s puis 582 s ; Couronne de Varenne 491 s puis 756 s.
+    // Aux Gorges, la partie finissait déjà à 582 s avant la phase B (copie de 3c22863 rejouée : même échec) ; à la Couronne,
+    // elle finissait à 857 s avant la phase B et à 756 s depuis. 560 laisse le premier pouvoir avant t2 - 20 = 540 s et
+    // une partie encore en cours sur les trois cartes : l'essai sauvegarde toujours une partie en cours.)
+    {nom:'pouvoir en cours (frappe, essaim ou marteau)', liste:[c('J', 'halden', 'A', 'ultra'), c('I', 'karsk', 'B', 'ultra')], graine:9, t1:200, t2:560, attendreEvenement:'pouvoir'},
   ];
   if(n >= 4) S.push({nom:'quatre camps, deux équipes', liste:[c('J', 'halden', 'A', 'difficile'), c('I', 'karsk', 'B', 'ultra'), c('K', 'karsk', 'A', 'normal'), c('L', 'halden', 'B', 'difficile')], graine:13, t1:360, t2:540, galeries:true});
   // (17 décembre 2026 : t2 560 → 500 ; la partie finit à 527 s pour le joueur, même échec sur la v69 publiée.)
@@ -8947,24 +9031,30 @@ function essaiRefusSauvegarde(){
       essayer('faction non jouable refusée pour un camp de joueur', x => { campI(x).faction = 'neutre'; }, /illisible \(camp illisible\)/); }
     // (17 décembre 2026) Tirs légers de la galerie de l'ordinateur (etatsIA.I.galerie.legersTires) : relus tels quels,
     // absents acceptés ; négatif, non entier, texte, au-delà de 10 000 refusés.
-    { const essaiG = val => {
-        Sauvegarde.restaurer(JSON.parse(JSON.stringify(sv))); enJeu = true;
+    { const essaiG = (val, S) => { S = S || Sauvegarde;
+        S.restaurer(JSON.parse(JSON.stringify(sv))); enJeu = true;
         const G = memoireGalerieIA('I'); if(val !== undefined) G.legersTires = val;
-        const t = JSON.stringify(Sauvegarde.capturer('x')); reinitialiserPartie();
-        try { Sauvegarde.restaurer(JSON.parse(t)); enJeu = true; const E = etatsIA.I && etatsIA.I.galerie; return 'acceptée ' + (E ? E.legersTires : 'sans galerie'); } catch(e){ return e.message; } };
-      const deux = essaiG(2), absent = essaiG(undefined), dixMille = essaiG(10000), refus = [-1, 1.5, 'x', 10001].map(essaiG);
+        const t = JSON.stringify(S.capturer('x')); reinitialiserPartie();
+        try { S.restaurer(JSON.parse(t)); enJeu = true; const E = etatsIA.I && etatsIA.I.galerie; return 'acceptée ' + (E ? E.legersTires : 'sans galerie'); } catch(e){ return e.message; } };
+      const deux = essaiG(2), absent = essaiG(undefined), dixMille = essaiG(10000), refus = [-1, 1.5, 'x', 10001].map(v => essaiG(v));
       // Message propre à ce contrôle (« galerie de l’ordinateur illisible ») : un refus venu d'ailleurs ne compte pas.
       const critereG = m => m.deux === 'acceptée 2' && m.absent === 'acceptée undefined' && m.dixMille === 'acceptée 10000'
         && m.refus.length === 4 && m.refus.every(x => /\(galerie de l’ordinateur illisible\)/.test(x));
       const mesureG = {deux, absent, dixMille, refus};
       v('galerie de l’ordinateur : legersTires 2 et 10 000 relus, absent accepté ; -1, 1,5, « x », 10 001 refusés (message de ce contrôle)', critereG(mesureG), mesureG);
-      // Mutation (le contrôle est interne à Sauvegarde, inaccessible d'ici) : la mesure faussée sur un seul point à la
-      // fois (un refus devenu acceptation, un refus venu d'un autre contrôle, valeur relue changée) doit être refusée.
+      // Témoin du critère (ce n'est pas une mutation du code : relecture Fable 5.2, 17 décembre 2026) : la mesure faussée sur
+      // un seul point à la fois (un refus devenu acceptation, un refus venu d'un autre contrôle, valeur relue changée) doit
+      // être refusée. La vraie mutation suit : copie de sauvegarde.js sans le contrôle (sauvegardeModifiee).
       const fausses = {moinsUnAccepte:Object.assign({}, mesureG, {refus:['acceptée -1'].concat(refus.slice(1))}),
         autreControle:Object.assign({}, mesureG, {refus:refus.slice(0, 3).concat(['Sauvegarde illisible (état de l’ordinateur illisible).'])}),
         relueChangee:Object.assign({}, mesureG, {deux:'acceptée 0'}), bornePerdue:Object.assign({}, mesureG, {dixMille:'Sauvegarde illisible (galerie de l’ordinateur illisible).'})};
-      v('galerie de l’ordinateur, mutation (mesure faussée : -1 accepté, refus d’un autre contrôle, valeur relue changée, 10 000 refusé) : le critère échoue à chaque fois',
+      v('galerie de l’ordinateur, témoin du critère (mesure faussée à la main : -1 accepté, refus d’un autre contrôle, valeur relue changée, 10 000 refusé ; ne mute pas le code) : le critère la refuse à chaque fois',
         Object.values(fausses).every(m => !critereG(m)), Object.keys(fausses));
+      { let mesM = null;
+        try { const M = sauvegardeModifiee([["if(!obj(G) || !(G.legersTires === undefined || (Number.isInteger(G.legersTires) && G.legersTires >= 0 && G.legersTires <= 10000)))\n        throw", 'if(false)\n        throw']]);
+          mesM = {deux:essaiG(2, M), absent:essaiG(undefined, M), dixMille:essaiG(10000, M), refus:[-1, 1.5, 'x', 10001].map(x => essaiG(x, M))}; }
+        catch(e){ mesM = {erreur:e.message}; }
+        v('galerie de l’ordinateur, mutation (relecture Fable 5.2 : copie de sauvegarde.js sans ce contrôle) : le critère échoue', !mesM.erreur && !critereG(mesM), mesM); }
       Sauvegarde.restaurer(JSON.parse(JSON.stringify(sv))); enJeu = true; }
     // Empêchements d'écriture.
     const motifs = {};
@@ -9812,12 +9902,16 @@ async function testerBatimentsIAEnLigne(cle){
       ctrlCoupesVues.r = {vu, fin}; return vu && fin; };
     const ctrlCoupesForgees = async () => {
       appliquerIAInvite({camps:[], bats:[{id:aero.a, arret:{par:'J', reste:5}, avions:[aero.u, aero.uJ, 65000]}]});
-      const l = Array.from(invite.coupes).sort().join(), ok = l === String(aero.u);
+      const l = Array.from(invite.coupes).sort().join();
+      // (Relecture Fable 5.2, 17 décembre 2026) Au plus PLACES_AEROPORT.length (3) identifiants lus par aéroport : l'avion
+      // légitime en quatrième position n'est pas désarmé.
+      appliquerIAInvite({camps:[], bats:[{id:aero.a, arret:{par:'J', reste:5}, avions:[65000, 64999, 64998, aero.u]}]});
+      const l4 = Array.from(invite.coupes).sort().join(), ok = l === String(aero.u) && l4 === '';
       const remis = await attendre(() => invite.coupes.size === 0 && generationAcquise('I') === 1 && camps.I.donnees > 0, 10);
-      ctrlCoupesForgees.r = {l, remis}; return ok && remis; };
+      ctrlCoupesForgees.r = {l, l4, remis}; return ok && remis; };
     verdict('invité (17 décembre 2026) : aéroport à l’arrêt chez l’hôte, l’invité voit son avion désarmé (« Cloué au sol : aéroport à l’arrêt ») ; arrêt levé, plus rien',
       vusAvions && await ctrlCoupesVues() === true, {aero, vusAvions, r:ctrlCoupesVues.r});
-    verdict('invité : section forgée, seuls les avions connus du camp de l’aéroport sont désarmés ; l’instantané suivant remet l’état de l’hôte', vusAvions && await ctrlCoupesForgees() === true, ctrlCoupesForgees.r);
+    verdict('invité : section forgée, seuls les avions connus du camp de l’aéroport sont désarmés, trois au plus par aéroport (le quatrième identifiant est ignoré) ; l’instantané suivant remet l’état de l’hôte', vusAvions && await ctrlCoupesForgees() === true, ctrlCoupesForgees.r);
     // 8. Section forgée : chaque valeur bornée, rien hors des camps de joueurs, recherche seulement sur un laboratoire.
     { const r = (() => { appliquerIAInvite({camps:[{camp:'Z', donnees:9}, {camp:'N', donnees:9}, {camp:'I', generation:9, gardeFous:7, donnees:-5, derive:1e9, incident:1e9, vol:{par:'Z', reste:5, pris:5}, brouille:{par:'J', reste:1e9}, delegues:255, recharges:[[99, 5], [0, 1e9]], reperes:[]}],
         bats:[{id:ids.cen, recherche:{gen:1, reste:5}, gardeFou:{niveau:1, reste:5}, arret:{par:'Q', reste:5}, protege:-3}, {id:ids.lab, recherche:{gen:7, reste:5}}]});
@@ -9912,6 +10006,7 @@ async function testerBatimentsIAEnLigne(cle){
     await mut('« Arrêt » de l’invité sans effet chez l’hôte', 'appliquerOrdre', [['const tenir = calculActif() && !camps[camp].ia;', 'const tenir = false;']], ctrlArretEnLigne);
     await mut('avions désarmés absents de la section', 'sectionIAPourReseau', [['avions:e.def.aeroport && e.arret ?', 'avions:false && e.def.aeroport && e.arret ?']], ctrlCoupesVues);
     await mut('avion d’un autre camp désarmé chez l’invité', 'appliquerIAInvite', [[' && u.camp === e.camp) coupes.add(id)', ') coupes.add(id)']], ctrlCoupesForgees);
+    await mut('plus de borne aux avions désarmés par aéroport chez l’invité (relecture Fable 5.2)', 'appliquerIAInvite', [['.slice(0, PLACES_AEROPORT.length)', '']], ctrlCoupesForgees);
     await mut('camp inconnu accepté dans la section', 'appliquerIAInvite', [['const campOk = c => CAMPS_JOUEURS.includes(c) && aCle(camps, c)', 'const campOk = c => aCle(camps, c)']],
       () => { appliquerIAInvite({camps:[{camp:'N', donnees:5}], bats:[]}); const ok = !('donnees' in camps.N); delete camps.N.donnees; return ok; });
     // 12. Sauvegarde par l'hôte, tout le monde quitte, reprise (le paramètre calcul=1 retiré : la case vient de la sauvegarde).
@@ -10227,7 +10322,7 @@ function testerBatimentsIA(){
   const etatAvant = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, onglet:ongletFab, ce:calculEnLigne};   // (ce : lot IA 7)
   const originaux = {notifier:window.notifier, productionCentrale:window.productionCentrale, ligneEtatCalcul:window.ligneEtatCalcul, majBarreCalcul:window.majBarreCalcul,
     suffixeCamp:window.suffixeCamp, verifierEliminations:window.verifierEliminations, problemeRepriseEnLigne:window.problemeRepriseEnLigne, demarrerInvite:window.demarrerInvite, demarrerHote:window.demarrerHote,
-    chargerScriptReseau:window.chargerScriptReseau, baseVisee:window.baseVisee, ouvrirDialogueAlliance:window.ouvrirDialogueAlliance, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite,
+    chargerScriptReseau:window.chargerScriptReseau, lancerEcho:window.lancerEcho, baseVisee:window.baseVisee, ouvrirDialogueAlliance:window.ouvrirDialogueAlliance, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite,
     // (lot IA 2) fonctions mutées ou observées par la section 11 et la section 9
     generationServie:window.generationServie, avancerRecherche:window.avancerRecherche, commanderRecherche:window.commanderRecherche, empechementRecherche:window.empechementRecherche,
     crediterDestruction:window.crediterDestruction, sourcesDonnees:window.sourcesDonnees, tuer:window.tuer, majCalcul:window.majCalcul,
@@ -10237,7 +10332,9 @@ function testerBatimentsIA(){
     prelevementVol:window.prelevementVol, lancerDefenseModele:window.lancerDefenseModele, majBatiment:window.majBatiment, majAttaques:window.majAttaques, radarsActifs:window.radarsActifs,
     // (17 décembre 2026) fonctions mutées par la section 12.11 (aéroport à l'arrêt)
     avionAuSol:window.avionAuSol, avionDecolle:window.avionDecolle, avionEnVol:window.avionEnVol, passeAttaque:window.passeAttaque, baseAvion:window.baseAvion,
-    etatAvion:window.etatAvion, majIAAviation:window.majIAAviation, armesCoupees:window.armesCoupees};
+    etatAvion:window.etatAvion, majIAAviation:window.majIAAviation, armesCoupees:window.armesCoupees,
+    // (relecture Fable 5.2, 17 décembre 2026)
+    majAvion:window.majAvion, majIACampVoyant:window.majIACampVoyant, majUltra:window.majUltra};
   const typeUnite = Object.keys(UNITES).find(t => UNITES[t].arme && !UNITES[t].avion && UNITES[t].forme !== 'helico' && !UNITES[t].ouvrier && !UNITES[t].collecteur);
   const grilleTouchee = [];   // [indice, valeur d'origine] des cases d'eau posées pour l'essai
   const lancer = liste => {
@@ -10445,7 +10542,7 @@ function testerBatimentsIA(){
         finally { window[nomFn] = originaux[nomFn]; }
         const temoinApres = ctrl();
         verdict('mutation « ' + nom + ' » : le contrôle échoue, témoin intact avant et après', temoinAvant === true && pendant === false && temoinApres === true, {temoinAvant, pendant, temoinApres}); };
-      // Phase B (18 décembre 2026, décision du propriétaire) : « demandés » au lieu de « utilisés » (le nombre est la
+      // Phase B (17 décembre 2026, décision du propriétaire) : « demandés » au lieu de « utilisés » (le nombre est la
       // demande) ; la parenthèse de l'eau raccourcie en « (+3 eau) » pour que la ligne tienne dans la fiche à 1280 × 800.
       const ctrlMotCentrale = () => { const c = ents.find(e => e.est === 'batiment' && !e.mort && !e.enCours && e.camp === 'J' && e.def.calcul && e.def.calcul.genre === 'centrale');
         if(!c) return false; const X = c.def.calcul, p = productionCentrale(c), t = ligneEtatCalcul(c, true); ctrlMotCentrale.r = t;
@@ -10454,15 +10551,18 @@ function testerBatimentsIA(){
       verdict('fiche de la centrale et infobulle de la barre (phase B) : « demandés » / « demandée », plus « utilisés »', ctrlMotCentrale() === true && ctrlInfobulle() === true, [ctrlMotCentrale.r, ctrlInfobulle.r]);
       mut('ancien mot « utilisés » (fiche)', 'ligneEtatCalcul', [["' · demandés : '", "' · utilisés : '"]], ctrlMotCentrale);
       mut('ancien mot « utilisée » (infobulle)', 'majBarreCalcul', [["' demandée sur '", "' utilisée sur '"]], ctrlInfobulle);
-      // Phase B (18 décembre 2026, décision du propriétaire) : « camp Bleu », avec la majuscule, dans tous les messages.
-      const FN_CAMP = ['capturerExtracteur', 'suffixeCamp', 'ouvrirDialogueAlliance', 'baseVisee', 'verifierEliminations', 'chargerScriptReseau', 'problemeRepriseEnLigne', 'demarrerHote', 'demarrerInvite'];
+      // Phase B (17 décembre 2026, décision du propriétaire) : « camp Bleu », avec la majuscule, dans tous les messages.
+      // (Relecture Fable 5.2 : lancerEcho, qui porte le message du mode ?echo, au lieu de chargerScriptReseau, qui n'a
+      // aucun nom de camp.)
+      const FN_CAMP = ['capturerExtracteur', 'suffixeCamp', 'ouvrirDialogueAlliance', 'baseVisee', 'verifierEliminations', 'lancerEcho', 'problemeRepriseEnLigne', 'demarrerHote', 'demarrerInvite'];
       const ctrlNomCamp = () => { const mal = FN_CAMP.filter(n => typeof window[n] !== 'function' || /nomCamp\([^)]*\)\.toLowerCase\(\)|camp (bleu|rouge|vert|jaune)\b/.test(String(window[n])));
         const cj = campJoueur; campJoueur = 'J'; let suf; try { suf = suffixeCamp({camp:'I'}); } finally { campJoueur = cj; }
         ctrlNomCamp.r = {mal, suf}; return !mal.length && (MISSION || !couleurCamp('I') || suf === ' (ennemi, ' + nomCamp('I') + ')') && /^[A-ZÀ-Ý]/.test(nomCamp('I')); };
       verdict('nom du camp (phase B) : « camp Bleu » partout, plus de nom de camp en minuscule dans les messages', ctrlNomCamp() === true, ctrlNomCamp.r);
       mut('nom de camp en minuscule (pompe prise)', 'capturerExtracteur', [["nomCamp(camp) + ').'", "nomCamp(camp).toLowerCase() + ').'"]], ctrlNomCamp);
+      mut('« camp rouge » écrit en dur (mode ?echo, relecture Fable 5.2)', 'lancerEcho', [["(camp ' + nomCamp('I') + ')", '(camp rouge)']], ctrlNomCamp);
       { const riches = Object.keys(CARTES).filter(k => /riche/i.test(CARTES[k].description || ''));
-        verdict('descriptions des cartes (phase B) : plus de « champs riches » (tous les champs valent 10 000 depuis la v60)', !riches.length && Object.keys(CARTES).length >= 7, riches); }
+        verdict('descriptions des cartes (phase B) : plus de « champs riches » (chaque champ vaut 10 000 depuis la v60 ; à Port-Calmes, deux paires du sud sont posées deux fois au même point)', !riches.length && Object.keys(CARTES).length >= 7, riches); }
       mut('nom de camp en minuscule (fiche)', 'suffixeCamp', [["', ' + nomCamp(e.camp)", "', ' + nomCamp(e.camp).toLowerCase()"]], ctrlNomCamp);
       mut('bonus de l’eau retiré', 'productionCentrale', b => b.def.calcul.production, ctrlEau);
       mut('ordre des coupures inversé', 'repartirCourant', [["k.genre === 'laboratoire' ? 0 : 1", "k.genre === 'laboratoire' ? 1 : 0"]], ctrlOrdre);
@@ -11029,7 +11129,7 @@ function testerBatimentsIA(){
             voir(rad); const rb = attP('J', lJ, 'brouillage', rad), z3 = zI(), n3 = radarsActifs('I'); if(I.brouille) I.brouille.reste = 0.04; avancer(0.1); const z4 = zI(), n4 = radarsActifs('I');
             verdict('satellites (brouillard coché) : lanceur à l’arrêt, ses deux satellites ne montrent plus rien, puis de nouveau à la fin ; camp brouillé : satellites et radars aveugles, puis de nouveau en service',
               z0 === 2 && ra.ok === true && z1 === 0 && z2 === 2 && rb.ok === true && z3 === 0 && n3 === 0 && z4 === 2 && n4 === 1 && !I.brouille, {z0, ra, z1, z2, rb, z3, n3, z4, n4});
-            // Phase B (18 décembre 2026, décision du propriétaire : « pas de trahison ») : le souvenir d'un bâtiment
+            // Phase B (17 décembre 2026, décision du propriétaire : « pas de trahison ») : le souvenir d'un bâtiment
             // détruit hors de vue répond comme un bâtiment caché encore debout (même message en visée, même curseur).
             { ecl.x = lJ.x; ecl.y = lJ.y + 40;   // l'éclaireur rentre : plus rien de J ne voit la base de I
               const vieux = pose('caserne', 'I'), cache = pose('usine', 'I'), Mq = memoireVue[q] || (memoireVue[q] = {});
@@ -11050,12 +11150,76 @@ function testerBatimentsIA(){
                 verdict('brouillard (phase B, « pas de trahison ») : viser le souvenir d’un bâtiment détruit hors de vue répond « hors de vue », comme un bâtiment caché encore debout, et le curseur est le même (visée de modèle et sélection armée) ; le lancer de rayon rend ce souvenir au curseur et au clic droit, jamais à la sélection',
                   !!F && fPoint === F && fCache === null && fCacheP === null && mF === MOTIF_CIBLE_HORS_VUE && mC === MOTIF_CIBLE_HORS_VUE && !!modeF && cF === cC && sF === sC
                   && pk === F && !estFantome(pkSel), {F:!!F, fPoint:fPoint === F, fCache, mF, mC, cF, cC, sF, sC, pk:pk && pk.id, pkSel:pkSel && pkSel.id});
-                const fm = fonctionModifiee('viserModeleVers', [["if(estFantome(c) && !mode.defense){ message(MOTIF_CIBLE_HORS_VUE, 'alerte'); return; }", '']]);
+                const fm = fonctionModifiee('viserModeleVers', [['if(estFantome(c)){', 'if(false){']]);
                 const mMut = viser(fantome(), fm);
                 R3D.pick = () => vieux.id; entiteSousEcran = oE; entiteSousEcran = fonctionModifiee('entiteSousEcran', [["if(!selection && (!e || e.mort)){ const f = fantomeLocal(id); if(f) return f; }", '']]);
                 const pkMut = entiteSousEcran(0, 0, true);
                 verdict('brouillard (phase B) : les deux mutations sont vues (visée sans la règle du souvenir : « Visez un bâtiment ennemi » ; lancer de rayon sans elle : pas de souvenir sous le curseur)',
                   mMut === MOTIF_CIBLE_ENNEMIE && !estFantome(pkMut), {mMut, pkMut:pkMut && pkMut.id});
+                entiteSousEcran = oE;
+                // (Relecture Fable 5.2, 17 décembre 2026) Le reste du retour, comparé au bâtiment caché encore debout.
+                // a) Visée de modèle : mêmes contrôles du laboratoire d'abord (à l'arrêt, réserves insuffisantes ; en
+                //    « Redémarrer », réserves d'abord aussi).
+                const viser2 = (cible, prep, defense) => { entiteSousEcran = () => cible; vus.length = 0; pret('J'); prep();
+                  mode = {type:'modele', id:lJ.id, cle:defense ? 'redemarrer' : 'blackout', defense:!!defense};
+                  try { viserModeleVers(0, 0); } finally { entiteSousEcran = oE; delete lJ.arret; pret('J'); } return vus.length ? vus[vus.length - 1] : null; };
+                const prepArret = () => { lJ.arret = {reste:5, par:'I'}; }, prepPauvre = () => { J.reserves = 10; };
+                const labo = () => [viser2(fantome(), prepArret), viser2(cache, prepArret), viser2(fantome(), prepPauvre), viser2(cache, prepPauvre), viser2(fantome(), prepPauvre, true), viser2(cache, prepPauvre, true)];
+                const L0 = labo(), memeL = L => L[0] === L[1] && L[2] === L[3] && L[4] === L[5];
+                verdict('brouillard (relecture Fable 5.2) : visée de modèle sur le souvenir d’un bâtiment détruit : mêmes refus du laboratoire d’abord qu’un bâtiment caché debout (laboratoire à l’arrêt, réserves insuffisantes ; « Redémarrer » : réserves)',
+                  memeL(L0) && L0[0] === MOTIF_LABO_ARRET && L0[2] === MOTIF_RESERVES && L0[4] === MOTIF_RESERVES, L0);
+                // b) Clic droit, attaque-déplacement, minicarte : mêmes marques (couleur, point relatif au bâtiment), pas de
+                //    refus, sélection mixte (une unité armée qui peut le viser, un ouvrier).
+                const oEff = window.effet, oVM = window.versMonde, marques = [], ouv = unite(typeOuv, 'J', lJ.x - 40, lJ.y + 20, true);
+                // Une DCA (arme, mais pas contre le sol) : elle ne peut pas viser le bâtiment.
+                const typeAA = Object.keys(UNITES).find(t => UNITES[t].arme && !UNITES[t].sol && UNITES[t].air && !UNITES[t].avion && !UNITES[t].aerien && !UNITES[t].ouvrier);
+                const aa = unite(typeAA, 'J', lJ.x - 40, lJ.y - 20, true);
+                window.effet = (genre, o) => { if(genre === 'ordre') marques.push(o); };
+                const clic = (b, f, avecPick) => { marques.length = 0; vus.length = 0; for(const u of [arme, ouv, aa]){ u.ordre = null; u.cible = null; u.chemin = null; }
+                  selectionner([arme, ouv, aa]); const p = {x:b.x + 10, y:b.y - 8};
+                  R3D.pick = () => avecPick === false ? null : b.id; window.versMonde = () => ({x:p.x, y:p.y});
+                  try { f(p); } finally { R3D.pick = oP; window.versMonde = oVM; }
+                  const o = arme.ordre, ox = o ? (o.cible ? o.cible.x : o.x) : null, oy = o ? (o.cible ? o.cible.y : o.y) : null;
+                  return {m:marques.map(k => [k.couleur, Math.round(k.x - b.x), Math.round(k.y - b.y)].join(' ')).join(' | '), dits:vus.join(' / '),
+                    arme:o ? o.type + ' ' + Math.round(ox - b.x) + ' ' + Math.round(oy - b.y) : '-', ouv:ouv.ordre ? ouv.ordre.type : '-', aa:aa.ordre ? aa.ordre.type : '-'}; };
+                const droit = p => clicDroitVue(0, 0, p.x, p.y), attaque = p => clicAttaqueVue(0, 0, p.x, p.y), mini = p => clicDroitMinicarte(p.x, p.y);
+                const comparer = () => { const F = fantome(), r = {};
+                  for(const [k, f, pk] of [['droit', droit], ['attaque', attaque], ['mini', mini], ['solDroit', droit, false]]) r[k] = {F:clic(F, f, pk), C:clic(cache, f, pk)};
+                  return r; };
+                const memeM = r => Object.values(r).every(x => x.F.m === x.C.m && x.F.m !== '' && x.F.dits === '' && x.C.dits === '' && x.F.ouv === x.C.ouv && x.F.aa === x.C.aa);
+                try {
+                  const R0 = comparer();
+                  // Repli au sol (lancer de rayon sans rien) : le souvenir est rendu au clic droit, jamais à la sélection.
+                  R3D.pick = () => null; window.versMonde = () => ({x:vieux.x + 10, y:vieux.y - 8});
+                  const solC = entiteSousEcran(0, 0, true), solS = entiteSousEcran(0, 0, true, true); R3D.pick = oP; window.versMonde = oVM;
+                  verdict('brouillard (relecture Fable 5.2) : clic droit, attaque-déplacement, minicarte et clic droit par le repli au sol sur le souvenir d’un bâtiment détruit : mêmes marques (couleur et point) qu’un bâtiment caché encore debout, aucun refus ; l’unité armée va au centre (« aller ») au lieu d’« attaquer » ; le repli au sol rend le souvenir au clic, jamais à la sélection',
+                    memeM(R0) && R0.droit.C.m === '#ff6b4a 0 0 | #7dff8a 10 -8' && R0.attaque.C.m === '#ff6b4a 10 -8' && R0.droit.C.arme === 'attaquer 0 0' && R0.droit.F.arme === 'aller 0 0' && R0.attaque.C.aa === '-' && R0.droit.C.aa === 'aller'
+                    && R0.droit.F.ouv === 'aller' && R0.attaque.F.arme === 'attaqueDeplacement 10 -8' && estFantome(solC) && solC.id === vieux.id && !estFantome(solS), {R0, solC:solC && solC.id, solS:solS && solS.id});
+                  // c) Curseur d'une galerie mémorisée ouverte : refermée hors de vue (debout) ou détruite, même curseur.
+                  const og = optionGaleries; optionGaleries = true; let cur = null;
+                  try { const tg = FACTIONS[camps.I.faction].galerie, G2 = pose(tg, 'I'), G3 = pose(tg, 'I');
+                    for(const g of [G2, G3]){ g.gal.t0 = temps; Mq[g.id] = souvenirDe(g); g.gal.t0 = null; }
+                    G3.mort = true; ents.splice(ents.indexOf(G3), 1); calculerVueLocale(); selectionner([arme]); mode = null;
+                    const FG = fantomeLocal(G3.id), c2 = cleCurseur(G2), c3 = cleCurseur(FG);
+                    const fmC = fonctionModifiee('cleCurseur', [['c = pourCurseur(c);', '']]), m2 = fmC(G2), m3 = fmC(FG);
+                    cur = {c2, c3, m2, m3, FG:!!FG};
+                    delete Mq[G2.id]; delete Mq[G3.id]; G2.mort = true; ents.splice(ents.indexOf(G2), 1); }
+                  finally { optionGaleries = og; }
+                  verdict('brouillard (relecture Fable 5.2) : galerie vue ouverte puis refermée hors de vue (debout) ou détruite : même curseur (lu sur le souvenir) ; mutation (état réel lu) : les deux diffèrent',
+                    !!cur && cur.FG && cur.c2 === cur.c3 && cur.c2 === 'attaque' && cur.m2 !== cur.m3, cur);
+                  // Mutations : chaque câblage ôté tour à tour.
+                  const muter = (nom, remplacements) => { const o = window[nom]; try { window[nom] = fonctionModifiee(nom, remplacements); return comparer(); } catch(x){ return {erreur:x.message}; } finally { window[nom] = o; } };
+                  const mD = muter('clicDroitVue', [['if(fantomeHostile(c)) ordreSurFantome(x, y, c, false); else ', '']]);
+                  const mA = muter('clicAttaqueVue', [['if(fantomeHostile(c)) ordreSurFantome(x, y, c, true); else ', '']]);
+                  const mN = muter('clicDroitMinicarte', [['fantomeHostile(fantomeLocal(null, x, y))', 'null']]);
+                  const mS = muter('entiteSousEcran', [[' || (selection ? null : fantomeLocal(null, m.x, m.y))', '']]);
+                  let gS = null; { const o = window.entiteSousEcran; try { window.entiteSousEcran = fonctionModifiee('entiteSousEcran', [['(selection ? null : fantomeLocal(null, m.x, m.y))', 'fantomeLocal(null, m.x, m.y)']]);
+                    R3D.pick = () => null; window.versMonde = () => ({x:vieux.x + 10, y:vieux.y - 8}); gS = entiteSousEcran(0, 0, true, true); } finally { window.entiteSousEcran = o; R3D.pick = oP; window.versMonde = oVM; } }
+                  const L1 = (() => { const o = window.viserModeleVers; try { window.viserModeleVers = fonctionModifiee('viserModeleVers', [['if(estFantome(c)){ const L = entiteParId(mode.id);', "if(estFantome(c) && !mode.defense){ message(MOTIF_CIBLE_HORS_VUE, 'alerte'); return; } if(false){ const L = entiteParId(mode.id);"]]); return labo(); } finally { window.viserModeleVers = o; } })();
+                  verdict('brouillard (relecture Fable 5.2), mutations : clic droit, attaque-déplacement, minicarte sans le souvenir ; repli au sol ôté ; garde « selection » ôtée (souvenir sélectionnable) ; visée qui répond « hors de vue » d’emblée : chaque fois le contrôle échoue',
+                    !memeM(mD) && !mD.erreur && !memeM(mA) && !mA.erreur && !memeM(mN) && !mN.erreur && !memeM(mS) && !mS.erreur && estFantome(gS) && !memeL(L1),
+                    {mD:mD.erreur || mD.droit, mA:mA.erreur || mA.attaque, mN:mN.erreur || mN.mini, mS:mS.erreur || mS.solDroit, gS:gS && gS.id, L1});
+                } finally { window.effet = oEff; window.versMonde = oVM; for(const u of [ouv, aa]){ u.mort = true; ents.splice(ents.indexOf(u), 1); } }
               } finally { entiteSousEcran = oE; message = oM; R3D.pick = oP; mode = oMode; selectionner(oSel); delete Mq[vieux.id]; delete Mq[cache.id]; vueLocaleCourante = null; } }
           } finally { optionBrouillard = false; } }
         // Parade physique : plus de laboratoire à l'attaquant, tous ses effets cessent.
@@ -11363,8 +11527,19 @@ function testerBatimentsIA(){
         verdict('aéroport à l’arrêt : un avion sans aéroport adopte le plus proche en service, et celui à l’arrêt seulement en dernier recours', ctrlAdoption() === true, ctrlAdoption.r);
         verdict('aéroport à l’arrêt : textes de la fiche (posé, en vol ; puis « Stationné, prêt à décoller », « En attente (cercle) ») ; un hélicoptère de l’aéroport n’est pas touché', ctrlFiche() === true, ctrlFiche.r);
         verdict('aéroport à l’arrêt : l’ordinateur ne lance pas ses avions (ni interception, ni frappe) ; levé, il intercepte', ctrlIA() === true, ctrlIA.r);
-        verdict('aéroport à l’arrêt : sauvegarde reprise sans refus, avions toujours désarmés, décompte de réarmement toujours gelé (rien de nouveau dans la sauvegarde)', ctrlSauvegardeAeroport() === true, ctrlSauvegardeAeroport.r);
+        verdict('aéroport à l’arrêt : sauvegarde reprise sans refus, avions toujours désarmés, décompte de réarmement toujours gelé (seul ajout à la sauvegarde depuis la relecture Fable 5.2 : la marque du point d’attente, essayée plus bas)', ctrlSauvegardeAeroport() === true, ctrlSauvegardeAeroport.r);
         verdict('aéroport à l’arrêt : atterrir reste permis (avion en vol, ordre « rentrer » : il passe en approche)', ctrlAtterrit() === true, ctrlAtterrit.r);
+        // (Relecture Fable 5.2, 17 décembre 2026)
+        verdict('aéroport à l’arrêt (relecture Fable 5.2) : avion posé prêt (PV et munitions pleins, piste libre) avec un ordre : il ne décolle pas ; l’arrêt levé, il décolle',
+          ctrlPretGele() === true, ctrlPretGele.r);
+        verdict('aéroport à l’arrêt (relecture Fable 5.2) : avion en vol sans point d’attente, ordre « attaquer » : point d’attente créé sur place et marqué ; l’arrêt levé et la cible tuée, le point est oublié, il rentre, se pose et ne redécolle pas seul',
+          ctrlPointCoupe() === true, ctrlPointCoupe.r);
+        verdict('aéroport à l’arrêt (relecture Fable 5.2) : avion en vol à qui l’on ordonne « aller » : il y va, y prend son point d’attente (sans marque) et ne tire pas ; attaque-déplacement déjà suivie : il tourne sur le point de l’ordre',
+          ctrlAllerCoupe() === true, ctrlAllerCoupe.r);
+        verdict('aéroport à l’arrêt (relecture Fable 5.2) : vaisseau-mère (trêve), avion de l’ordinateur posé et prêt : ni la Normale ni Ultra ne lui donnent d’ordre ; l’arrêt levé, « attaquer » le vaisseau',
+          ctrlVaisseauCoupe() === true, ctrlVaisseauCoupe.r);
+        verdict('aéroport à l’arrêt (relecture Fable 5.2) : sauvegarde d’un point d’attente marqué relue avec sa marque ; marque autre que « true », ou sur une unité au sol, refusée (message de ce contrôle)',
+          ctrlSauvegardeCoupe() === true, ctrlSauvegardeCoupe.r);
         { const K = sc11(), rB = ecouter(() => attP('I', dernier('I', 'laboratoire'), 'blackout', K.aJ)), dits = vus.map(x => x[1]);
           verdict('aéroport à l’arrêt : le black-out d’un aéroport ne donne aucune alerte de plus (rien sur les avions ni les armes ; témoin sans mutation)',
             rB.ok === true && !!K.aJ.arret && dits.length > 0 && dits.every(x => !/avion|armes/i.test(x)), {rB, dits}); libre(K.aJ); }
@@ -11385,7 +11560,16 @@ function testerBatimentsIA(){
           mut11('armes coupées qui ignorent l’arrêt', 'armesCoupees', [['return !!(u.base && !u.base.mort && aLArret(u.base));', 'return false;']], ctrlVolDesarme);
           mut11('hélicoptère désarmé comme un avion', 'armesCoupees', [['if(!u || !u.def || !u.def.avion) return false;', 'if(!u || !u.def) return false; if(u.heliport) return !!u.heliport.arret;']], ctrlFiche);
           mut11('sauvegarde : réarmement repris malgré l’arrêt', 'avionAuSol', [['  if(b.arret) return;\n', '']], ctrlSauvegardeAeroport);
-          mut11('avion désarmé qui ne peut plus se poser', 'avionEnVol', [["if(u.munitions <= 0 || (o && o.type === 'rentrer')){", "if(!armesCoupees(u) && (u.munitions <= 0 || (o && o.type === 'rentrer'))){"]], ctrlAtterrit); }
+          mut11('avion désarmé qui ne peut plus se poser', 'avionEnVol', [["if(u.munitions <= 0 || (o && o.type === 'rentrer')){", "if(!armesCoupees(u) && (u.munitions <= 0 || (o && o.type === 'rentrer'))){"]], ctrlAtterrit);
+          // (Relecture Fable 5.2, 17 décembre 2026)
+          mut11('avion prêt qui décolle malgré l’arrêt (seuls réparation et réarmement gelés)', 'avionAuSol', [['  if(b.arret) return;\n', '  if(b.arret && (u.pv < u.pvMax || u.munitions < D.munitions)) return;\n']], ctrlPretGele);
+          mut11('point d’attente des armes coupées jamais oublié', 'majAvion', [['if(u.attente && u.attente.coupe && !armesCoupees(u)) u.attente = null;', '']], ctrlPointCoupe);
+          mut11('« aller » qui ne sort pas des armes coupées', 'avionEnVol', [["if(armesCoupees(u) && !(o && (o.type === 'aller' || o.type === 'chemin'))){", 'if(armesCoupees(u)){']], ctrlAllerCoupe);
+          mut11('point d’attente déjà suivi écrasé par celui des armes coupées', 'avionEnVol', [["if(!u.attente) u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y)), coupe:true};", "u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y)), coupe:true};"]], ctrlAllerCoupe);
+          mut11('vaisseau-mère : la Normale lance un avion désarmé', 'majIACampVoyant', [[' && !armesCoupees(u))\n', ')\n']], ctrlVaisseauCoupe);
+          mut11('vaisseau-mère : Ultra lance un avion désarmé', 'majUltra', [[' && !armesCoupees(u)) u.ordre', ') u.ordre']], ctrlVaisseauCoupe);
+          { let p = null; try { const M = sauvegardeModifiee([['if(!obj(a) || !fini(a.x) || !fini(a.y) || !(a.coupe === undefined || (a.coupe === true && e.est === \'unite\' && e.def.avion))) throw', 'if(false) throw']]); p = ctrlSauvegardeCoupe(M); } catch(x){ p = 'erreur : ' + x.message; }
+            verdict('mutation « marque de point d’attente non contrôlée » (copie de sauvegarde.js modifiée) : le contrôle échoue, témoin intact', p === false && ctrlSauvegardeCoupe() === true, {p}); } }
       } catch(e){ verdict('section 12 (lot IA 3) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
       finally {
         window.productionCentrale = a12.prodC; window.notifier = a12.notifier; REGLES_COLLECTE.places = a12.places;
@@ -11480,6 +11664,56 @@ function testerBatimentsIA(){
         aI.arret = {reste:30, par:'J'}; majIAAviation('I', [aI], [u], []); const o1 = u.ordre;
         libre(aI); majIAAviation('I', [aI], [u], []); const o2 = u.ordre; u.ordre = null;
         ctrlIA.r = {o1, o2:o2 && o2.type}; return o1 === null && !!o2 && o2.type === 'attaquer' && o2.cible === f; }
+      // (Relecture Fable 5.2, 17 décembre 2026)
+      function ctrlPretGele(){ const K = sc11(), u = K.av(K.aJ, 1); u.ordre = {type:'aller', x:K.cI.x, y:K.cI.y}; K.aJ.pisteT = 0;
+        const pret = u.phase === 'sol' && u.pv === u.pvMax && u.munitions === u.def.munitions;
+        // Suivi pas à pas : il ne doit jamais quitter le sol (pas même rouler vers la piste puis revenir).
+        K.aJ.arret = {reste:30, par:'I'}; let reste = true; for(let k = 0; k < 80; k++){ avancer(0.05); if(u.phase !== 'sol') reste = false; }
+        libre(K.aJ); avancer(2); const part = u.phase !== 'sol';
+        ctrlPretGele.r = {pret, reste, part, phase:u.phase, rearmeT:u.rearmeT}; return pret && reste && part; }
+      function ctrlPointCoupe(){ const K = sc11(), u = K.enVol(K.av(K.aJ, 0), 300); u.attente = null; u.ordre = {type:'attaquer', cible:K.cI};
+        K.aJ.arret = {reste:30, par:'I'}; avancer(3);
+        const cree = !!u.attente && u.attente.coupe === true && !!u.ordre && u.ordre.type === 'attaquer';
+        libre(K.aJ); tuer(K.cI, null); avancer(1);
+        const oublie = u.attente === null && !!u.ordre && u.ordre.type === 'rentrer';
+        let n = 0; while(u.phase !== 'sol' && n++ < 1200) avancer(0.05);
+        const pose = u.phase === 'sol'; avancer(15); const reste = u.phase === 'sol' && !u.ordre && !u.attente;
+        ctrlPointCoupe.r = {cree, oublie, pose, reste, phase:u.phase, ordre:u.ordre && u.ordre.type, attente:u.attente}; return cree && oublie && pose && reste; }
+      function ctrlAllerCoupe(){ const K = sc11(), u = K.enVol(K.av(K.aJ, 0), 300); u.attente = null; const t0 = u.tirT;
+        K.aJ.arret = {reste:60, par:'I'}; avancer(0.5);
+        const p = pointLibre(K.cI.x - 400, K.cI.y + 150), d0 = Math.hypot(p.x - u.x, p.y - u.y); u.ordre = {type:'aller', x:p.x, y:p.y};
+        avancer(2); const d1 = Math.hypot(p.x - u.x, p.y - u.y);
+        let n = 0; while(u.ordre && n++ < 600) avancer(0.05);
+        const arrive = !u.ordre && !!u.attente && u.attente.x === p.x && u.attente.y === p.y && !u.attente.coupe;
+        avancer(3); const sansTir = u.tirT === t0 && armesCoupees(u);
+        // Attaque-déplacement déjà suivie avant l'arrêt : il garde son point (celui de l'ordre), sans marque.
+        libre(K.aJ); const q = {x:K.cI.x + 100, y:K.cI.y - 100}; u.ordre = {type:'attaqueDeplacement', x:q.x, y:q.y}; avancer(0.2);
+        K.aJ.arret = {reste:60, par:'I'}; avancer(2); const surOrdre = !!u.attente && u.attente.x === q.x && u.attente.y === q.y && !u.attente.coupe; libre(K.aJ);
+        ctrlAllerCoupe.r = {d0:Math.round(d0), d1:Math.round(d1), arrive, sansTir, surOrdre, attente:u.attente};
+        return d1 < d0 - 200 && arrive && sansTir && surOrdre; }
+      function ctrlVaisseauCoupe(){ const K = sc11(), aI = pose('aeroport', 'I'), oAl = alliance, E = etatIA('I'), n0 = E.niveau;
+        const typeVM = Object.keys(UNITES).find(t => UNITES[t].forme === 'vaisseauMere'), vm = unite(typeVM, 'X', aI.x + 900, aI.y, true);
+        const essai = niv => { const u = stationnerAvion(unite('f15', 'I', aI.x, aI.y, true), aI, 0); u.pretT = temps;
+          E.niveau = niv; aI.arret = {reste:30, par:'J'}; majIACamp('I', E); const o1 = u.ordre;
+          libre(aI); majIACamp('I', E); const o2 = u.ordre; u.mort = true; ents.splice(ents.indexOf(u), 1);
+          return {o1:o1 && o1.type, o2:o2 && o2.type, ok:o1 === null && !!o2 && o2.type === 'attaquer' && o2.cible === vm}; };
+        let n = null, x = null;
+        try { alliance = true; n = essai('normal'); x = essai('ultra'); }
+        finally { alliance = oAl; E.niveau = n0; vm.mort = true; ents.splice(ents.indexOf(vm), 1); }
+        ctrlVaisseauCoupe.r = {normal:n, ultra:x}; return !!n && n.ok && !!x && x.ok; }
+      // S : objet Sauvegarde (par défaut celui du jeu ; une copie modifiée pour la mutation).
+      function ctrlSauvegardeCoupe(S){ S = S || Sauvegarde; const K = sc11(), v = K.enVol(K.av(K.aJ, 0), 600), g = unite(typeUnite, 'J', K.aJ.x + 200, K.aJ.y + 200, true); v.attente = null;
+        K.aJ.arret = {reste:20, par:'I'}; avancer(0.5); const ids = {v:v.id, g:g.id}, sv = JSON.stringify(S.capturer('point coupé'));
+        const lire = modif => { const x = JSON.parse(sv); if(modif) modif(x); try { S.restaurer(x); enJeu = true; return 'acceptée'; } catch(e){ return e.message; } };
+        // Champ « coupe » trouvé dans la table de la sauvegarde (le codec range les objets à part).
+        const marque = (x, id, val, sol) => { let fait = false; const voir = o => { if(!o || typeof o !== 'object' || fait) return; if(o.est === 'unite' && o.id === id){
+            const a = o.attente && o.attente.$ != null ? x.etat[o.attente.$] : o.attente;
+            if(sol){ o.attente = {x:o.x, y:o.y, coupe:true}; fait = true; } else if(a && a.coupe !== undefined){ a.coupe = val; fait = true; } return; }
+          for(const k of Object.keys(o)) voir(o[k]); }; voir(x.etat); if(!fait) throw new Error('marque introuvable'); };
+        const bon = lire(null), v2 = ents.find(e => e.id === ids.v), relue = bon === 'acceptée' && !!v2 && !!v2.attente && v2.attente.coupe === true;
+        const mauvais = [lire(x => marque(x, ids.v, 1)), lire(x => marque(x, ids.v, 'oui')), lire(x => marque(x, ids.g, true, true))];
+        for(const id of campsEnJeu()) if(camps[id].ia) etatIA(id).active = false;
+        ctrlSauvegardeCoupe.r = {bon, relue, mauvais}; return relue && mauvais.every(m => /\(avion illisible\)/.test(m)); }
       function ctrlAtterrit(){ const K = sc11(), v = K.enVol(K.av(K.aJ, 0), 600); v.ordre = {type:'rentrer'}; K.aJ.arret = {reste:30, par:'I'}; avancer(0.2); const ph = v.phase; libre(K.aJ);
         ctrlAtterrit.r = {ph}; return ph === 'approche'; }
       function ctrlSauvegardeAeroport(){ const K = sc11(), v = K.enVol(K.av(K.aJ, 0), 600), s = K.av(K.aJ, 1); s.munitions = 0; s.rearmeT = 4; v.attente = {x:v.x, y:v.y};
@@ -12014,7 +12248,7 @@ function testerBatimentsIA(){
           const m1 = mq(L), o1 = ord(L), hors = L.ordre ? Math.hypot(L.ordre.x - z.x, L.ordre.y - z.y) : 0, j1 = L2.ordre === oj && !L2.delegue, O = L.delegue ? {x:L.delegue.x, y:L.delegue.y} : P0;
           const i = effets.indexOf(z); if(i >= 0) effets.splice(i, 1);
           avancer(8); const m2 = mq(L), retour = Math.hypot(L.x - O.x, L.y - O.y);
-          verdict('lot IA 5, tactique : une unité sans ordre dans la zone annoncée d’une frappe ennemie en sort par le plus court (hors du cercle et de la portée réelle des impacts, à moins de 260 px du centre ; rien sans le délégué) ; une unité en route sur ordre du joueur n’est pas détournée ; la zone levée, elle revient à sa place',
+          verdict('lot IA 5, tactique : une unité sans ordre dans la zone annoncée d’une frappe ennemie en sort par le plus court (hors du cercle et de la portée réelle des impacts, à moins de 200 px du centre ; rien sans le délégué) ; une unité en route sur ordre du joueur n’est pas détournée ; la zone levée, elle revient à sa place',
             t0 === null && m1 === 'esquive' && o1 === 'aller' && hors > 115 && hors < 200 && j1 && m2 === null && retour < 45, {t0, m1, o1, hors, j1, m2, retour, O, P0}); }
         { const S = scene(2, ['tactique']), us = pose('usine', 'J');
           const L = unite('lynx', 'J', pt(us, -350, 0)), op = unite('operateur', 'J', pt(us, -350, 80)), A = unite('atelier', 'J', pt(us, -350, -600)); avancer(0.5);
@@ -12244,7 +12478,7 @@ function testerBatimentsIA(){
           mut('collecteur qui ne reprend pas sa récolte', 'delegueLogistique', [['delete c.delegue; c.ordre = R && (!n || n.reste > 0) ? R : null; c.chemin = null;', 'delete c.delegue; c.ordre = null; c.chemin = null;']], ctrlReprise);
           mut('blessé qui ne revient pas à 80 %', 'delegueTactique', [['if(u.pv >= u.pvMax*DELEGUE.reprisePv || temps - m.t > DELEGUE.repliMax) renvoyerDelegue(u);', 'if(temps - m.t > DELEGUE.repliMax) renvoyerDelegue(u);']], ctrlRetour80);
           mut('zone d’esquive sans la portée réelle des impacts', 'zonesDelegue', [['r:f.r + (f.pouvoir in debord ? debord[f.pouvoir] : 80) + 15', 'r:f.r']], ctrlZone);
-          // Phase B (18 décembre 2026) : débord 0 de la Frappe lu comme « rien » (|| 80) : zone trop large de 80 px.
+          // Phase B (17 décembre 2026) : débord 0 de la Frappe lu comme « rien » (|| 80) : zone trop large de 80 px.
           verdict('zones d’esquive (phase B) : Frappe au rayon + 15, Essaim + 50, Marteau + 80, marqueur sans débord connu (galerie) + 80, pour le délégué comme pour Ultra', ctrlDebordFrappe() === true, ctrlDebordFrappe.r);
           mut('débord 0 de la Frappe lu comme « rien » (délégué)', 'zonesDelegue', [['(f.pouvoir in debord ? debord[f.pouvoir] : 80)', '(debord[f.pouvoir] || 80)']], ctrlDebordFrappe);
           mut('débord 0 de la Frappe lu comme « rien » (Ultra)', 'analyserUltra', [['(f.pouvoir in debord ? debord[f.pouvoir] : 80)', '(debord[f.pouvoir] || 80)']], ctrlDebordFrappe);
@@ -12529,7 +12763,8 @@ function testerBatimentsIA(){
           return !!P && P.quoi === 'gardeFou' && ctrlEpGF.r.retard === true && a === 32 && M.ep === 32; };
         verdict('lot IA 6 : armée en retard, garde-fou dû : l’épargne continue pour lui (16 par s, 32 en 2 s), la somme gardée', ctrlEpGF() === true, ctrlEpGF.r);
         mut17('garde-fou non épargné en retard', 'epargneModelesIA', [["(retard && P.quoi !== 'gardeFou')", 'retard']], ctrlEpGF);
-        // Lot IA 6 bis (décision du propriétaire, 17 décembre 2026, « plus agressif ») : épargne de chaque niveau, sans retard
+        // Phase B, « Ordinateur plus agressif avec les bâtiments d'IA » (décision du propriétaire, 17 décembre 2026, « plus agressif » ;
+        // appelé « lot IA 6 bis » ici jusqu'à la relecture Fable 5.2) : épargne de chaque niveau, sans retard
         // ni menace, pour une étape sans chantier (recherche de G2) : 8, 16 et 12 crédits par s (Normale, Difficile, Ultra ;
         // 3, 4 et 4 avant). Une mutation par niveau remet l'ancien taux.
         const ctrlTaux = () => { const r = {};
@@ -12538,7 +12773,7 @@ function testerBatimentsIA(){
             const bI = ents.filter(e => e.est === 'batiment' && e.camp === 'I' && !e.mort), P = etapeModelesIA('I', reglagesModelesIA('I'));
             epargneModelesIA(camps.I, bI, [], 0); temps += 2; r[niv] = [P && P.quoi + (P.gen || ''), epargneModelesIA(camps.I, bI, [], 0)]; }
           ctrlTaux.r = r; return r.normal.join() === 'recherche2,16' && r.difficile.join() === 'recherche2,32' && r.ultra.join() === 'recherche2,24'; };
-        verdict('lot IA 6 bis : épargne en 2 s, sans retard ni menace (recherche de G2) : Normale 16, Difficile 32, Ultra 24 (8, 16, 12 par s)', ctrlTaux() === true, ctrlTaux.r);
+        verdict('phase B, ordinateur plus agressif : épargne en 2 s, sans retard ni menace (recherche de G2) : Normale 16, Difficile 32, Ultra 24 (8, 16, 12 par s)', ctrlTaux() === true, ctrlTaux.r);
         for(const [niv, ancien] of [['normal', 3], ['difficile', 4], ['ultra', 4]])
           mut17('ancien taux de ' + niv + ' (' + ancien + ' par s)', 'reglagesModelesIA', [['return IA_MODELES[niveauIA(id)] || IA_MODELES.normal;',
             'const R = IA_MODELES[niveauIA(id)] || IA_MODELES.normal; return R === IA_MODELES.' + niv + ' ? Object.assign({}, R, {epargne:' + ancien + '}) : R;']], ctrlTaux);

@@ -94,14 +94,14 @@ CARTES.portCalmes = {
   // (entre les crêtes, au-dessus de l'usine), ajoutés en novembre 2026 pour l'escarmouche à trois ou
   // quatre camps : les quatre bases forment un losange, chacune à 1 250-1 450 px de ses voisines
   // (0 et 1 restent à 2 360 px). Avant, 2 et 3 étaient au nord-ouest et au nord-est, à 720 px seulement
-  // de 0 et de 1. La poche sud a les champs riches du centre ; la poche nord a reçu deux champs.
+  // de 0 et de 1. La poche sud a les deux paires doublées du centre (20 000 au même point) ; la poche nord a reçu deux champs.
   bases: [ { c: 9, r: 24 }, { c: 68, r: 24 }, { c: 38, r: 3 }, { c: 38, r: 36 } ],
 };
 
 // ---------------------------------------------------------------------
 //  Gorges de Varsèche : plateau désertique de l'arrière-pays, coupé du
 //  nord au sud par un canyon que l'on ne franchit qu'à trois passages.
-//  Tactique : tenir les cols ; le passage du centre mène aux champs riches.
+//  Tactique : tenir les cols ; le passage du centre mène aux champs du centre.
 //  Quatre bases aux coins, symétriques. Midi.
 // ---------------------------------------------------------------------
 CARTES.gorgesVarseche = {
@@ -261,8 +261,8 @@ CARTES.capMorvent = {
 
 // ---------------------------------------------------------------------
 //  Val des Brunelles : vallée boisée au crépuscule. Les bois ne laissent
-//  que quelques allées vers la clairière du prieuré, où dorment les quatre
-//  champs les plus riches de la carte. Tactique : la clairière se prend et
+//  que quelques allées vers la clairière du prieuré, où dorment quatre
+//  champs (10 000 chacun, comme partout). Tactique : la clairière se prend et
 //  se reprend ; les allées se prêtent aux embuscades.
 // ---------------------------------------------------------------------
 CARTES.valBrunelles = {

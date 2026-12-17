@@ -318,7 +318,14 @@ const Sauvegarde = (() => {
       if(e.arretJoueur !== undefined){ const Ca = r.camps[e.camp];
         if(e.arretJoueur !== true || e.est !== 'unite' || e.def.avion || e.def.collecteur || !obj(Ca) || Ca.ia === true) throw new Error('délégué illisible'); }
     };
-    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); voirDelegue(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); voirDelegue(u); }); } }
+    // Point d'attente d'un avion (relecture Fable 5.2, 17 décembre 2026) : {x, y} lisibles ; la marque coupe (point créé
+    // par les armes coupées d'un aéroport à l'arrêt, oublié à la fin de l'arrêt) vaut true seulement, sur un avion.
+    const voirAttente = e => {
+      const a = e.attente;
+      if(a === undefined || a === null) return;
+      if(!obj(a) || !fini(a.x) || !fini(a.y) || !(a.coupe === undefined || (a.coupe === true && e.est === 'unite' && e.def.avion))) throw new Error('avion illisible');
+    };
+    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); voirDelegue(e); voirAttente(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); voirDelegue(u); }); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');

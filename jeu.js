@@ -1637,8 +1637,13 @@ function commencerViseeModele(id, cle, defense){
 function viserModeleVers(sx, sy){
   if(!mode || mode.type !== 'modele') return;
   const c = entiteSousEcran(sx, sy, true);
-  if(estFantome(c) && !mode.defense){ message(MOTIF_CIBLE_HORS_VUE, 'alerte'); return; }   // (phase B : pas de trahison)
-  if(!c || c.est !== 'batiment' || estFantome(c)){ message(mode.defense ? MOTIF_PAS_A_REDEMARRER : MOTIF_CIBLE_ENNEMIE, 'alerte'); return; }
+  // (Phase B, « pas de trahison » ; relecture Fable 5.2, 17 décembre 2026 : le souvenir d'un bâtiment détruit passe par
+  // les mêmes contrôles qu'un bâtiment caché encore debout, laboratoire d'abord (incident, arrêt, génération, recharge,
+  // réserves), puis la cible : « hors de vue » en attaque, « rien à redémarrer » en défense. Avant, le souvenir répondait
+  // tout de suite « hors de vue », le bâtiment debout d'abord « Réserves insuffisantes ».)
+  if(estFantome(c)){ const L = entiteParId(mode.id);
+    message(mode.defense ? empechementDefenseModele(L, mode.cle, c) || MOTIF_PAS_A_REDEMARRER : empechementAttaque(L, mode.cle, c) || MOTIF_CIBLE_HORS_VUE, 'alerte'); return; }
+  if(!c || c.est !== 'batiment'){ message(mode.defense ? MOTIF_PAS_A_REDEMARRER : MOTIF_CIBLE_ENNEMIE, 'alerte'); return; }
   const res = ordonner({type:mode.defense ? 'defenseModele' : 'attaqueModele', id:mode.id, cle:mode.cle, cibleId:c.id});
   if(res.ok) mode = null;
 }
@@ -1987,7 +1992,7 @@ function ennemisVusDelegue(camp){
 }
 // Zones de tir annoncées qui menacent un camp (marqueurs des pouvoirs et des missiles de galerie adverses, rayon de
 // charge du vaisseau-mère), avec la portée réelle des impacts (mêmes débords qu'analyserUltra ; marqueur sans débord
-// connu, celui d'une galerie : + 80). (Phase B, 18 décembre 2026, décision du propriétaire : le débord 0 de la Frappe
+// connu, celui d'une galerie : + 80). (Phase B, 17 décembre 2026, décision du propriétaire : le débord 0 de la Frappe
 // était lu comme « rien » par « || 80 » ; corrigé ici et dans analyserUltra.)
 function zonesDelegue(camp){
   const debord = {frappe:0, essaim:50, marteau:80}, Z = [];
@@ -2435,7 +2440,7 @@ function calculerVueLocale(){
 function vueLocale(e){ const V = vueLocaleCourante; return !V || entiteVue(V, e); }
 // La connaît-il (vue, ou bâtiment gardé en mémoire) ? Sert au clic droit et au curseur.
 function connueLocale(e){ const V = vueLocaleCourante; return !V || entiteVue(V, e) || (e.est === 'batiment' && !!souvenirDans(V.memoire, e.id)); }
-// (Phase B, 18 décembre 2026, décision du propriétaire : « pas de trahison ».) Souvenir d'un bâtiment adverse qui
+// (Phase B, 17 décembre 2026, décision du propriétaire : « pas de trahison ».) Souvenir d'un bâtiment adverse qui
 // n'existe plus mais reste affiché au joueur local (il ignore sa destruction) : par son id (lancer de rayon), ou celui
 // dont l'emprise contient le point (x, y) du sol ; null sinon. Le survoler et le viser doit répondre comme pour un
 // bâtiment caché encore debout : avant, « Visez un bâtiment ennemi » au lieu de « Bâtiment hors de vue », et un
@@ -2450,9 +2455,22 @@ function fantomeLocal(id, x, y){
   }
   return null;
 }
-// Une entité trouvée sous le curseur est-elle un tel souvenir ? (les ordres de déplacement l'ignorent alors : le
-// clic droit déplace vers le point, comme avant la phase B, au lieu d'être refusé « Cible inconnue ou détruite »)
+// Une entité trouvée sous le curseur est-elle un tel souvenir ? (Les ordres ne le désignent jamais : son id serait refusé
+// « Cible inconnue ou détruite ». Relecture Fable 5.2 : le clic droit, l'attaque-déplacement et la minicarte passent par
+// ordreSurFantome, qui donne le même retour que sur un bâtiment caché encore debout ; avant, un simple déplacement vers
+// le point, marque verte, trahissait la destruction.)
 function estFantome(c){ return !!(c && c.souvenir); }
+// Souvenir d'un bâtiment détruit d'un camp hostile au joueur local (ceux que ordreSurFantome traite), ou null.
+function fantomeHostile(c){ return estFantome(c) && hostile(campLocal(), c.camp) ? c : null; }
+// (Relecture Fable 5.2, 17 décembre 2026.) Pour le curseur, un bâtiment connu mais non vu se lit sur son souvenir, comme
+// le souvenir d'un bâtiment détruit : avant, la galerie mémorisée ouverte puis refermée hors de vue donnait le curseur
+// « pointe » si elle était debout (état réel lu), le viseur rouge si elle était détruite (souvenir figé ouvert). Sans
+// brouillard, ou entité vue : rendue telle quelle. Lecture seule.
+function pourCurseur(c){
+  const V = vueLocaleCourante;
+  if(!V || !c || c.est !== 'batiment' || estFantome(c) || entiteVue(V, c)) return c;
+  return souvenirDans(V.memoire, c.id) || c;
+}
 // Relecture du 2 décembre 2026 : quatre aides contre les fuites d'information.
 // Un point de la carte est-il vu par le joueur local ? (toujours vrai sans brouillard)
 function pointVuLocal(x, y, marge){ const V = vueLocaleCourante; return !V || pointVu(V, x, y, marge || 0); }
@@ -3964,12 +3982,17 @@ function avionEnVol(u, dt){
   // --- Armes coupées : aéroport à l'arrêt (décision du propriétaire du 17 décembre 2026) ---
   // Ni engagement, ni passe, ni riposte (u.cible posé par infliger est oublié). « aller » et « chemin » sont suivis plus
   // bas, sans combat. « attaquer » et « attaque-déplacement » sont gardés et repris à la fin de l'arrêt ; en attendant, il
-  // tourne sur son point d'attente actuel (créé là où il est s'il n'en a pas), jamais sur le point d'une
-  // attaque-déplacement. Le retour (ordre « rentrer », munitions vides, moins de 35 % des PV) passe avant. Aucun tirage.
+  // tourne sur son point d'attente actuel : celui de l'attaque-déplacement s'il en suivait déjà une (posé par la branche
+  // des ordres au pas précédent ; relecture Fable 5.2 : le commentaire disait « jamais », c'était faux), sinon un point
+  // créé là où il est. Ce point créé est marqué (coupe:true) et oublié dès la fin de l'arrêt (majAvion) : avant la
+  // relecture Fable 5.2, il restait, et l'avion sans point d'attente (tous ceux de l'ordinateur, un avion du joueur
+  // envoyé du sol sur une cible) ne rentrait plus après la mort de sa cible, tournait là où l'arrêt l'avait surpris, puis
+  // redécollait seul vers ce point après chaque réarmement. Le retour (ordre « rentrer », munitions vides, moins de 35 %
+  // des PV) passe avant. Aucun tirage.
   if(armesCoupees(u) && !(o && (o.type === 'aller' || o.type === 'chemin'))){
     u.cible = null; u.passe = null; u.poursuiteT = 0;
     if(o && o.type === 'attaquer' && (o.cible.mort || !peutCibler(u, o.cible))) u.ordre = o = null;
-    if(!u.attente) u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y))};
+    if(!u.attente) u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y)), coupe:true};
     attendre(u, dt);
     return;
   }
@@ -4003,6 +4026,9 @@ function avionEnVol(u, dt){
 }
 function majAvion(u, dt){
   if(u.base && u.base.mort){ u.base = null; u.place = -1; }
+  // Point d'attente créé par les armes coupées (avionEnVol) : oublié dès la fin de l'arrêt, en vol comme au sol
+  // (relecture Fable 5.2, 17 décembre 2026). Tout autre point d'attente le remplace et efface la marque.
+  if(u.attente && u.attente.coupe && !armesCoupees(u)) u.attente = null;
   switch(u.phase){
     case 'sol': avionAuSol(u, dt); break;
     case 'sortie': case 'decollage': avionDecolle(u, dt); break;
@@ -5694,6 +5720,9 @@ function pouvoirsIA(C, menaces, armee){
     if(g && g.score >= (P.super ? SEUIL_GROUPE_IA.super : SEUIL_GROUPE_IA.petit)) activerPouvoir(id, P.cle, g.x, g.y);
   }
 }
+// Période de réflexion d'un ordinateur (s). (Relecture Fable 5.2, 17 décembre 2026 : nommée pour que
+// ULTRA.REFLEXION_AVION s'y rapporte ; même valeur flottante qu'avant, 0.8.)
+const PERIODE_REFLEXION_IA = 0.8;
 // Chaque camp ordinateur réfléchit toutes les 0,8 s, avec son propre état (décalé d'un camp à l'autre
 // pour étaler le calcul sur les images). En mission, seul l'ordinateur I existe (majIAMission).
 function majIA(dt){
@@ -5711,7 +5740,7 @@ function majIA(dt){
     if(!E.active || camps[id].elimine) continue;
     if(E.t > 0) E.t -= dt;
     if(E.t > 0 || reflechi) continue;
-    E.t = 0.8; reflechi = true;
+    E.t = PERIODE_REFLEXION_IA; reflechi = true;
     majIACamp(id, E);
   }
 }
@@ -5784,7 +5813,8 @@ function menaceMajeureIA(id, menaces, armee, bats){
 //      etatsIA, contrôlé à la reprise (sauvegarde.js).
 //  Chiffres : niveaux, plafonds, rythmes et délais du cahier ; début à 300 s (décision du propriétaire, 16 décembre 2026, « Commencer à 5 min » ; le cahier ne le fixe
 //  pas) ; épargne relevée le 17 décembre 2026 (décision du propriétaire, « plus agressif » : 8 / 16 / 12 crédits par s
-//  pour Normale, Difficile et Ultra, 3 / 4 / 4 avant ; mesures en miroir : NOTES-CONCEPTION.md, « Lot IA 6 bis ») ; les
+//  pour Normale, Difficile et Ultra, 3 / 4 / 4 avant ; mesures en miroir : NOTES-CONCEPTION.md, « Reste à faire, phase B »,
+//  « Ordinateur plus agressif avec les bâtiments d'IA ») ; les
 //  portes « armée » (enRetardIA, menace) ne changent pas.
 //   gen, centres : génération et centres de données visés ; gardeFous, seuilGF : garde-fous posés au plus, et dérive à
 //   partir de laquelle le suivant est posé ; gfAvantG3 : un garde-fou avant de rechercher G3 ; attaques : clés permises ;
@@ -6621,7 +6651,9 @@ const PLACE_GALERIE = {bord:3, degage:2, rayon:380, angle:1.05, distMin:120, dis
 // apres 600 : 4 lourds commandés, 2 tirés sur 10 parties (beaucoup finissent avant 600 s) ; apres 480 : 10 commandés,
 // 5 tirés sur 14 parties, plus aucun léger tiré après 480 s (d'où l'alternance). Ultra : aucune galerie dans ces parties.
 //   apres : s de jeu avant lesquelles l'ordinateur ne commande aucun lourd (choix fait sans le propriétaire).
-//   legersAvant : tirs légers (ordinaires ou contre-tirs) de cette galerie avant le premier lourd ou projet lourd
+//   legersAvant : tirs légers (ordinaires ou contre-tirs) du camp avant le premier lourd ou projet lourd (compteur par
+//               camp, jamais remis à zéro : une galerie détruite puis rebâtie après un léger peut ouvrir un projet lourd
+//               sans nouveau léger ; relecture Fable 5.2, à trancher par le propriétaire)
 //               (17 décembre 2026, décision du propriétaire « Régler » ; relevé Port-Calmes, DH-DK graines 1 à 20 : la
 //               galerie de Karsk Difficile, finie après 480 s, ouvrait aussitôt un projet lourd, aucun léger commandé, le
 //               lourd tiré vers 800 s et un seul tir léger en 20 parties). Compté dans la mémoire (legersTires).
@@ -6669,7 +6701,8 @@ function reglagesGalerieIA(id){ return IA_GALERIE[niveauIA(id)] || null; }
 // Mémoire de la galerie d'un ordinateur (créée seulement option cochée) : pretT = heure où un premier missile
 // était prêt (null sinon), rechercheT = prochaine recherche de cible permise, journal = décisions datées
 // (chantier, commande, tir), lu par les essais ; legersTires (17 décembre 2026, absent tant qu'aucun) = tirs légers
-// de la galerie, contre-tirs compris (LOURD_IA.legersAvant), compté à part du journal limité à 200 lignes.
+// du camp, toutes galeries confondues, contre-tirs compris (LOURD_IA.legersAvant), compté à part du journal limité à
+// 200 lignes, jamais remis à zéro (relecture Fable 5.2 : « de la galerie » était inexact).
 function memoireGalerieIA(id){
   const E = etatIA(id);
   return E.galerie || (E.galerie = {pretT:null, rechercheT:0, journal:[]});
@@ -7502,7 +7535,12 @@ const ULTRA = {
   COLLECTEUR_RECULE:12,     // s d'immobilité d'un collecteur plein avant qu'il recule vers son champ (B1)
   CHAMP_ENCOMBRE:40,        // s pendant lesquels le champ d'un collecteur qui a cédé est évité
   // 17 décembre 2026 (allers-retours d'Ultra) :
-  REFLEXION_AVION:0.8,      // s : balayage du moteur retardé, pour une unité d'assaut près d'un avion hors de portée
+  // s : balayage du moteur retardé, pour une unité d'assaut près d'un avion hors de portée. (Relecture Fable 5.2,
+  // 17 décembre 2026 : valait 0,8, la période même de la réflexion ; le délai expirait au pas de la réflexion suivante,
+  // juste avant elle (majUnite passe avant majIA), et le balayage reprenait l'avion. Il dure maintenant la période plus
+  // 0,2 s : une réflexion retardée d'un pas (deux camps sur le même pas) et un pas irrégulier (au plus 1/12 s) restent
+  // couverts. Rien de nouveau à sauvegarder : c'est le champ u.scan du moteur.)
+  REFLEXION_AVION:PERIODE_REFLEXION_IA + 0.2,
 };
 // (L'interrupteur d'essai ultraV44, qui redonnait le comportement de la version 44 correction par correction, a été
 // retiré après l'étude par retrait ; une copie de cette version est dans travaux/ia-ultra/jeu-avec-interrupteur.js.)
@@ -7627,7 +7665,7 @@ function analyserUltra(id, S, bats, uns){
   // portée réelle des impacts (explosionZone : chaque impact touche à son propre rayon autour d'un point tiré
   // dans le cercle, et compte la moitié du rayon de l'unité) : Frappe au rayon, Essaim à rayon + 50,
   // Marteau à rayon + 80 ; marqueur sans débord connu : + 80. (Débord 0 de la Frappe lu comme « rien » jusqu'à la
-// phase B, 18 décembre 2026 : zone trop large de 80 px ; corrigé, décision du propriétaire.)
+// phase B, 17 décembre 2026 : zone trop large de 80 px ; corrigé, décision du propriétaire.)
   const debord = {frappe:0, essaim:50, marteau:80};
   for(const f of effets){
     if(f.type === 'marqueur' && f.pouvoir && f.camp && f.camp !== id && !allies(id, f.camp)) A.zones.push({x:f.x, y:f.y, r:f.r + (f.pouvoir in debord ? debord[f.pouvoir] : 80) + 15});
@@ -8635,10 +8673,12 @@ function combattreUltra(id, S, A, combattants){
     // passage suivant recommençait : relevé à Gorges, Halden Ultra contre Karsk Difficile, graine 2, quatre unités sur un
     // Rafale à 460 puis 475 s. L'unité tire encore sur l'avion qui passe à portée. Le balayage du moteur est retardé
     // jusqu'à la réflexion suivante seulement quand un avion en vol est dans son rayon de poursuite ; c'est un champ du
-    // moteur déjà existant, sans tirage nouveau.)
+    // moteur déjà existant, sans tirage nouveau. Le retard dépasse la période de réflexion : voir ULTRA.REFLEXION_AVION.)
     if(chasseAvion){
       const pa = D.porteeAir || D.portee;
-      if(u.cible && !u.cible.mort && u.cible.def.avion && enVol(u.cible) && distBord(u, u.cible) > pa) u.cible = null;
+      // (Relecture Fable 5.2 : le chemin calculé vers l'avion par le moteur est oublié avec lui, sinon l'unité le suivait
+      // à rebours jusqu'au recalcul suivant.)
+      if(u.cible && !u.cible.mort && u.cible.def.avion && enVol(u.cible) && distBord(u, u.cible) > pa){ u.cible = null; u.chemin = null; }
       if(!u.cible && avionAPoursuivreUltra(A, u, pa)) u.scan = Math.max(u.scan || 0, ULTRA.REFLEXION_AVION);
     }
     const c = u.cible;
@@ -10514,6 +10554,57 @@ function ordreDroit(x, y, cibleForcee){
   if(cibleForcee !== undefined) o.cibleId = cibleForcee ? cibleForcee.id : null;
   ordonner(o);
 }
+// (Relecture Fable 5.2, 17 décembre 2026, décision du propriétaire « pas de trahison ».) Clic droit (attaque faux) ou
+// attaque-déplacement (vrai) sur le souvenir f d'un bâtiment hostile détruit hors de vue : même retour que sur un
+// bâtiment caché encore debout (appliquerOrdreDroit, cas « attaquer »). L'id du souvenir n'est jamais envoyé.
+//  - clic droit : les unités armées qui pourraient le viser (peutCibler sur le souvenir), et les ouvriers si c'est une
+//    pompe capturable, vont à son centre (ordre « aller ») ; marque rouge au centre (jaune pour la capture) ; les autres
+//    vont au point cliqué, marque verte, comme pour le bâtiment debout. Chez l'invité, une seule marque rouge au centre,
+//    comme retourOrdreLocal pour le bâtiment debout ;
+//  - attaque-déplacement : seules les unités qui pourraient le viser reçoivent l'ordre (attaque-déplacement vers le point
+//    cliqué) ; marque rouge au point cliqué. Les autres ne bougent pas, comme pour le bâtiment debout.
+// Reste une différence que le joueur ne voit qu'en suivant ses unités : elles marchent au centre (« aller ») au lieu
+// de s'arrêter à portée pour tirer (« attaquer »). Les marques sont posées ici (executerOrdre, pas ordonner, qui
+// poserait les siennes).
+function ordreSurFantome(x, y, f, attaque){
+  const camp = campLocal(), p = pointOrdre(x, y), mes = selection.filter(e => e.camp === camp);
+  if(!p) return;
+  const marques = [], envoyer = o => { const r = executerOrdre(camp, o); if(!r.ok && r.genre) message(r.motif, r.genre); return r; };
+  const vise = u => !!u.def.arme && peutCibler(u, f);
+  if(attaque){
+    const att = mes.filter(e => e.est === 'unite' && !e.def.ouvrier && vise(e));
+    if(!att.length || envoyer({type:'attaqueDeplacement', ids:idsDe(att), x:p.x, y:p.y, cibleId:null}).ok) marques.push({x:p.x, y:p.y, couleur:'#ff6b4a'});
+  } else {
+    const unites = mes.filter(e => e.est === 'unite');
+    if(!unites.length) return ordreDroit(x, y, null);   // bâtiments seuls : point de ralliement, comme sur le bâtiment debout
+    const capteurs = estExtracteur(f) && !refusCapture(camp, f) ? unites.filter(u => u.def.ouvrier) : [];
+    const autres = unites.filter(u => !capteurs.includes(u)), att = autres.filter(vise), reste = autres.filter(u => !att.includes(u));
+    const vers = capteurs.concat(att);
+    if(vers.length && !envoyer({type:'droit', ids:idsDe(vers), x:f.x, y:f.y, cibleId:null}).ok) return;
+    if(roleMonde === 'invite') marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});
+    else {
+      if(capteurs.length) marques.push({x:f.x, y:f.y, couleur:'#ffd27a'});
+      if(autres.length) marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});
+    }
+    if(reste.length){ const r = envoyer({type:'droit', ids:idsDe(reste), x:p.x, y:p.y, cibleId:null});
+      if(r.ok && r.retour && roleMonde !== 'invite') for(const m of r.retour) marques.push(m); }
+  }
+  for(const m of marques) effet('ordre', {x:m.x, y:m.y, duree:0.5, couleur:m.couleur});
+}
+// Clic droit et attaque-déplacement de la vue 3D, clic droit de la minicarte (écouteurs de la souris ; fonctions
+// nommées pour s'essayer, relecture Fable 5.2). sx, sy : point de l'écran ; x, y : point du sol.
+function clicDroitVue(sx, sy, x, y){
+  const c = entiteSousEcran(sx, sy);
+  if(fantomeHostile(c)) ordreSurFantome(x, y, c, false); else ordreDroit(x, y, estFantome(c) ? null : c);
+}
+function clicAttaqueVue(sx, sy, x, y){
+  const c = entiteSousEcran(sx, sy, true);   // (exact : sans la tolérance de clic)
+  if(fantomeHostile(c)) ordreSurFantome(x, y, c, true); else ordreAttaqueDeplacement(x, y, estFantome(c) ? null : c);
+}
+function clicDroitMinicarte(x, y){
+  const f = fantomeHostile(fantomeLocal(null, x, y));
+  if(f) ordreSurFantome(x, y, f, false); else ordreDroit(x, y);
+}
 function ordreAttaqueDeplacement(x, y, cible){
   const unites = selection.filter(e => e.camp === campLocal() && e.est === 'unite' && !e.def.ouvrier && (e.def.arme || e.def.repare));
   const p = pointOrdre(x, y);
@@ -11081,11 +11172,11 @@ cv.addEventListener('mousedown', e => {
     if(mode && mode.type === 'pouvoir'){ if(ordonner({type:'pouvoir', cle:mode.cle, x:m.x, y:m.y}).ok) mode = null; return; }
     if(mode && mode.type === 'galerie'){ tirerGalerieVers(m.x, m.y); return; }   // galerie de tir (novembre 2026)
     if(mode && mode.type === 'modele'){ viserModeleVers(e.clientX, e.clientY); return; }   // attaque ou défense de modèle (lot IA 3)
-    if(mode && mode.type === 'attaque'){ const c = entiteSousEcran(e.clientX, e.clientY, true); ordreAttaqueDeplacement(m.x, m.y, estFantome(c) ? null : c); mode = null; return; }   // (exact : sans la tolérance de clic)
+    if(mode && mode.type === 'attaque'){ clicAttaqueVue(e.clientX, e.clientY, m.x, m.y); mode = null; return; }
     souris.bas = true; souris.dx = e.clientX; souris.dy = e.clientY;
   } else if(e.button === 2){
     if(mode){ mode = null; return; }
-    const c = entiteSousEcran(e.clientX, e.clientY); ordreDroit(m.x, m.y, estFantome(c) ? null : c);
+    clicDroitVue(e.clientX, e.clientY, m.x, m.y);
   }
 });
 addEventListener('mouseup', e => {
@@ -11146,6 +11237,7 @@ cv.addEventListener('mousemove', e => {
 // fermée, pas un avion en vol pour des chars…) ; vaut aussi en attaque-déplacement, touche A. Avant : la croix fine du navigateur, de la couleur du
 // système, et dès qu'une unité quelconque était sélectionnée, ouvrier compris.)
 function cleCurseur(c){
+  c = pourCurseur(c);   // (relecture Fable 5.2 : bâtiment connu mais non vu, lu sur son souvenir)
   // (Immeuble occupable avec de l'infanterie de combat sélectionnée, 28 novembre 2026, lot 4 : curseur « cellule ».)
   if(!mode && estImmeuble(c) && !refusOccuper(campJoueur, c) && selection.some(s => s.camp === campJoueur && admisImmeuble(s))) return 'entree';
   // (Extracteur capturable avec des ouvriers sélectionnés, 25 novembre 2026 : curseur « copie ».)
@@ -11223,7 +11315,7 @@ miniCv.addEventListener('mousedown', e => {
   }
   if(mode && mode.type === 'modele' && e.button === 2){ mode = null; return; }   // (lot IA 3 : le clic droit annule la visée, ici aussi)
   if(e.button === 0){ souris.miniBas = true; deplacerCameraMini(e); }
-  else if(e.button === 2) ordreDroit((e.clientX - r.left)/ECH, (e.clientY - r.top)/ECH);
+  else if(e.button === 2) clicDroitMinicarte((e.clientX - r.left)/ECH, (e.clientY - r.top)/ECH);
 });
 addEventListener('mouseup', () => { souris.miniBas = false; });
 

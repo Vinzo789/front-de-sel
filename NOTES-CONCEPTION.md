@@ -82,10 +82,10 @@ mémorisé dans le navigateur) :
 | Carte (`?carte=`) | Ambiance | Caractère |
 |---|---|---|
 | Port-Calmes (`portCalmes`) | midi | La carte d'origine : trois passages entre les crêtes, usine sur la côte |
-| Gorges de Varsèche (`gorgesVarseche`) | midi | Plateau désertique coupé par un canyon à trois cols ; champs riches au col du centre |
+| Gorges de Varsèche (`gorgesVarseche`) | midi | Plateau désertique coupé par un canyon à trois cols ; champs au col du centre |
 | Delta de l'Ombrine (`deltaOmbrine`) | aube | Fleuve à trois bras, huit ponts, aucun gué |
 | Isthme de Cap-Morvent (`capMorvent`) | brume | Deux presqu'îles ; un isthme d'une dizaine de cases, seul passage terrestre ouest-est |
-| Val des Brunelles (`valBrunelles`) | crépuscule | Anneau de bois ouvert par quatre allées ; quatre champs riches dans la clairière |
+| Val des Brunelles (`valBrunelles`) | crépuscule | Anneau de bois ouvert par quatre allées ; quatre champs dans la clairière |
 
 Les quatre nouvelles cartes ont quatre emplacements de départ (`bases` en liste
 dans `cartes.js`) : l'escarmouche à deux utilise les emplacements 0 et 1 ; les
@@ -120,7 +120,8 @@ emplacements 2 et 3 du delta (sur les îles, plus petites) reste à juger.
 - **Port-Calmes à quatre** (13 novembre 2026) : les emplacements 2 et 3 sont
   passés au fond de la poche nord et dans la poche sud (losange, 1 250 à
   1 450 px entre voisins) ; deux champs ajoutés au nord. La poche sud garde
-  les champs riches du centre : un léger avantage pour l'emplacement 3, à juger
+  les deux paires doublées du centre (deux champs de 10 000 au même point,
+  20 000 en tout ; relecture Fable 5.2) : un léger avantage pour l'emplacement 3, à juger
   en jeu.
 - **Effectifs** : 60 par camp à deux, 40 à trois, 30 à quatre (fluidité).
 - **Limites connues** : le joueur éliminé perd la partie même si son allié tient
@@ -2139,9 +2140,9 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
   textes sont ceux des lots IA 3 et 4, vérifiés par les essais.
 - Relu par Fable 5.2 (question 12) ; corrections ci-dessus, relues une seconde fois (voir « Seconde relecture de Fable 5.2 »).
 
-### Reste à faire, phase B (17-18 décembre 2026, toujours `?v=70`, non publié)
+### Reste à faire, phase B (17 décembre 2026, toujours `?v=70`, non publié)
 
-Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 et le 18) :
+Décisions du propriétaire (questions posées et réponses le 17 décembre ; les « 18 décembre » écrits d'abord étaient faux, corrigés à la relecture Fable 5.2) :
 
 1. **Bâtiments d'IA de l'ordinateur** : « Plus agressif » (épargner plus vite ; laboratoire et G3 plus souvent).
 2. **Trois écarts au cahier du lot IA 6** (Normale à 300 s fixes, Ultra sans `S.domine`, brouillage seulement en
@@ -2165,14 +2166,15 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
 8. **Captures du guide** : « Refaire ».
 9. **Allers-retours d'Ultra** : « Corriger », et remettre les vraies attentes de `testerUltra`.
 10. **Galeries de l'ordinateur** : « Régler » (il bâtit sa galerie plus tôt et s'en sert).
-11. **Choix faits sans le propriétaire** : la liste complète lui a été montrée le 18 décembre
+11. **Choix faits sans le propriétaire** : la liste complète lui a été montrée le 17 décembre
     (`choix-a-valider.md`, dossier de notes des sessions, 45 points). Réponses :
     - **Brouillard** (lot IA 3, choix 15) : « pas de trahison ». Le souvenir d'un bâtiment adverse détruit hors de vue
       répond maintenant comme un bâtiment caché encore debout : en visée d'attaque de modèle, « Bâtiment hors de vue »
       (au lieu de « Visez un bâtiment ennemi ») ; le curseur est le même (`fantomeLocal`, `estFantome`, rendus par
       `entiteSousEcran` au curseur et au clic, jamais à la sélection). Le clic droit et l'attaque-déplacement sur ce
-      souvenir restent un déplacement vers le point, comme avant (ils ne sont pas refusés « Cible inconnue ou
-      détruite »). Sans brouillard, rien ne change. Essai et deux mutations.
+      souvenir restaient un déplacement vers le point, marque verte : cela trahissait encore la destruction ; corrigé
+      à la relecture Fable 5.2 (voir plus bas : même marque et même point que sur un bâtiment caché debout). Sans
+      brouillard, rien ne change. Essai et deux mutations (puis sept de plus à la relecture).
     - **« Champs riches »** dans trois descriptions de cartes (Gorges, Val des Brunelles, Couronne) et deux lignes du
       guide : corrigé (tous les champs valent 10 000 depuis la v60). Essai sur les descriptions.
     - **Vaisseau des Surprises sur la Couronne** : « milieu » : il garde son arrivée au milieu d'un bord.
@@ -2180,9 +2182,9 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
       missiles de Karsk, guide en HTML, galeries, défense antimissile, missiles lourds, allure des galeries, règles,
       collecteurs, Couronne, pompes, grande carte en ligne, immeubles, Trois Rivières, cartes des campagnes,
       brouillard et satellites, sauvegarde, connexion, fin de partie de l'invité, retour au menu, lots IA 1 à 7,
-      Difficile et Ultra) : **validés par le propriétaire le 18 décembre 2026** (« ok »). Les mentions « Choix faits
+      Difficile et Ultra) : **validés par le propriétaire le 17 décembre 2026** (« ok »). Les mentions « Choix faits
       sans le propriétaire, à valider » des sections plus haut et de la section générale valent donc « validés le
-      18 décembre 2026 », sauf les points changés ci-dessus.
+      17 décembre 2026 », sauf les points changés ci-dessus.
 #### Allers-retours d'Ultra corrigés (17 décembre 2026, décision du propriétaire « Corriger »)
 - **Mesure de départ** (version 70, rejouée) : les deux cas assouplis de `testerUltra` avaient de nouveau un vainqueur
   (UU H(J) g1 : Karsk à 618 s ; Gorges UH(J)-D g2 : Ultra à 674 s) ; `LOT_IA.blesses` n'y change rien (même
@@ -2196,7 +2198,10 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
   la marche, puis le point d'étape les ramenait (Gorges, UH(J)-D g2, 4 unités, 460 et 475 s). Une unité d'assaut qui
   tire au sol et en l'air (DCA exclue) lâche un avion hors de sa portée, ne le choisit plus, et le balayage du moteur
   (champ `scan`, existant) est retardé de `ULTRA.REFLEXION_AVION` = 0,8 s quand un avion est dans son rayon de
-  poursuite (`avionAPoursuivreUltra`). Le moteur commun n'est pas modifié. `5dbf10a5` → `2af2ebf6`.
+  poursuite (`avionAPoursuivreUltra`). Le moteur commun n'est pas modifié. `5dbf10a5` → `2af2ebf6`. (Relecture
+  Fable 5.2 : 0,8 s était la période même de la réflexion, le délai expirait juste avant elle et le balayage reprenait
+  l'avion ; maintenant période + 0,2 s, et le chemin vers l'avion est oublié avec lui ; Gorges UH(J)-D g2 `2af2ebf6` →
+  `c0fd397f`, Ultra gagne à 636 s au lieu de 625.)
 - **Non fait, non justifié par la mesure** : position de tir en défense, cliquet du Rempart, durée minimale de poste,
   mémoire d'échec des relances.
 - **Résultats** : `testerUltra()` 3/3 à Port-Calmes et 4/4 à Gorges, sans assouplissement ; `testerVaEtVientUltra()`
@@ -2204,19 +2209,21 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
   12/12, inchangées ; va-et-vient A1 à A5 4 → 0 et 5 → 0. Référence `30e17252` inchangée ; quatre camps graine 99
   `930417e8` inchangée ; `testerBatimentsIA` 515/515 ; `testerSauvegarde` 33/33 (références identiques) ;
   `testerDefense` 84/84 ; `testerGaleries('parties')` 12/15 (Port-Calmes) et 10/15 (Gorges), inchangés.
-- **Choix de l'auteur** : le code d'Ultra écrit `u.scan` (délai de balayage du moteur) ; seuil de 0,8 s non réglé.
+- **Choix de l'auteur** : le code d'Ultra écrit `u.scan` (délai de balayage du moteur) ; seuil de 0,8 s non réglé
+  (1,0 s depuis la relecture Fable 5.2 : `PERIODE_REFLEXION_IA` + 0,2).
 - **Défauts notés, non corrigés** : un blessé replié revient parfois vers un point de repos resté derrière lui
   (Gorges, UH(J)-D g2, Lynx #49, 506 s) ; des va-et-vient hors assaut restent (1 à 5 par partie, par exemple
   « défense → retour à un ordre périmé »), ils ne comptent pas dans A1 à A5.
 
-#### Galeries de l'ordinateur réglées (17-18 décembre 2026, décision du propriétaire « Régler »)
+#### Galeries de l'ordinateur réglées (17 décembre 2026, décision du propriétaire « Régler »)
 - **Causes mesurées** (Port-Calmes, graines 1 à 20, 900 s) : Karsk Difficile ouvrait un projet lourd dès sa galerie
   finie (après 480 s), si bien qu'aucun léger n'était tiré (1 partie sur 20) ; Halden Difficile épargnait à 6 par
   seconde pendant que ses réserves dormaient au-delà de 1 200, puis perdait toute l'épargne au premier « retard »
   (galerie 0 fois sur 20 en DH-DK, 5 fois en NK-DH) ; l'Ultra mettait sa galerie derrière l'aéroport (chantier vers 570
   à 750 s).
 - **Réglage, galeries cochées seulement** : `LOURD_IA.legersAvant = 1` (un tir léger ou un contre-tir avant tout
-  lourd ; compteur `memoireGalerieIA(id).legersTires`, contrôlé à la sauvegarde : entier de 0 à 10 000, sinon
+  lourd ; compteur par camp, jamais remis à zéro, `memoireGalerieIA(id).legersTires` (une galerie détruite puis
+  rebâtie ne redemande pas de léger : à trancher par le propriétaire, relecture Fable 5.2), contrôlé à la sauvegarde : entier de 0 à 10 000, sinon
   « galerie de l'ordinateur illisible ») ; Difficile `surplus` (épargne complète quand l'argent dort au-delà de la
   garde) et `tauxAuPrix` (Aiguille 7,2 par seconde, Terrier 6) ; Ultra `avantAeroport` (galerie juste avant
   l'aéroport dans son plan). Essayés puis retirés : `garde` (épargne gardée en difficulté : rien de plus, et retient
@@ -2227,10 +2234,14 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
 - **Coût** : parties plus longues sur Port-Calmes (DK-NH, médiane de 673 à 834 s ; DH-DK, parties finies de 5 à 2) ;
   Gorges presque inchangé.
 - **Essais** : `testerGaleries('parties')` 12/15 → 14/15 (Port-Calmes) et 14/15 (Gorges) ; `testerGaleries()` 83/83
-  (8 essais `'reglage'` neufs, chacun avec sa mutation) ; `testerSauvegarde` 35/35 ; `testerBatimentsIA` 515/515 ;
+  (8 essais `'reglage'` neufs, chacun avec sa mutation) ; `testerSauvegarde` 35/35 (à Port-Calmes seulement : 35/36 à
+  la Couronne et 34/35 aux Gorges, voir la relecture Fable 5.2) ; `testerBatimentsIA` 515/515 ;
   `testerDefense` 84/84 ; `testerUltra` 3/3 et 4/4 ; référence `30e17252` inchangée. Graine de la partie d'essai DH-DK :
-  24 → 57 (sur Port-Calmes, la 24 est l'une des 5 graines sur 50 sans galerie de Halden, armée en retard et aéroport
-  détruit vers 540 s ; la 57 montre tout, contre-tir compris, sur les deux cartes). Attentes inchangées.
+  24 → 57 (sur Port-Calmes, la 24 est l'une des rares graines sans galerie de Halden, armée en retard et aéroport
+  détruit vers 540 s ; la 57 montre tout, contre-tir compris, sur les deux cartes). Attentes inchangées. (Relecture
+  Fable 5.2 : le « 5 graines sur 50 » écrit d'abord ne reposait sur aucun relevé ; le relevé consigné est 19 parties
+  sur 20 avec galerie et tir de Halden, graines 1 à 20. Le vert de la 3e partie montre que le comportement existe sur
+  une graine choisie, contre-tir dans 2 parties sur 20 à Port-Calmes : ce n'est pas une mesure de fiabilité.)
 - **Échec assumé** : le verdict 5 (Ultra Halden, graine 11) reste rouge sur les deux cartes. Port-Calmes : galerie à
   503 s (680 avant), missile commandé à 675 s, partie gagnée à 715 s, avant le tir (un léger de Halden prend 120 s).
   Gorges : l'Ultra ne domine jamais, ses réserves ne dépassent pas 410 environ, pas de galerie. Ultra Halden ne tire
@@ -2241,7 +2252,7 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
   Zénith pour un camp ; Halden longtemps en projet lourd) ; une page qui a déjà joué beaucoup de suites donne d'autres
   parties : mesurer sur une page neuve.
 
-#### Ordinateur plus agressif avec les bâtiments d'IA (17-18 décembre 2026, décision du propriétaire « Plus agressif »)
+#### Ordinateur plus agressif avec les bâtiments d'IA (17 décembre 2026, décision du propriétaire « Plus agressif »)
 Seuls les taux d'épargne de `IA_MODELES` changent : Normale 8, Difficile 16, Ultra 12 crédits par s (3, 4, 4 avant).
 Les portes « armée » (retard, menace), le début à 300 s, les plafonds et les écarts sont inchangés. Aucun nouvel état
 sauvegardé (`M.ep` reste au plus le prix d'une étape, 1000).
@@ -2264,13 +2275,14 @@ sauvegardé (`M.ep` reste au plus le prix d'une étape, 1000).
 - **Attentes** : `ctrlEpargne` (4 / 12 → 16 / 48) et `ctrlEpGF` (8 → 32) suivent le nouveau taux décidé ; essai ajouté
   `ctrlTaux` (16 / 32 / 24 en 2 s) et trois mutations (ancien taux par niveau).
 - **Vérifié** (pages neuves) : `testerBatimentsIA()` 519/519 Port-Calmes, 518/518 Gorges et Couronne ; en ligne 52/52 ;
-  `testerSauvegarde` 35/35 ; `testerUltra` 3/3 et 4/4 ; `testerVaEtVientUltra` 10/10 ; `testerGaleries('parties')` 14/15
+  `testerSauvegarde` 35/35 à Port-Calmes (35/36 à la Couronne et 34/35 aux Gorges, non relevé alors : voir la relecture
+  Fable 5.2) ; `testerUltra` 3/3 et 4/4 ; `testerVaEtVientUltra` 10/10 ; `testerGaleries('parties')` 14/15
   et 14/15 ; référence `30e17252` inchangée ; partie entière du § 17 (hors suite) `fe50a24d` → `316a3c25`.
 - **Défauts notés, non corrigés** : le chantier du laboratoire de l'ordinateur dure souvent bien plus que ses 35 s (100
   à 300 s cumulées par carte : trajet de l'ouvrier ou chantier interrompu, non cherché) ; ses avions ne comptent pas
   dans son armée face à l'armée adverse (porte « retard » un peu trop sévère).
 
-#### Guide refait (18 décembre 2026, décision du propriétaire « Refaire »)
+#### Guide refait (17 décembre 2026, décision du propriétaire « Refaire »)
 - Les 21 captures refaites en version 70 (mêmes noms, 800 × 500), plus une 22e (`22-laboratoire-ia` : laboratoire en
   G2, cases « Délégués », boutons de recherche, de garde-fou et d'attaque, cartouche « Électricité · Modèle · Dérive »,
   placée au § 13). Scènes montées par script dans la page, comme en v62. Enregistrement : Edge sans fenêtre piloté
@@ -2282,6 +2294,82 @@ sauvegardé (`M.ep` reste au plus le prix d'une étape, 1000).
 - Non refait : les vignettes des tableaux ; aucune capture ne montre un message « camp Bleu ».
 
 12. **Relecture** : « Ok + test fable 5.2 » : relecture et essais par Fable 5.2 à la fin de la phase B.
+
+#### Relecture Fable 5.2 (17 décembre 2026)
+Relecture de `3c22863..4cd41fb` par Fable 5.2, chaque constat contre-vérifié par un second relecteur ; corrections
+faites ensuite, sans commit, finies dans la nuit du 17 au 18 décembre. Aucun `Math.random` ajouté ; référence `30e17252` inchangée.
+- **Brouillard, ordres sur le souvenir d'un bâtiment détruit** (important) : le clic droit, l'attaque-déplacement, la
+  minicarte et l'invité donnaient un déplacement, marque verte au point cliqué, là où un bâtiment caché encore debout
+  donne « attaquer » et une marque rouge au centre : la destruction se voyait. Corrigé : `ordreSurFantome` (jeu.js),
+  appelé par trois fonctions nommées que les écouteurs appellent (`clicDroitVue`, `clicAttaqueVue`,
+  `clicDroitMinicarte`) : unités armées qui pourraient le viser (et ouvriers sur une pompe capturable) au centre,
+  marque rouge (jaune pour la capture) ; les autres au point cliqué, marque verte ; attaque-déplacement : seules les
+  unités qui pourraient le viser, marque rouge au point ; chez l'invité, une marque rouge au centre (comme
+  `retourOrdreLocal`). L'id du souvenir n'est jamais envoyé, rien ne passe par le codec. Différence restante, visible
+  seulement en suivant les unités : elles marchent au centre (« aller ») au lieu de s'arrêter à portée (« attaquer »).
+  Essai : marques et ordres comparés au bâtiment caché debout (clic droit, attaque-déplacement, minicarte, repli au
+  sol), sélection mixte (unité armée, ouvrier, DCA) ; mutations : chaque câblage ôté, repli au sol ôté, garde
+  `selection` ôtée. Branche « invité » de `ordreSurFantome` non essayée (pas d'essai en ligne ajouté).
+- **Visée de modèle sur le souvenir** : mêmes contrôles qu'un bâtiment debout, laboratoire d'abord (`viserModeleVers` :
+  `empechementAttaque` / `empechementDefenseModele` sur le souvenir, puis « hors de vue » / « rien à redémarrer »).
+  Essai : laboratoire à l'arrêt, réserves insuffisantes, « Redémarrer » ; mutation (ancienne réponse d'emblée).
+- **Curseur d'une galerie mémorisée** : un bâtiment connu mais non vu se lit sur son souvenir (`pourCurseur`, appelé
+  par `cleCurseur`). Essai : galerie vue ouverte, refermée hors de vue ou détruite, même curseur ; mutation. **Non
+  corrigé** : l'avis « Galerie fermée : intouchable » de `validerOrdre` lit toujours l'état réel d'une galerie
+  mémorisée non vue (fuite d'avant la phase B ; la corriger touche la validation de l'hôte, laissée).
+- **Aéroport à l'arrêt, point d'attente créé sur place** (important) : jamais retiré, l'avion sans point d'attente ne
+  rentrait plus après la mort de sa cible et redécollait seul après chaque réarmement. Corrigé : le point créé porte
+  `coupe:true` et `majAvion` l'oublie dès la fin de l'arrêt (en vol comme au sol) ; tout autre point d'attente le
+  remplace. Nouvel état sauvegardé : `sauvegarde.js` (`voirAttente`) refuse une marque autre que `true`, ou sur une
+  unité qui n'est pas un avion (« avion illisible »). Commentaire faux sur l'attaque-déplacement corrigé (il tourne sur
+  le point de l'ordre s'il en suivait déjà une). Essais ajoutés (12.11) : avion prêt cloué malgré son ordre (suivi pas
+  à pas), point créé puis oublié (il rentre, se pose, ne redécolle pas), « aller » suivi sans combat, attaque-déplacement
+  déjà suivie, gardes du vaisseau-mère de la Normale et d'Ultra, sauvegarde du point marqué ; une mutation chacun, la
+  sauvegarde par une copie de `sauvegarde.js` modifiée (`sauvegardeModifiee`). En ligne : borne des 3 avions par
+  aéroport éprouvée (avion légitime en quatrième position), mutation (borne ôtée).
+- **Ultra, `REFLEXION_AVION`** (important) : 0,8 s, la période même de la réflexion ; le délai expirait au pas de la
+  réflexion suivante, juste avant elle, et le balayage du moteur reprenait l'avion. Maintenant
+  `PERIODE_REFLEXION_IA` (0,8, nommée) + 0,2 s, et le chemin calculé vers l'avion est oublié avec lui. Essai : trois
+  réflexions rejouées dans l'ordre du moteur, l'avion tenu au-delà de la portée : jamais repris, avance de 300 px sur
+  300 attendus ; mutations 0,8 (3 reprises) et 0,5 (18 reprises). Conditions (a) esquive et (b) phase d'assaut :
+  scènes ajoutées, une mutation chacune ; (c) `!D.aerien` réfuté par le second relecteur (inatteignable), rien ajouté.
+  `testerVaEtVientUltra` 10 → 15 verdicts. `testerUltra` : Port-Calmes 3/3 (mêmes vainqueurs et durées) ; Gorges 4/4,
+  UH(J)-D g2 `2af2ebf6` → `c0fd397f` (Ultra gagne à 636 s au lieu de 625 s), les trois autres inchangés.
+- **`testerSauvegarde`, « pouvoir en cours »** : la partie finissait avant t2 = 800 (Couronne 756 s, Gorges 582 s).
+  Copie de `3c22863` rejouée : aux Gorges, l'échec existait avant la phase B (fin à 582 s) ; à la Couronne, la partie
+  finissait à 857 s avant la phase B (le changement vient de la phase B). t2 = 560 : premier pouvoir à 412 / 443 /
+  491 s, fin à 1 105 / 582 / 756 s (Port-Calmes, Gorges, Couronne) : l'essai sauvegarde toujours une partie en cours.
+  Les chiffres annoncés plus haut (« 35/35 ») ne valaient qu'à Port-Calmes ; la phase A (« 34 / 34 sur la Couronne »)
+  était juste à son heure.
+- **Galeries, essais** : mutation c1 refaite (seul le tir lourd compté en trop : léger 1, lourd 2) ; l'ancienne
+  « mutation » de `legersTires` à la sauvegarde renommée « témoin du critère », et une vraie mutation ajoutée (copie de
+  `sauvegarde.js` sans le contrôle) ; épargne : surplus avec garde du collecteur (1 500, garde 400 : 0 puis 14,4) et
+  en difficulté (20 000 : 0, 0), deux mutations ; commentaires « de cette galerie » corrigés : le compteur est par
+  camp, jamais remis à zéro (**à trancher par le propriétaire** : remettre à zéro quand une galerie est rebâtie ?).
+  Commentaire « graine 24 » périmé et chiffre « 5 graines sur 50 » sans relevé corrigés.
+- **Essai « camp Bleu »** : `lancerEcho` au lieu de `chargerScriptReseau` dans `FN_CAMP` (et `originaux`) ; mutation
+  « camp rouge » écrit en dur dans `lancerEcho` : l'essai échoue.
+- **Textes** : libellé 14.6 « 200 px » ; renvoi « Lot IA 6 bis » remplacé par la section « Ordinateur plus
+  agressif avec les bâtiments d'IA » de cette phase B ; « champs riches » retirés des commentaires de `cartes.js` (Gorges, Val des
+  Brunelles ; Port-Calmes précisé : ses deux paires du sud sont doublées, 20 000 au même point, ce qui était juste) et
+  du tableau des cartes ; ancienne fiche de la centrale annotée ; toutes les dates « 18 décembre 2026 » → 17.
+- **Guide** : § 11 (un bâtiment déjà vu peut être désigné ; détruit entre-temps, rien ne le dit) ; § 13 sans
+  « Aveugle (brouillard)… », plafond de dérive 70 en Normale, 80 en Difficile et Ultra (70 en assaut), titre « (option) » ;
+  légende 09 « Vu par le tireur » (image inchangée) ; en-tête « textes et images mis à jour le 17 décembre 2026 » ;
+  tableau de l'aéroport précisé. Guide refabriqué ; 64 images chargées, 18 liens du sommaire bons.
+- **Résultats** (pages neuves) : `testerBatimentsIA()` 536/536 Port-Calmes, 535/535 Gorges et Couronne (519 / 518
+  avant) ; `testerBatimentsIAEnLigne()` 53/53 (52 avant) ; `testerSauvegarde()` 36/36 Port-Calmes, 36/36 Gorges, 37/37
+  Couronne (une mutation de plus ; tout vert sur les trois cartes) ; `testerUltra()` 3/3 et 4/4 (empreintes comparées à
+  une copie de `4cd41fb` : seule Gorges g2 change) ;
+  `testerVaEtVientUltra()` 15/15 ; `testerGaleries()` 84/84 ; `testerGaleries('parties')` 14/15 et 14/15 (échec connu,
+  Ultra Halden graine 11) ; `avecGraine(7, testerDefense)` 84/84 ; référence `30e17252` inchangée. Non rejouées :
+  quatre camps graine 99 (`930417e8`) et la partie entière du § 17 (`316a3c25`).
+- **Écarts qui restent** (brouillard) : chez l'invité, la branche de `ordreSurFantome` n'a pas d'essai (l'instantané
+  n'est pas filtré par le brouillard : un bâtiment caché debout y est connu, la branche est donc vivante) ; ouvriers
+  envoyés capturer une pompe : sur un souvenir, la fiche dit « En mouvement », sur une pompe cachée debout « Capture :
+  en route vers la pompe » ; collecteurs sélectionnés avec un champ sous le clic : marque bleue de récolte sur un
+  souvenir, verte sur un bâtiment debout ; l'ordre « chemin » des avions aux armes coupées n'est pas essayé (« aller »
+  l'est). Pour les unités armées, la fiche dit la même chose en route (« En mouvement », « En route »).
 
 ### Reste à faire, phase A (17 décembre 2026, toujours `?v=70`, non publié)
 
@@ -2557,7 +2645,7 @@ script) ; les autres suites (galeries, défense, brouillard, satellites, confort
 ligne) : seules des fonctions du réglage « Bâtiments d’IA » ont changé, plus une ligne dans `appliquerOrdre` (sans
 effet sans marque) ; **l’équilibrage** (aucun chiffre n’a été joué) ; aucune relecture par Fable 5.2 pour l’instant.
 
-**Défaut noté hors du lot** (**corrigé le 18 décembre 2026, phase B**, décision du propriétaire) : dans `analyserUltra` (et repris tel quel dans `zonesDelegue`, pour garder
+**Défaut noté hors du lot** (**corrigé le 17 décembre 2026, phase B**, décision du propriétaire) : dans `analyserUltra` (et repris tel quel dans `zonesDelegue`, pour garder
 le même comportement), le débord de la frappe de précision vaut 0 dans la table, mais `debord[f.pouvoir] || 80`
 donne 80, puisque 0 compte comme « rien » : la zone évitée autour d’une frappe est donc 80 px plus large que prévu
 (prudence en plus, pas de plantage). Correction possible : `?? 80` aux deux endroits, à décider.
@@ -2956,8 +3044,9 @@ refusés : vérifié par la suite, pas avec un invité) ; les captures du guide 
 
 **Aéroport à l'arrêt** (décision du propriétaire, 17 décembre 2026, phase B) : black-out, black-out de zone ou
 incident du modèle. Les avions posés ne sont plus réparés ni réarmés (`rearmeT` gelé) et ne décollent plus. Tous les
-avions rattachés (`u.base`), même en vol, ont leurs armes coupées (`armesCoupees`, état déduit, rien de sauvegardé) :
-ni engagement, ni passe, ni riposte ; ils tournent sur leur point d'attente (créé sur place s'il manque) ; « attaquer »
+avions rattachés (`u.base`), même en vol, ont leurs armes coupées (`armesCoupees`, état déduit, rien de sauvegardé ; seule la marque `coupe` du point d'attente l'est, depuis la relecture Fable 5.2) :
+ni engagement, ni passe, ni riposte ; ils tournent sur leur point d'attente (créé sur place s'il manque, marqué
+`coupe:true` et oublié à la fin de l'arrêt depuis la relecture Fable 5.2 ; contrôlé à la sauvegarde) ; « attaquer »
 et « attaque-déplacement » sont gardés ; « aller », « chemin » et « rentrer » restent permis. Choix de l'auteur :
 hélicoptères exclus ; un avion lancé sur la piste finit son envol, celui qui roule revient à sa place ; atterrir reste
 permis ; `baseAvion` évite un aéroport à l'arrêt sauf en dernier recours (+1e6 px) ; pas de nouvelle alerte ; un avion
@@ -2965,6 +3054,8 @@ désarmé sans ordre ni point d'attente tourne sur place. L'ordinateur ne lance 
 vaisseau-mère). Fiche : « Cloué au sol : aéroport à l’arrêt » / « Armes coupées : aéroport à l’arrêt ». En ligne : la
 section IA porte la liste des avions d'un aéroport à l'arrêt (bit 64 du bâtiment, u8 n puis n × u16) ; l'invité la
 filtre (avion connu, vivant, du camp de l'aéroport, 3 au plus) dans `invite.coupes`. Référence `30e17252` inchangée.
+(Relecture Fable 5.2 : essais ajoutés pour « aller » suivi sans combat, avion prêt cloué malgré son ordre, point créé
+oublié, gardes du vaisseau-mère de la Normale et d'Ultra, borne des 3 avions chez l'invité.)
 Essais : 12.11, codec 2 bis et en ligne 7 ter. Non mesuré : un black-out de 30 à 60 s sur un aéroport cloue toute
 l'aviation d'un camp (équilibrage à suivre). Défaut d'avant, non corrigé : la fiche de l'aéroport chez l'invité dit
 « Avions : 0 / 3 ».
@@ -3022,10 +3113,10 @@ sans raccourci clavier.
 13. **Trêve du mode Surprises** (relevé par la relecture, **non tranché**) : quand les camps s’allient contre
     l’envahisseur, les tirs en cours entre eux sont annulés, mais les attaques de modèle déjà lancées (black-out,
     vol, brouillage, défense retournée) vont à leur terme. Les arrêter à la trêve demande une dizaine de lignes.
-14. **Nom du camp avec majuscule** (**tranché le 18 décembre 2026, phase B : « camp Bleu » partout**) dans les nouveaux messages (« le camp Bleu »), en minuscule dans les messages
+14. **Nom du camp avec majuscule** (**tranché le 17 décembre 2026, phase B : « camp Bleu » partout**) dans les nouveaux messages (« le camp Bleu »), en minuscule dans les messages
     plus anciens (« camp bleu ») : laissé tel quel ; uniformiser demande de toucher les essais, le guide et les
     notes ensemble.
-15. **Brouillard** (**tranché le 18 décembre 2026, phase B : même réponse, « pas de trahison »**) : en visée, cliquer l’emplacement d’un bâtiment gardé en mémoire répond « Visez un bâtiment
+15. **Brouillard** (**tranché le 17 décembre 2026, phase B : même réponse, « pas de trahison »**) : en visée, cliquer l’emplacement d’un bâtiment gardé en mémoire répond « Visez un bâtiment
     ennemi » s’il a été détruit et « Bâtiment hors de vue » s’il existe encore : le message renseigne donc un peu
     sur ce qu’on ne voit pas. Laissé tel quel ; à traiter avec le curseur de survol, qui a le même travers depuis
     le lot du brouillard.
@@ -3243,7 +3334,8 @@ Tous les chiffres sont des valeurs de départ, jamais mesurées en partie.
 - **Données** : un stock par camp, affiché à côté des réserves (« Données »), avec « Électricité : utilisée /
   produite » (en rouge quand quelque chose est à l’arrêt). Pas d’autre source, aucune dépense : elles ne servent
   encore à rien.
-- **Fiche** du bâtiment : son état en une ligne (« Produit 13 (+3 grâce à l’eau) · utilisés : 8 », « En service ·
+- **Fiche** du bâtiment : son état en une ligne (« Produit 13 (+3 grâce à l’eau) · utilisés : 8 », devenu « Produit 13
+  (+3 eau) · demandés : 8 » en phase B, 17 décembre 2026 ; « En service ·
   1 donnée par seconde », « À l’arrêt : électricité insuffisante »). Pour un bâtiment d’un autre camp : le nom seul.
 - **Maquettes 3D** (`r3d-batiments.js`), aux couleurs de chaque camp : centrale « tour de refroidissement »
   (salle des turbines, tour évasée avec bassin d’eau, transformateurs, pylône, vapeur quand elle est finie),
@@ -3288,7 +3380,7 @@ Tous les chiffres sont des valeurs de départ, jamais mesurées en partie.
   coupée (le cadre fait une hauteur fixe). Descriptions et ligne d’état raccourcies. Mesuré ensuite (hauteur du
   contenu = hauteur du cadre) : laboratoire et centres, en service et à l’arrêt, avec la nouvelle ligne glissée dans
   la page ; puis, sur le code final rechargé, une centrale bâtie près d’une vraie case d’eau de Port-Calmes
-  (« Produit 13 (+3 grâce à l’eau) · utilisés : 8 », une ligne). La centrale sans eau (« Produit 10 · … », plus
+  (« Produit 13 (+3 grâce à l’eau) · utilisés : 8 », une ligne ; devenu « (+3 eau) · demandés » en phase B). La centrale sans eau (« Produit 10 · … », plus
   courte) n’a pas été mesurée sur le code final.
 - **Panneau de l’ouvrier** : avec le réglage coché, les trois bâtiments s’y ajoutaient ; il passait de trois à
   quatre rangées et, à 1280 × 800, le centre de données était sous le pli. Corrigé le même jour à la demande du
@@ -3332,7 +3424,7 @@ le rendu en qualité Basse et Élevée ; les performances avec ces maquettes.
 5. Ces bâtiments ne sont pas dans le panneau de l’ouvrier, seulement dans l’onglet « IA » (demande du
    propriétaire le 9 décembre 2026 de corriger le panneau ; retirer ces boutons est mon choix, à valider).
 6. Textes de la fiche raccourcis pour tenir à 1280 × 800 (« utilisés : 8 » plutôt que « électricité du camp :
-   8 utilisée sur 10 »).
+   8 utilisée sur 10 » ; devenu « demandés : 8 », avec « (+3 eau) », en phase B, 17 décembre 2026).
 
 ### 10 000 par champ de minerai sur toutes les cartes (8 décembre 2026, `?v=60`)
 
@@ -3345,7 +3437,8 @@ avant), Gorges 140 000 (48 000), Delta 120 000 (39 000), Cap Morvent 130 000 (42
 
 - **Choix faits sans le propriétaire** : les missions des campagnes ne sont pas touchées (elles ont leurs propres
   champs) ; les descriptions qui parlent de « champs riches » (Gorges, Val des Brunelles, Couronne) sont laissées,
-  alors que plus aucun champ n'est plus riche qu'un autre.
+  alors que plus aucun champ n'est plus riche qu'un autre (corrigé en phase B, 17 décembre 2026 : descriptions, guide,
+  commentaires de `cartes.js` et tableau des cartes plus haut).
 - **Effet sur l'équilibre** : le minerai s'épuise deux à quatre fois plus tard ; les parties longues ne manquent
   plus de ressources aussi vite, et les champs avancés ou centraux perdent leur intérêt particulier.
 - **Vu passer** : duel de référence à 300 s inchangé (`e396da9d` : aucun champ ne se vidait avant 300 s) ;
@@ -4384,7 +4477,7 @@ développement, le 11 novembre 2026 :
 
 ## Choix faits sans le propriétaire, à valider
 
-(**18 décembre 2026** : tous validés par le propriétaire, sauf ce que la phase B a changé ; voir « Reste à faire,
+(**17 décembre 2026** : tous validés par le propriétaire, sauf ce que la phase B a changé ; voir « Reste à faire,
 phase B ».)
 
 - (`?v=42`, 20 novembre 2026, demande du propriétaire) **Difficulté réglable en cours de partie**, en escarmouche
