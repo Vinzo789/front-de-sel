@@ -2270,6 +2270,17 @@ sauvegardé (`M.ep` reste au plus le prix d'une étape, 1000).
   à 300 s cumulées par carte : trajet de l'ouvrier ou chantier interrompu, non cherché) ; ses avions ne comptent pas
   dans son armée face à l'armée adverse (porte « retard » un peu trop sévère).
 
+#### Guide refait (18 décembre 2026, décision du propriétaire « Refaire »)
+- Les 21 captures refaites en version 70 (mêmes noms, 800 × 500), plus une 22e (`22-laboratoire-ia` : laboratoire en
+  G2, cases « Délégués », boutons de recherche, de garde-fou et d'attaque, cartouche « Électricité · Modèle · Dérive »,
+  placée au § 13). Scènes montées par script dans la page, comme en v62. Enregistrement : Edge sans fenêtre piloté
+  depuis Python (protocole de débogage), zone 1280 × 800, JPEG 800 × 500, recompressées (guide 2,02 Mo).
+- Textes du guide mis à jour pour la phase B : « demandés » / « demandée », « Arrêt » jusqu'au prochain ordre, aéroport
+  à l'arrêt (tableau et fiche de l'avion), descriptions des cartes sans « champs riches » ; légendes 05, 10 et 11
+  corrigées d'après les nouvelles images. Vérifié dans le navigateur intégré : 64 images chargées, 18 liens du
+  sommaire bons, version 70.
+- Non refait : les vignettes des tableaux ; aucune capture ne montre un message « camp Bleu ».
+
 12. **Relecture** : « Ok + test fable 5.2 » : relecture et essais par Fable 5.2 à la fin de la phase B.
 
 ### Reste à faire, phase A (17 décembre 2026, toujours `?v=70`, non publié)
