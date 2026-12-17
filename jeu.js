@@ -1258,7 +1258,7 @@ function ligneEtatCalcul(b, proprietaire){
   const X = b.def.calcul;
   if(!proprietaire) return b.def.nom;
   const B = bilanElectricite(b.camp);
-  if(X.genre === 'centrale'){ const p = productionCentrale(b); return 'Produit ' + p + (p > X.production ? ' (+' + X.bonusEau + ' grâce à l’eau)' : '') + ' · utilisés : ' + B.demande; }
+  if(X.genre === 'centrale'){ const p = productionCentrale(b); return 'Produit ' + p + (p > X.production ? ' (+' + X.bonusEau + ' eau)' : '') + ' · demandés : ' + B.demande; }
   if(X.genre === 'laboratoire') return ligneEtatLaboratoire(b, B);
   return B.servis.has(b.id) ? 'En service · ' + String(X.donnees).replace('.', ',') + ' donnée' + (X.donnees > 1 ? 's' : '') + ' par seconde'
     : X.genre === 'centre' && !B.labo ? 'À l’arrêt : pas de laboratoire'
@@ -1628,7 +1628,8 @@ function commencerViseeModele(id, cle, defense){
 function viserModeleVers(sx, sy){
   if(!mode || mode.type !== 'modele') return;
   const c = entiteSousEcran(sx, sy, true);
-  if(!c || c.est !== 'batiment'){ message(mode.defense ? MOTIF_PAS_A_REDEMARRER : MOTIF_CIBLE_ENNEMIE, 'alerte'); return; }
+  if(estFantome(c) && !mode.defense){ message(MOTIF_CIBLE_HORS_VUE, 'alerte'); return; }   // (phase B : pas de trahison)
+  if(!c || c.est !== 'batiment' || estFantome(c)){ message(mode.defense ? MOTIF_PAS_A_REDEMARRER : MOTIF_CIBLE_ENNEMIE, 'alerte'); return; }
   const res = ordonner({type:mode.defense ? 'defenseModele' : 'attaqueModele', id:mode.id, cle:mode.cle, cibleId:c.id});
   if(res.ok) mode = null;
 }
@@ -1969,11 +1970,13 @@ function ennemisVusDelegue(camp){
   return {L, V};
 }
 // Zones de tir annoncées qui menacent un camp (marqueurs des pouvoirs et des missiles de galerie adverses, rayon de
-// charge du vaisseau-mère), avec la portée réelle des impacts (mêmes débords qu'analyserUltra).
+// charge du vaisseau-mère), avec la portée réelle des impacts (mêmes débords qu'analyserUltra ; marqueur sans débord
+// connu, celui d'une galerie : + 80). (Phase B, 18 décembre 2026, décision du propriétaire : le débord 0 de la Frappe
+// était lu comme « rien » par « || 80 » ; corrigé ici et dans analyserUltra.)
 function zonesDelegue(camp){
   const debord = {frappe:0, essaim:50, marteau:80}, Z = [];
   for(const f of effets){
-    if(f.type === 'marqueur' && f.pouvoir && f.camp && f.camp !== camp && !allies(camp, f.camp)) Z.push({x:f.x, y:f.y, r:f.r + (debord[f.pouvoir] || 80) + 15});
+    if(f.type === 'marqueur' && f.pouvoir && f.camp && f.camp !== camp && !allies(camp, f.camp)) Z.push({x:f.x, y:f.y, r:f.r + (f.pouvoir in debord ? debord[f.pouvoir] : 80) + 15});
     else if(f.type === 'chargeSol') Z.push({x:f.x, y:f.y, r:f.rayon + 15});
   }
   return Z;
@@ -2416,6 +2419,24 @@ function calculerVueLocale(){
 function vueLocale(e){ const V = vueLocaleCourante; return !V || entiteVue(V, e); }
 // La connaît-il (vue, ou bâtiment gardé en mémoire) ? Sert au clic droit et au curseur.
 function connueLocale(e){ const V = vueLocaleCourante; return !V || entiteVue(V, e) || (e.est === 'batiment' && !!souvenirDans(V.memoire, e.id)); }
+// (Phase B, 18 décembre 2026, décision du propriétaire : « pas de trahison ».) Souvenir d'un bâtiment adverse qui
+// n'existe plus mais reste affiché au joueur local (il ignore sa destruction) : par son id (lancer de rayon), ou celui
+// dont l'emprise contient le point (x, y) du sol ; null sinon. Le survoler et le viser doit répondre comme pour un
+// bâtiment caché encore debout : avant, « Visez un bâtiment ennemi » au lieu de « Bâtiment hors de vue », et un
+// curseur différent, trahissaient la destruction. Lecture seule.
+function fantomeLocal(id, x, y){
+  const V = vueLocaleCourante; if(!V || !V.memoire) return null;
+  const disparu = s => { const e = entiteParId(s.id); return !e || e.mort; };
+  if(id != null){ const s = souvenirDans(V.memoire, id); return s && disparu(s) ? s : null; }
+  for(const k in V.memoire){
+    const s = souvenirDans(V.memoire, k), r = s ? (s.rayon || 0) : 0;
+    if(s && disparu(s) && Math.abs(s.x - x) < r && Math.abs(s.y - y) < r) return s;
+  }
+  return null;
+}
+// Une entité trouvée sous le curseur est-elle un tel souvenir ? (les ordres de déplacement l'ignorent alors : le
+// clic droit déplace vers le point, comme avant la phase B, au lieu d'être refusé « Cible inconnue ou détruite »)
+function estFantome(c){ return !!(c && c.souvenir); }
 // Relecture du 2 décembre 2026 : quatre aides contre les fuites d'information.
 // Un point de la carte est-il vu par le joueur local ? (toujours vrai sans brouillard)
 function pointVuLocal(x, y, marge){ const V = vueLocaleCourante; return !V || pointVu(V, x, y, marge || 0); }
@@ -2969,7 +2990,7 @@ function capturerExtracteur(b, camp){
   oublierEffetsModele(b);
   notifier(camp, 'Pompe capturée : +' + EXTRACTEUR.revenu + ' réserves toutes les ' + EXTRACTEUR.periode + ' s.', 'succes');
   if(CAMPS_JOUEURS.includes(ancien))
-    notifier(ancien, 'Une pompe nous a été prise (camp ' + nomCamp(camp).toLowerCase() + ').', 'alerte');
+    notifier(ancien, 'Une pompe nous a été prise (camp ' + nomCamp(camp) + ').', 'alerte');
 }
 // Propriétaire éliminé : ses extracteurs redeviennent neutres (PV conservés, revenu arrêté).
 function rendreExtracteursNeutres(camp){
@@ -7540,10 +7561,11 @@ function analyserUltra(id, S, bats, uns){
   // Zones annoncées : pouvoirs adverses (marqueurs) et rayon du vaisseau-mère (cercles d'alerte), avec la
   // portée réelle des impacts (explosionZone : chaque impact touche à son propre rayon autour d'un point tiré
   // dans le cercle, et compte la moitié du rayon de l'unité) : Frappe au rayon, Essaim à rayon + 50,
-  // Marteau à rayon + 80.
+  // Marteau à rayon + 80 ; marqueur sans débord connu : + 80. (Débord 0 de la Frappe lu comme « rien » jusqu'à la
+// phase B, 18 décembre 2026 : zone trop large de 80 px ; corrigé, décision du propriétaire.)
   const debord = {frappe:0, essaim:50, marteau:80};
   for(const f of effets){
-    if(f.type === 'marqueur' && f.pouvoir && f.camp && f.camp !== id && !allies(id, f.camp)) A.zones.push({x:f.x, y:f.y, r:f.r + (debord[f.pouvoir] || 80) + 15});
+    if(f.type === 'marqueur' && f.pouvoir && f.camp && f.camp !== id && !allies(id, f.camp)) A.zones.push({x:f.x, y:f.y, r:f.r + (f.pouvoir in debord ? debord[f.pouvoir] : 80) + 15});
     else if(f.type === 'chargeSol') A.zones.push({x:f.x, y:f.y, r:f.rayon + 15});
   }
   S.analyse = A;
@@ -9083,7 +9105,7 @@ function majBarreCalcul(C){
   const B = bilanElectricite(campJoueur), e = el('hElec');
   ecrireTexte(e, B.demande + ' / ' + B.produit);
   if(e) e.classList.toggle('manque', B.arrets > 0 || (B.labo && B.generation < B.acquise));
-  if(e){ const t = 'Électricité des bâtiments d’IA et du modèle : ' + B.demande + ' utilisée sur ' + B.produit + ' produite' + (B.arrets ? ' · ' + B.arrets + ' à l’arrêt' : '') + (B.sansLabo ? ' (dont ' + B.sansLabo + ' sans laboratoire)' : ''); if(e.title !== t) e.title = t; }
+  if(e){ const t = 'Électricité des bâtiments d’IA et du modèle : ' + B.demande + ' demandée sur ' + B.produit + ' produite' + (B.arrets ? ' · ' + B.arrets + ' à l’arrêt' : '') + (B.sansLabo ? ' (dont ' + B.sansLabo + ' sans laboratoire)' : ''); if(e.title !== t) e.title = t; }
   ecrireTexte(el('hDon'), Math.floor(C.donnees || 0));
   // Lot IA 2 : modèle en service (« G1 / G2 » en rouge quand il est redescendu faute de courant), sources de données.
   const m = el('hGen'), S = sourcesDonnees(campJoueur);
@@ -9219,7 +9241,7 @@ function etatUnite(u){
 function suffixeCamp(e){
   if(e.camp === campJoueur) return '';
   if(e.camp === 'N') return ' (' + FACTIONS.neutre.nom + ')';
-  const coul = !MISSION && couleurCamp(e.camp) ? ', ' + nomCamp(e.camp).toLowerCase() : '';
+  const coul = !MISSION && couleurCamp(e.camp) ? ', ' + nomCamp(e.camp) : '';
   return allies(e.camp, campJoueur) ? ' (allié' + coul + ')' : ' (ennemi' + coul + ')';
 }
 function construirePanneau(){
@@ -10328,7 +10350,10 @@ function entiteSousEcran(sx, sy, exact, selection){
   let racines = R3D.Unites.racines().concat(R3D.Batiments.racines());
   if(R3D.Aliens && R3D.Aliens.racines) racines = racines.concat(R3D.Aliens.racines() || []);
   const id = R3D.pick(sx, sy, racines);
-  if(id != null){ const e = ents.find(x => x.id === id); if(e && (!garder || garder(e))) return e; }
+  if(id != null){
+    const e = ents.find(x => x.id === id); if(e && !e.mort && (!garder || garder(e))) return e;
+    if(!selection && (!e || e.mort)){ const f = fantomeLocal(id); if(f) return f; }   // (phase B : souvenir d'un bâtiment détruit)
+  }
   // Repli pour les appareils en vol : leur point au sol est loin de leur image à l'écran, on compare
   // donc en pixels, à leur altitude.
   // (29 novembre 2026, lot « confort », demande du propriétaire : « augmenter la zone hit box des unités pour la
@@ -10347,7 +10372,7 @@ function entiteSousEcran(sx, sy, exact, selection){
     if(d < bd){ bd = d; best = e; }
   }
   if(best) return best;
-  const m = versMonde(sx, sy), dessous = entiteSous(m.x, m.y, garder);
+  const m = versMonde(sx, sy), dessous = entiteSous(m.x, m.y, garder) || (selection ? null : fantomeLocal(null, m.x, m.y));
   if(dessous || exact) return dessous;
   bd = RAYON_CLIC_SOL;
   for(const e of ents){
@@ -10950,11 +10975,11 @@ cv.addEventListener('mousedown', e => {
     if(mode && mode.type === 'pouvoir'){ if(ordonner({type:'pouvoir', cle:mode.cle, x:m.x, y:m.y}).ok) mode = null; return; }
     if(mode && mode.type === 'galerie'){ tirerGalerieVers(m.x, m.y); return; }   // galerie de tir (novembre 2026)
     if(mode && mode.type === 'modele'){ viserModeleVers(e.clientX, e.clientY); return; }   // attaque ou défense de modèle (lot IA 3)
-    if(mode && mode.type === 'attaque'){ ordreAttaqueDeplacement(m.x, m.y, entiteSousEcran(e.clientX, e.clientY, true)); mode = null; return; }   // (exact : sans la tolérance de clic)
+    if(mode && mode.type === 'attaque'){ const c = entiteSousEcran(e.clientX, e.clientY, true); ordreAttaqueDeplacement(m.x, m.y, estFantome(c) ? null : c); mode = null; return; }   // (exact : sans la tolérance de clic)
     souris.bas = true; souris.dx = e.clientX; souris.dy = e.clientY;
   } else if(e.button === 2){
     if(mode){ mode = null; return; }
-    ordreDroit(m.x, m.y, entiteSousEcran(e.clientX, e.clientY));
+    const c = entiteSousEcran(e.clientX, e.clientY); ordreDroit(m.x, m.y, estFantome(c) ? null : c);
   }
 });
 addEventListener('mouseup', e => {
@@ -12737,7 +12762,7 @@ function autresCampsVivants(vue){ vue = vue || campJoueur; return campsEnJeu().f
 function treveGenerale(vue){ return autresCampsVivants(vue).length > 1; }
 function ouvrirDialogueAlliance(){
   if(treveGenerale()){
-    const liste = autresCampsVivants().map(c => echapper(nomCamp(c).toLowerCase() + ' (' + faction(c).nom + ')')).join(', ');
+    const liste = autresCampsVivants().map(c => echapper(nomCamp(c) + ' (' + faction(c).nom + ')')).join(', ');
     el('allianceTitre').textContent = 'Proposer une trêve générale ?';
     el('allianceTexte').innerHTML =
       `<p>Un vaisseau d’origine inconnue s’est immobilisé au-dessus de ${echapper(CARTE.nom)}. Il attaquera toutes les bases, l’une après l’autre.</p>
@@ -12858,7 +12883,7 @@ function baseVisee(u){
     if(best !== u.campVise && best){
       notifier('tous', v => best === v ? {texte:'Le vaisseau-mère se dirige vers notre base !', genre:'alerte'} :
         {texte:'Le vaisseau-mère se dirige vers la base ' + (allies(best, v) ? 'alliée' : 'adverse') +
-        (campsEnJeu().length > 2 ? ' (' + nomCamp(best).toLowerCase() + ').' : '.'), genre:'info'});
+        (campsEnJeu().length > 2 ? ' (' + nomCamp(best) + ').' : '.'), genre:'info'});
     }
     u.campVise = best; u.batVise = null;
   }
@@ -13273,7 +13298,7 @@ function verifierEliminations(){
     const mourir = REGLES.mortALElimination && !MISSION ? ents.filter(u => u.est === 'unite' && u.camp === id && !u.mort) : [];
     for(const u of mourir) if(!u.mort) tuer(u, null, true);
     const suite = mourir.length ? v => id === v ? ' Vos unités sont détruites.' : ' Ses unités sont détruites.' : () => '';
-    notifier('tous', v => ({texte:(id === v ? 'Votre camp' : 'Le camp ' + nomCamp(id).toLowerCase() + ' (' + faction(id).nom + (camps[id].equipe ? ', équipe ' + camps[id].equipe : '') + ')') + ' est éliminé.' + suite(v),
+    notifier('tous', v => ({texte:(id === v ? 'Votre camp' : 'Le camp ' + nomCamp(id) + ' (' + faction(id).nom + (camps[id].equipe ? ', équipe ' + camps[id].equipe : '') + ')') + ' est éliminé.' + suite(v),
       genre:id === v || allies(id, v) ? 'alerte' : 'succes'}));
   }
 }
@@ -15255,7 +15280,7 @@ async function lancerEcho(params){
     preparerRenduPartie();
     dansMonde(mondes.hote, () => ticHote(true));
     echo.pret = true;
-    message('Mode d’essai ?echo : vous jouez l’invité (camp rouge) ; l’hôte simule dans la même page.', 'succes');
+    message('Mode d’essai ?echo : vous jouez l’invité (camp ' + nomCamp('I') + ') ; l’hôte simule dans la même page.', 'succes');
   } catch(err){
     echo.erreur = String(err && err.message || err);
     console.warn('[Echo] impossible de lancer le mode d’essai :', err);
@@ -15674,7 +15699,7 @@ function problemeRepriseEnLigne(listeCamps){
   const EQ = equipesEnLigne(CARTE), admis = CAMPS_JOUEURS.slice(0, campsMaxEnLigne(CARTE));
   if(carteHorsLigne(CARTE)) return 'Cette carte ne se joue pas en ligne.';
   const J = listeCamps.find(c => c.id === 'J');
-  if(!J || J.elimine) return 'Le camp bleu, celui de l’hôte, est éliminé ou absent : cette partie ne se reprend pas en ligne.';
+  if(!J || J.elimine) return 'Le camp ' + nomCamp('J') + ', celui de l’hôte, est éliminé ou absent : cette partie ne se reprend pas en ligne.';
   if(listeCamps.length < 2 || listeCamps.some(c => !admis.includes(c.id) || !EQ.includes(c.equipe) || (c.faction !== 'halden' && c.faction !== 'karsk')))
     return 'Cette partie a des camps ou des équipes que le jeu en ligne n’accepte pas sur cette carte.';
   const nbEmpl = emplacementsCarte(CARTE).length, vus = new Set();
@@ -15765,7 +15790,7 @@ function demarrerHote(S, liste, publics, reprise){
   brancherHote(S);
   S.on('depart', d => { if(enJeu) notifier('tous', d.pseudo + ' s’est déconnecté : son camp reste immobile ; il sera confié à l’ordinateur dans 2 minutes s’il ne revient pas.', 'alerte'); });
   S.on('retour', d => { if(enJeu) notifier('tous', d.pseudo + ' est de retour.', 'succes'); });
-  S.on('campConfie', d => { if(enJeu) notifier('tous', 'Le camp de ' + d.pseudo + ' (' + nomCamp(d.camp).toLowerCase() + ') est confié à l’ordinateur.', 'info'); });
+  S.on('campConfie', d => { if(enJeu) notifier('tous', 'Le camp de ' + d.pseudo + ' (' + nomCamp(d.camp) + ') est confié à l’ordinateur.', 'info'); });
   S.on('deconnecte', () => { enLigne.suspendu = true; });   // simulation suspendue jusqu'au retour de la connexion
   S.on('reconnecte', () => { enLigne.suspendu = false; enLigne.pasT = performance.now(); });
   S.on('fin', d => afficherInterruption(d && d.message || 'La connexion au serveur est perdue.'));
@@ -16098,7 +16123,7 @@ function demarrerInvite(S, debut){
   construireBandeauCamps();
   jouerMusique('calme');
   demarrerMinuteurReseau();
-  message(CARTE.nom + ' : partie en ligne. Vous jouez le camp ' + nomCamp(S.camp).toLowerCase() + ' (' + FACTIONS[camps[S.camp].faction].nom + ').', 'succes');
+  message(CARTE.nom + ' : partie en ligne. Vous jouez le camp ' + nomCamp(S.camp) + ' (' + FACTIONS[camps[S.camp].faction].nom + ').', 'succes');
   if(galeriesEnLigne) message(MESSAGE_GALERIES_EN_LIGNE, 'info');
   const mr = messageReglagesEnLigne(reglagesHote); if(mr) message(mr, 'info');
 }

@@ -9923,7 +9923,9 @@ function testerBatimentsIA(){
   const V = [], verdict = (nom, ok, detail) => V.push({nom, ok:!!ok, detail:ok ? undefined : detail});
   window.enregistrerVictoire = () => {};
   const etatAvant = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, onglet:ongletFab, ce:calculEnLigne};   // (ce : lot IA 7)
-  const originaux = {notifier:window.notifier, productionCentrale:window.productionCentrale, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite,
+  const originaux = {notifier:window.notifier, productionCentrale:window.productionCentrale, ligneEtatCalcul:window.ligneEtatCalcul, majBarreCalcul:window.majBarreCalcul,
+    suffixeCamp:window.suffixeCamp, verifierEliminations:window.verifierEliminations, problemeRepriseEnLigne:window.problemeRepriseEnLigne, demarrerInvite:window.demarrerInvite, demarrerHote:window.demarrerHote,
+    chargerScriptReseau:window.chargerScriptReseau, baseVisee:window.baseVisee, ouvrirDialogueAlliance:window.ouvrirDialogueAlliance, repartirCourant:window.repartirCourant, bilanElectricite:window.bilanElectricite,
     // (lot IA 2) fonctions mutées ou observées par la section 11 et la section 9
     generationServie:window.generationServie, avancerRecherche:window.avancerRecherche, commanderRecherche:window.commanderRecherche, empechementRecherche:window.empechementRecherche,
     crediterDestruction:window.crediterDestruction, sourcesDonnees:window.sourcesDonnees, tuer:window.tuer, majCalcul:window.majCalcul,
@@ -10037,12 +10039,12 @@ function testerBatimentsIA(){
       // Une seule centrale : 5 loin de l'eau ne couvre pas 8 (laboratoire et plus ancien centre seulement) ; 8 près
       // de l'eau couvre tout. L'emplacement choisi par l'ordre dépend de la carte : les deux cas sont prévus.
       const B1a = bilanElectricite('J'), vieuxCs = Math.min(cs[0].id, cs[1].id);
-      verdict('une seule centrale (' + pc + ') : ' + (pc >= 8 ? 'près de l’eau, elle suffit (8 utilisés sur 8)' : 'loin de l’eau, elle ne suffit pas : laboratoire et plus ancien centre en service, le plus récent à l’arrêt'),
+      verdict('une seule centrale (' + pc + ') : ' + (pc >= 8 ? 'près de l’eau, elle suffit (8 demandés sur 8)' : 'loin de l’eau, elle ne suffit pas : laboratoire et plus ancien centre en service, le plus récent à l’arrêt'),
         pc === 5 || pc === 8 ? (pc === 8 ? B1a.servis.size === 3 && B1a.arrets === 0 && B1a.debit === 2.5
           : B1a.servis.has(l1.id) && B1a.servis.has(vieuxCs) && B1a.servis.size === 2 && B1a.arrets === 1 && B1a.debit === 1.5) : false, B1a);
       const c1b = poserFini('centrale', 'J'), pc2 = pc + productionCentrale(c1b);
       const B1 = bilanElectricite('J');
-      verdict('deuxième centrale : laboratoire et deux centres, 8 utilisés sur ' + pc2 + ', tous en service, 2,5 données par seconde', B1.demande === 8 && B1.produit === pc2 && B1.servis.size === 3 && B1.arrets === 0 && B1.debit === 2.5, B1);
+      verdict('deuxième centrale : laboratoire et deux centres, 8 demandés sur ' + pc2 + ', tous en service, 2,5 données par seconde', B1.demande === 8 && B1.produit === pc2 && B1.servis.size === 3 && B1.arrets === 0 && B1.debit === 2.5, B1);
       verdict('électricité près de l’eau : +5, +8 avec une case d’eau à 3 cases, +5 à 4 cases (eau posée pour l’essai)', ctrlEau() === true);
       { // Sur la carte elle-même : un emplacement près de l'eau, s'il y en a, donne 8 ; un autre, 5.
         let pres = null, sec = null;
@@ -10138,6 +10140,25 @@ function testerBatimentsIA(){
         finally { window[nomFn] = originaux[nomFn]; }
         const temoinApres = ctrl();
         verdict('mutation « ' + nom + ' » : le contrôle échoue, témoin intact avant et après', temoinAvant === true && pendant === false && temoinApres === true, {temoinAvant, pendant, temoinApres}); };
+      // Phase B (18 décembre 2026, décision du propriétaire) : « demandés » au lieu de « utilisés » (le nombre est la
+      // demande) ; la parenthèse de l'eau raccourcie en « (+3 eau) » pour que la ligne tienne dans la fiche à 1280 × 800.
+      const ctrlMotCentrale = () => { const c = ents.find(e => e.est === 'batiment' && !e.mort && !e.enCours && e.camp === 'J' && e.def.calcul && e.def.calcul.genre === 'centrale');
+        if(!c) return false; const X = c.def.calcul, p = productionCentrale(c), t = ligneEtatCalcul(c, true); ctrlMotCentrale.r = t;
+        return t === 'Produit ' + p + (p > X.production ? ' (+' + X.bonusEau + ' eau)' : '') + ' · demandés : ' + bilanElectricite('J').demande && !/utilisé/.test(t); };
+      const ctrlInfobulle = () => { const e = el('hElec'); if(!e) return false; majBarreCalcul(camps.J); ctrlInfobulle.r = e.title; return / demandée sur \d+ produite/.test(e.title) && !/utilisée/.test(e.title); };
+      verdict('fiche de la centrale et infobulle de la barre (phase B) : « demandés » / « demandée », plus « utilisés »', ctrlMotCentrale() === true && ctrlInfobulle() === true, [ctrlMotCentrale.r, ctrlInfobulle.r]);
+      mut('ancien mot « utilisés » (fiche)', 'ligneEtatCalcul', [["' · demandés : '", "' · utilisés : '"]], ctrlMotCentrale);
+      mut('ancien mot « utilisée » (infobulle)', 'majBarreCalcul', [["' demandée sur '", "' utilisée sur '"]], ctrlInfobulle);
+      // Phase B (18 décembre 2026, décision du propriétaire) : « camp Bleu », avec la majuscule, dans tous les messages.
+      const FN_CAMP = ['capturerExtracteur', 'suffixeCamp', 'ouvrirDialogueAlliance', 'baseVisee', 'verifierEliminations', 'chargerScriptReseau', 'problemeRepriseEnLigne', 'demarrerHote', 'demarrerInvite'];
+      const ctrlNomCamp = () => { const mal = FN_CAMP.filter(n => typeof window[n] !== 'function' || /nomCamp\([^)]*\)\.toLowerCase\(\)|camp (bleu|rouge|vert|jaune)\b/.test(String(window[n])));
+        const cj = campJoueur; campJoueur = 'J'; let suf; try { suf = suffixeCamp({camp:'I'}); } finally { campJoueur = cj; }
+        ctrlNomCamp.r = {mal, suf}; return !mal.length && (MISSION || !couleurCamp('I') || suf === ' (ennemi, ' + nomCamp('I') + ')') && /^[A-ZÀ-Ý]/.test(nomCamp('I')); };
+      verdict('nom du camp (phase B) : « camp Bleu » partout, plus de nom de camp en minuscule dans les messages', ctrlNomCamp() === true, ctrlNomCamp.r);
+      mut('nom de camp en minuscule (pompe prise)', 'capturerExtracteur', [["nomCamp(camp) + ').'", "nomCamp(camp).toLowerCase() + ').'"]], ctrlNomCamp);
+      { const riches = Object.keys(CARTES).filter(k => /riche/i.test(CARTES[k].description || ''));
+        verdict('descriptions des cartes (phase B) : plus de « champs riches » (tous les champs valent 10 000 depuis la v60)', !riches.length && Object.keys(CARTES).length >= 7, riches); }
+      mut('nom de camp en minuscule (fiche)', 'suffixeCamp', [["', ' + nomCamp(e.camp)", "', ' + nomCamp(e.camp).toLowerCase()"]], ctrlNomCamp);
       mut('bonus de l’eau retiré', 'productionCentrale', b => b.def.calcul.production, ctrlEau);
       mut('ordre des coupures inversé', 'repartirCourant', [["k.genre === 'laboratoire' ? 0 : 1", "k.genre === 'laboratoire' ? 1 : 0"]], ctrlOrdre);
       mut('règle du laboratoire retirée', 'repartirCourant', [["if(k.genre === 'centre' && !labo) continue;", ""]], ctrlLabo);
@@ -10695,6 +10716,34 @@ function testerBatimentsIA(){
             voir(rad); const rb = attP('J', lJ, 'brouillage', rad), z3 = zI(), n3 = radarsActifs('I'); if(I.brouille) I.brouille.reste = 0.04; avancer(0.1); const z4 = zI(), n4 = radarsActifs('I');
             verdict('satellites (brouillard coché) : lanceur à l’arrêt, ses deux satellites ne montrent plus rien, puis de nouveau à la fin ; camp brouillé : satellites et radars aveugles, puis de nouveau en service',
               z0 === 2 && ra.ok === true && z1 === 0 && z2 === 2 && rb.ok === true && z3 === 0 && n3 === 0 && z4 === 2 && n4 === 1 && !I.brouille, {z0, ra, z1, z2, rb, z3, n3, z4, n4});
+            // Phase B (18 décembre 2026, décision du propriétaire : « pas de trahison ») : le souvenir d'un bâtiment
+            // détruit hors de vue répond comme un bâtiment caché encore debout (même message en visée, même curseur).
+            { ecl.x = lJ.x; ecl.y = lJ.y + 40;   // l'éclaireur rentre : plus rien de J ne voit la base de I
+              const vieux = pose('caserne', 'I'), cache = pose('usine', 'I'), Mq = memoireVue[q] || (memoireVue[q] = {});
+              Mq[vieux.id] = souvenirDe(vieux); Mq[cache.id] = souvenirDe(cache);
+              vieux.mort = true; ents.splice(ents.indexOf(vieux), 1);
+              const oE = entiteSousEcran, oM = message, oP = R3D.pick, oMode = mode, oSel = selection, vus = [];
+              const fantome = () => { calculerVueLocale(); return fantomeLocal(vieux.id); };
+              const viser = (cible, f) => { entiteSousEcran = () => cible; vus.length = 0; pret('J'); mode = {type:'modele', id:lJ.id, cle:'blackout', defense:false};
+                (f || viserModeleVers)(0, 0); return vus.length ? vus[vus.length - 1] : null; };
+              try {
+                message = t => { vus.push(t); };
+                const F = fantome(), fPoint = F ? fantomeLocal(null, vieux.x, vieux.y) : null, fCache = fantomeLocal(cache.id), fCacheP = fantomeLocal(null, cache.x, cache.y);
+                const mF = viser(F), mC = viser(cache), modeF = mode;
+                const cF = (mode = {type:'modele', id:lJ.id, cle:'blackout', defense:false}, cleCurseur(F)), cC = cleCurseur(cache);
+                const arme = unite('operateur', 'J', lJ.x + 40, lJ.y, true); mode = null; selectionner([arme]);
+                const sF = cleCurseur(F), sC = cleCurseur(cache);
+                R3D.pick = () => vieux.id; entiteSousEcran = oE; const pk = entiteSousEcran(0, 0, true), pkSel = entiteSousEcran(0, 0, true, true);
+                verdict('brouillard (phase B, « pas de trahison ») : viser le souvenir d’un bâtiment détruit hors de vue répond « hors de vue », comme un bâtiment caché encore debout, et le curseur est le même (visée de modèle et sélection armée) ; le lancer de rayon rend ce souvenir au curseur et au clic droit, jamais à la sélection',
+                  !!F && fPoint === F && fCache === null && fCacheP === null && mF === MOTIF_CIBLE_HORS_VUE && mC === MOTIF_CIBLE_HORS_VUE && !!modeF && cF === cC && sF === sC
+                  && pk === F && !estFantome(pkSel), {F:!!F, fPoint:fPoint === F, fCache, mF, mC, cF, cC, sF, sC, pk:pk && pk.id, pkSel:pkSel && pkSel.id});
+                const fm = fonctionModifiee('viserModeleVers', [["if(estFantome(c) && !mode.defense){ message(MOTIF_CIBLE_HORS_VUE, 'alerte'); return; }", '']]);
+                const mMut = viser(fantome(), fm);
+                R3D.pick = () => vieux.id; entiteSousEcran = oE; entiteSousEcran = fonctionModifiee('entiteSousEcran', [["if(!selection && (!e || e.mort)){ const f = fantomeLocal(id); if(f) return f; }", '']]);
+                const pkMut = entiteSousEcran(0, 0, true);
+                verdict('brouillard (phase B) : les deux mutations sont vues (visée sans la règle du souvenir : « Visez un bâtiment ennemi » ; lancer de rayon sans elle : pas de souvenir sous le curseur)',
+                  mMut === MOTIF_CIBLE_ENNEMIE && !estFantome(pkMut), {mMut, pkMut:pkMut && pkMut.id});
+              } finally { entiteSousEcran = oE; message = oM; R3D.pick = oP; mode = oMode; selectionner(oSel); delete Mq[vieux.id]; delete Mq[cache.id]; vueLocaleCourante = null; } }
           } finally { optionBrouillard = false; } }
         // Parade physique : plus de laboratoire à l'attaquant, tous ses effets cessent.
         { const S = scene(3, null), lJ = S.lJ, I = camps.I, cas = pose('caserne', 'I'), bk = pose('bunker', 'I'), us = pose('usine', 'I'), rad = pose('radar', 'I');
@@ -11417,7 +11466,7 @@ function testerBatimentsIA(){
     // finally, qui remet option, brouillard, galeries, mode réseau, notifier, productionCentrale et les fonctions mutées.
     { const a14 = {opt:optionCalcul, brou:optionBrouillard, gal:optionGaleries, mr:modeReseau, notifier:window.notifier, prodC:window.productionCentrale};
       const o14 = {};
-      for(const k of ['delegueActif', 'librePourDelegue', 'lacherDelegues', 'delegueDefense', 'ennemisVusDelegue', 'delegueLogistique', 'delegueTactique', 'delegueCarte', 'commanderDelegue', 'zonesDelegue']) o14[k] = window[k];
+      for(const k of ['delegueActif', 'librePourDelegue', 'lacherDelegues', 'delegueDefense', 'ennemisVusDelegue', 'delegueLogistique', 'delegueTactique', 'delegueCarte', 'commanderDelegue', 'zonesDelegue', 'analyserUltra']) o14[k] = window[k];
       optionCalcul = true; optionBrouillard = false; optionGaleries = false;
       const prod = {J:20, I:20}, vus = []; let ecoute = false;
       const ecouter = f => { vus.length = 0; ecoute = true; try { return f(); } finally { ecoute = false; } };
@@ -11563,7 +11612,7 @@ function testerBatimentsIA(){
           const i = effets.indexOf(z); if(i >= 0) effets.splice(i, 1);
           avancer(8); const m2 = mq(L), retour = Math.hypot(L.x - O.x, L.y - O.y);
           verdict('lot IA 5, tactique : une unité sans ordre dans la zone annoncée d’une frappe ennemie en sort par le plus court (hors du cercle et de la portée réelle des impacts, à moins de 260 px du centre ; rien sans le délégué) ; une unité en route sur ordre du joueur n’est pas détournée ; la zone levée, elle revient à sa place',
-            t0 === null && m1 === 'esquive' && o1 === 'aller' && hors > 115 && hors < 260 && j1 && m2 === null && retour < 45, {t0, m1, o1, hors, j1, m2, retour, O, P0}); }
+            t0 === null && m1 === 'esquive' && o1 === 'aller' && hors > 115 && hors < 200 && j1 && m2 === null && retour < 45, {t0, m1, o1, hors, j1, m2, retour, O, P0}); }
         { const S = scene(2, ['tactique']), us = pose('usine', 'J');
           const L = unite('lynx', 'J', pt(us, -350, 0)), op = unite('operateur', 'J', pt(us, -350, 80)), A = unite('atelier', 'J', pt(us, -350, -600)); avancer(0.5);
           const P0 = {x:L.x, y:L.y}; L.pv = L.pvMax*0.2; op.pv = op.pvMax*0.2; avancer(0.6);
@@ -11727,7 +11776,11 @@ function testerBatimentsIA(){
           mut('brouillard ignoré par les délégués', 'ennemisVusDelegue', [['if(V && !entiteVue(V, e)) continue;', '']], ctrlVu);
           mut('collecteur qui ne reprend pas sa récolte', 'delegueLogistique', [['delete c.delegue; c.ordre = R && (!n || n.reste > 0) ? R : null; c.chemin = null;', 'delete c.delegue; c.ordre = null; c.chemin = null;']], ctrlReprise);
           mut('blessé qui ne revient pas à 80 %', 'delegueTactique', [['if(u.pv >= u.pvMax*DELEGUE.reprisePv || temps - m.t > DELEGUE.repliMax) renvoyerDelegue(u);', 'if(temps - m.t > DELEGUE.repliMax) renvoyerDelegue(u);']], ctrlRetour80);
-          mut('zone d’esquive sans la portée réelle des impacts', 'zonesDelegue', [['r:f.r + (debord[f.pouvoir] || 80) + 15', 'r:f.r']], ctrlZone);
+          mut('zone d’esquive sans la portée réelle des impacts', 'zonesDelegue', [['r:f.r + (f.pouvoir in debord ? debord[f.pouvoir] : 80) + 15', 'r:f.r']], ctrlZone);
+          // Phase B (18 décembre 2026) : débord 0 de la Frappe lu comme « rien » (|| 80) : zone trop large de 80 px.
+          verdict('zones d’esquive (phase B) : Frappe au rayon + 15, Essaim + 50, Marteau + 80, marqueur sans débord connu (galerie) + 80, pour le délégué comme pour Ultra', ctrlDebordFrappe() === true, ctrlDebordFrappe.r);
+          mut('débord 0 de la Frappe lu comme « rien » (délégué)', 'zonesDelegue', [['(f.pouvoir in debord ? debord[f.pouvoir] : 80)', '(debord[f.pouvoir] || 80)']], ctrlDebordFrappe);
+          mut('débord 0 de la Frappe lu comme « rien » (Ultra)', 'analyserUltra', [['(f.pouvoir in debord ? debord[f.pouvoir] : 80)', '(debord[f.pouvoir] || 80)']], ctrlDebordFrappe);
           mut('alerte d’approche sans pause', 'delegueCarte', [['&& temps >= K.alerteT', '']], ctrlPause);
           mut('repère gardé sur une position revue', 'delegueCarte', [[' && !pointVu(V, r.x, r.y, 0)', '']], ctrlRepere);
           mut('décocher garde les marques', 'commanderDelegue', [['if(u.delegue && u.delegue.de === cle) delete u.delegue; ', '']], ctrlDecocher); }
@@ -11752,6 +11805,10 @@ function testerBatimentsIA(){
         delegueLogistique('J', [c], []); return c.ordre === R && !c.delegue; }
       function ctrlRetour80(){ scene(2, ['tactique']); const L = unite('lynx', 'J', pt(qgDe('J'), -300, 0)); ordreDelegue(L, 'tactique', 'repli', {type:'aller', x:L.x + 200, y:L.y}); L.delegue.x += 300;
         L.pv = L.pvMax*0.85; delegueTactique('J', [L]); return mq(L) === 'retour'; }
+      function ctrlDebordFrappe(){ scene(2, ['tactique']); effets.length = 0;
+        for(const [p, r] of [['frappe', 70], ['essaim', 180], ['marteau', 220], ['galerie', 50]]) effet('marqueur', {x:500, y:500, camp:'I', r, duree:30, pouvoir:p});
+        const zD = zonesDelegue('J').map(z => z.r).join(','), zU = analyserUltra('J', etatUltra('J'), ents.filter(e => e.est === 'batiment' && !e.mort), ents.filter(e => e.est === 'unite' && !e.mort)).zones.filter(z => z.x === 500).map(z => z.r).join(',');
+        effets.length = 0; ctrlDebordFrappe.r = {zD, zU}; return zD === '85,245,315,145' && zU === zD; }
       function ctrlZone(){ scene(2, ['tactique']); const L = unite('lynx', 'J', pt(qgDe('J'), -300, 0)), r = 60;
         effet('marqueur', {x:L.x + r + 40, y:L.y, camp:'I', r, duree:30, pouvoir:'marteau'}); delegueTactique('J', [L]); return mq(L) === 'esquive'; }
       function ctrlPause(){ const S = sceneCarte(), t0 = Math.ceil(temps/2)*2 + 10;

@@ -107,7 +107,7 @@ CARTES.portCalmes = {
 CARTES.gorgesVarseche = {
   id: 'gorgesVarseche',
   nom: 'Gorges de Varsèche',
-  description: 'Plateau désertique coupé par un canyon : trois cols à tenir, les champs riches au passage du centre.',
+  description: 'Plateau désertique coupé par un canyon : trois cols à tenir, des champs au passage du centre.',
   graine: 41207,
   ambiance: 'midi',
   cote: null,
@@ -268,7 +268,7 @@ CARTES.capMorvent = {
 CARTES.valBrunelles = {
   id: 'valBrunelles',
   nom: 'Val des Brunelles',
-  description: 'Vallée boisée au crépuscule : des allées entre les bois mènent à la clairière du prieuré et à ses champs riches.',
+  description: 'Vallée boisée au crépuscule : des allées entre les bois mènent à la clairière du prieuré et à ses champs.',
   graine: 74453,
   ambiance: 'crepuscule',
   cote: null,
@@ -320,7 +320,7 @@ CARTES.valBrunelles = {
 CARTES.couronneVarenne = {
   id: 'couronneVarenne',
   nom: 'Couronne de Varenne',
-  description: 'Grande carte à huit bases en couronne autour d’une ville ; les champs riches sont en ville. En ligne : quatre joueurs au plus, huit camps.',
+  description: 'Grande carte à huit bases en couronne autour d’une ville et de ses champs. En ligne : quatre joueurs au plus, huit camps.',
   taille: { cols: 140, lignes: 98 },   // les autres cartes font 80 × 56
   graine: 80825,
   ambiance: 'midi',
