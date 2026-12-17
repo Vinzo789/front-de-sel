@@ -3200,7 +3200,8 @@ function testerGaleries(quoi, numero){
     optionGaleries = true;
     if(quoi === 'ordinateur') essaisOrdinateur();
     else if(quoi === 'parties') essaisParties();
-    else essaisRegles();
+    else if(quoi === 'reglage') essaisReglageIA();
+    else { essaisRegles(); essaisReglageIA(); }
   } catch(err){
     V('exécution de l’essai', false, 'ERREUR t=' + (typeof temps === 'number' ? temps.toFixed(2) : '?') + ' ' + err.message + ' | ' + String(err.stack || '').split('\n').slice(1, 3).join(' | '));
   } finally {
@@ -3986,13 +3987,24 @@ function testerGaleries(quoi, numero){
   // (Ultra Halden) : aucune, sa galerie n'est jamais finie et tirée avant la fin. 3e partie : aucune, Difficile Halden
   // ne bâtit sa galerie dans aucune des 20 parties, et Karsk ne tire que dans une. Ces deux échecs viennent du
   // comportement de l'ordinateur (réglage à décider avec le propriétaire), pas des graines : laissés tels quels.
+  // Réglage du 17 décembre 2026 (décision « Régler » : LOURD_IA.legersAvant, IA_GALERIE.difficile surplus et
+  // tauxAuPrix, IA_GALERIE.ultra.avantAeroport). 3e partie (DH-DK, graines 1 à 20, tirs légers) : Port-Calmes, Halden
+  // bâtit et tire dans 19 parties, Karsk dans 20, contre-tir dans 2 ; Gorges, Halden 17, Karsk 11, contre-tir dans 7.
+  // Sur Port-Calmes, la graine 24 est l'une des rares sans galerie de Halden (armée en retard, aéroport détruit vers
+  // 540 s), donc sans galerie par hasard (5 graines sur 50) ; sur Gorges elle montrait tout sauf le contre-tir.
+  // Rechoisie : 57, qui montre tout (contre-tir compris) sur les deux cartes (graines essayées sur les deux : 13, 17,
+  // 23, 53, 57, 65, 77, 80 ; 57, 65 et 77 conviennent aux deux). 1re partie : graine 10 inchangée, toujours conforme.
+  // 2e partie (Ultra Halden, graine 11) gardée et toujours en échec : Port-Calmes, galerie posée à 503 s (680 s avant),
+  // un missile commandé à 675 s, partie gagnée à 715 s avant le tir (missile de 120 s) ; Gorges, aucune galerie (Ultra
+  // ne domine jamais, galerie au plan après 600 s seulement). Ultra Halden ne tire que dans 3 parties sur 20
+  // (Port-Calmes) et 0 sur 20 (Gorges) : ce n'est pas un hasard de graine.
   function essaisParties(){
     const parties = [
       {nom:'Difficile (J, Karsk) contre Normale (I, Halden)', graine:10, sujets:['J'], riposte:'ripostePouvoir',
        liste:[{id:'J', faction:'karsk', equipe:'A', niveau:'difficile'}, {id:'I', faction:'halden', equipe:'B', niveau:'normal'}]},
       {nom:'Ultra (J, Halden) contre Difficile (I, Karsk)', graine:11, sujets:['J'], riposte:null,
        liste:[{id:'J', faction:'halden', equipe:'A', niveau:'ultra'}, {id:'I', faction:'karsk', equipe:'B', niveau:'difficile'}]},
-      {nom:'Difficile (J, Halden) contre Difficile (I, Karsk)', graine:24, sujets:['J', 'I'], riposte:'contreTir',
+      {nom:'Difficile (J, Halden) contre Difficile (I, Karsk)', graine:57, sujets:['J', 'I'], riposte:'contreTir',
        liste:[{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'difficile'}]},
     ];
     // Défense antimissile. Étape 4 (19 novembre 2026) : l'ordinateur bâtissait sa Batterie Parasol avant sa propre
@@ -4030,6 +4042,127 @@ function testerGaleries(quoi, numero){
         r.msParPas <= 2*sans.msParPas + 0.05, {cochee:r.msParPas + ' ms (partie finie à ' + r.temps + ' s)', decochee:sans.msParPas + ' ms (partie finie à ' + sans.temps + ' s)',
           calculPartieCochee:calcul + ' ms', resume:r.resume});
     }
+  }
+
+  // ----------------------------------------------------------------- réglage de l'ordinateur (17 décembre 2026)
+  // Décision du propriétaire « Régler » : l'ordinateur bâtit sa galerie plus tôt et s'en sert. Scènes à appels directs
+  // (ordinateurs arrêtés) sur les quatre changements : un léger avant tout lourd (LOURD_IA.legersAvant, compteur
+  // legersTires), épargne de Difficile (IA_GALERIE.difficile surplus, tauxAuPrix), plan d'Ultra
+  // (IA_GALERIE.ultra.avantAeroport). Chaque verdict a sa mutation, faite dans la page le temps d'un appel (fonction
+  // enveloppée ou réglage changé, remis ensuite) : le même critère doit alors échouer.
+  function essaisReglageIA(){
+    const bats = id => ents.filter(e => e.camp === id && e.est === 'batiment' && !e.mort);
+    const niveau = (id, n) => { confierAOrdinateur(id, n); etatIA(id).active = false; };
+    const poser = (type, id) => { const p = trouverEmplacement(type, qg(id)); return p ? creerBatiment(type, id, p.c, p.r, true) : null; };
+    const avecFonction = (nom, f, fn) => { const o = window[nom]; window[nom] = f(o); try { return fn(); } finally { window[nom] = o; } };
+    const avecReglage = (objet, cle, val, fn) => { const a = Object.prototype.hasOwnProperty.call(objet, cle), o = objet[cle]; objet[cle] = val; try { return fn(); } finally { if(a) objet[cle] = o; else delete objet[cle]; } };
+    // Enveloppe qui fait comme si la galerie avait déjà tiré 99 légers (garde legersAvant ôtée), le temps de l'appel.
+    const sansGarde = o => function(C){ const M = memoireGalerieIA(C.id), s = M.legersTires; M.legersTires = 99;
+      try { return o.apply(this, arguments); } finally { if(s === undefined) delete M.legersTires; else M.legersTires = s; } };
+
+    // 1. Un léger avant tout lourd : galerie neuve (aucun tir) à 700 s, Parasol adverse sans Zénith, réserves 5 000.
+    const premier = (id, n, ennemi) => {
+      scene(); temps = 700; niveau(id, n);
+      const g = poserGalerie(id); poser('parasol', ennemi); camps[id].reserves = 5000;
+      const M = memoireGalerieIA(id), G = g.def.galerie;
+      const ep = projetLourdIA(camps[id], bats(id), [], 0), a = ep === 0 && !M.projetLourd;
+      let r0 = camps[id].reserves; fabriquerMissileIA(camps[id], bats(id), 0);
+      const b = {fab:g.gal.fab, fabLourd:g.gal.fabLourd, paye:r0 - camps[id].reserves};
+      g.gal.fab = 0; g.gal.stock = 0; M.legersTires = 1;
+      r0 = camps[id].reserves; fabriquerMissileIA(camps[id], bats(id), 0);
+      const c = {fabLourd:g.gal.fabLourd, paye:r0 - camps[id].reserves};
+      return {sansProjet:a, avant:b, apres:c, ok:a && b.fab === 1 && b.fabLourd === 0 && b.paye === G.coutMissile && c.fabLourd === 1 && c.paye === G.lourd.cout};
+    };
+    const pD = premier('I', 'difficile', 'J'), pU = premier('J', 'ultra', 'I');
+    V('réglage du 17 décembre : galerie neuve après 480 s, Parasol adverse sans Zénith : Difficile (Terrier) et Ultra (Aiguille) n’ouvrent aucun projet lourd et commandent d’abord un léger (220 / 400) ; après un tir léger, le lourd (800 / 900)',
+      pD.ok && pU.ok, {difficile:pD, ultra:pU});
+    const m1 = avecFonction('lourdVouluIA', sansGarde, () => premier('I', 'difficile', 'J'));
+    const m2 = avecFonction('projetLourdIA', sansGarde, () => premier('I', 'difficile', 'J'));
+    V('réglage du 17 décembre, mutations : garde du lourd ôtée (lourdVouluIA), garde du projet ôtée (projetLourdIA) : le critère échoue',
+      !m1.ok && !m2.ok, {lourdVoulu:m1, projet:m2});
+
+    // 1 bis. Sauvegarde d'avant le réglage : projet lourd ouvert, aucun tir compté. Le projet est fermé, le léger commandé.
+    const ancien = () => {
+      scene(); temps = 700; niveau('I', 'difficile');
+      const gI = poserGalerie('I'); poser('parasol', 'J'); camps.I.reserves = 600;
+      const M = memoireGalerieIA('I'); M.projetLourd = {t0:temps - 10, ep:0};
+      projetLourdIA(camps.I, bats('I'), [], 0); const ferme = M.projetLourd === null;
+      const r0 = camps.I.reserves; fabriquerMissileIA(camps.I, bats('I'), 0);
+      return {ferme, fab:gI.gal.fab, paye:r0 - camps.I.reserves, ok:ferme && gI.gal.fab === 1 && r0 - camps.I.reserves === gI.def.galerie.coutMissile};
+    };
+    const a0 = ancien();
+    const a1 = avecFonction('projetLourdIA', o => function(C){ const M = memoireGalerieIA(C.id), p = M.projetLourd; const r = o.apply(this, arguments); M.projetLourd = p; return r; }, ancien);
+    V('réglage du 17 décembre : projet lourd ouvert avant le réglage (sauvegarde), sans tir léger : projet fermé, un léger commandé (220) ; mutation (projet laissé ouvert) : le critère échoue',
+      a0.ok && !a1.ok, {normal:a0, mutation:a1});
+
+    // 2. Compteur legersTires : un tir ordinaire compte 1, un tir lourd ne compte pas ; un contre-tir compte 1.
+    const compteur = () => {
+      scene(); niveau('I', 'difficile');
+      const gI = poserGalerie('I'), M = memoireGalerieIA('I');
+      gI.gal.stock = gI.def.galerie.lanceurs; gI.gal.fab = 0; M.rechercheT = 0;
+      tirGalerieIA('I', bats('I'));
+      const leger = {legersTires:M.legersTires, tirs:M.journal.filter(l => l.quoi === 'tir').length};
+      jusqua(() => gI.gal.t0 === null && gI.galT == null, 40);
+      gI.gal.stock = 0; gI.gal.fab = 0; gI.gal.lourd = 1; M.rechercheT = 0;
+      tirGalerieIA('I', bats('I'));
+      const lourd = {legersTires:M.legersTires, tirsLourds:M.journal.filter(l => l.quoi === 'tirLourd').length};
+      return {leger, lourd, ok:leger.legersTires === 1 && leger.tirs === 1 && lourd.legersTires === 1 && lourd.tirsLourds === 1};
+    };
+    const contre = () => {
+      scene(); niveau('I', 'difficile');
+      const gI = poserGalerie('I'), gJ = poserGalerie('J'), M = memoireGalerieIA('I');
+      gI.gal.stock = gI.def.galerie.lanceurs; gI.gal.fab = 0; gJ.gal.stock = 1; gJ.gal.fab = 0;
+      const ordre = executerOrdre('J', {type:'tirGalerie', id:gJ.id, x:qg('I').x, y:qg('I').y}).ok;
+      let fait = false;
+      for(let k = 0; k < 20 && !fait; k++){ miseAJour(DT); fait = contreTirGalerieIA('I', bats('I'), galeriesOuvertesHostiles('I'), reglagesGalerieIA('I')); }
+      return {ordre, fait, legersTires:M.legersTires, ok:ordre && fait && M.legersTires === 1};
+    };
+    const c0 = compteur(), k0 = contre();
+    V('réglage du 17 décembre : compteur des tirs légers (legersTires) : tir ordinaire 1, tir lourd non compté, contre-tir 1',
+      c0.ok && k0.ok, {tirs:c0, contreTir:k0});
+    const c1 = avecFonction('ouvrirGalerie', o => function(b){ const r = o.apply(this, arguments); if(r){ const M = memoireGalerieIA(b.camp); M.legersTires = (M.legersTires || 0) + 1; } return r; }, compteur);
+    const k1 = avecFonction('contreTirGalerieIA', o => function(id){ const M = memoireGalerieIA(id), s = M.legersTires; const r = o.apply(this, arguments); if(s === undefined) delete M.legersTires; else M.legersTires = s; return r; }, contre);
+    V('réglage du 17 décembre, mutations : tout tir compté (lourd compris), contre-tir non compté : le critère échoue', !c1.ok && !k1.ok, {toutCompte:c1, contreNonCompte:k1});
+
+    // 3. Épargne de la galerie, Difficile (Normale inchangée) : [première réflexion, 2 s plus tard].
+    //    Taux au prix (Aiguille 1 200 : 7,2 par s ; Terrier 1 000 : 6), épargne complète quand les réserves dépassent
+    //    déjà le prix (argent qui dort) ; en difficulté (char ennemi près du QG), rien n'est retenu, comme avant.
+    const epargne = (id, n, reserves, menace, ep0) => {
+      scene(); niveau(id, n); camps[id].reserves = reserves;
+      const M = memoireGalerieIA(id), cout = BATIMENTS[typeGal(id)].cout;
+      if(ep0 != null) M.epargne = ep0;
+      if(menace) unite('ours', id === 'I' ? 'J' : 'I', qg(id).x + 150, qg(id).y);
+      const a = epargneGalerieIA(camps[id], [], bats(id), 0, cout);
+      temps += 2; const b = epargneGalerieIA(camps[id], [], bats(id), 0, cout);
+      return [r2(a), r2(b)];
+    };
+    const mesures = () => ({auPrixH:epargne('J', 'difficile', 1100), auPrixK:epargne('I', 'difficile', 900), normaleH:epargne('J', 'normal', 1100),
+      surplusD:epargne('J', 'difficile', 20000), surplusN:epargne('J', 'normal', 20000), gardeD:epargne('J', 'difficile', 1100, true, 500), gardeN:epargne('J', 'normal', 1100, true, 500)});
+    const critere = m => m.auPrixH.join() === '0,14.4' && m.auPrixK.join() === '0,12' && m.normaleH.join() === '0,12' && m.surplusD.join() === '1200,1200' && m.surplusN.join() === '0,12'
+      && m.gardeD.join() === '0,0' && m.gardeN.join() === '0,0';
+    const e0 = mesures();
+    V('réglage du 17 décembre : épargne de la galerie de Difficile au prix (Aiguille 14,4 en 2 s, Terrier 12), complète quand les réserves dépassent le prix, rien retenu en difficulté ; Normale inchangée (12 en 2 s, rien d’un coup, rien en difficulté)',
+      critere(e0), e0);
+    const D = IA_GALERIE.difficile;
+    const e1 = avecReglage(D, 'tauxAuPrix', undefined, mesures), e2 = avecReglage(D, 'surplus', false, mesures);
+    V('réglage du 17 décembre, mutations (tauxAuPrix, surplus ôtés tour à tour de IA_GALERIE.difficile) : le critère échoue à chaque fois',
+      !critere(e1) && !critere(e2), {sansTauxAuPrix:e1, sansSurplus:e2});
+
+    // 4. Ultra : galerie juste AVANT l'aéroport dans son plan (avantAeroport) quand elle y entre (armée qui domine) ;
+    //    jamais avec une armée en retard ; Difficile : toujours après l'aéroport (et la batterie qui le suit).
+    const plan = (id, n, retard) => {
+      scene(); niveau(id, n); temps = 300; camps[id].reserves = 500;
+      const U = n === 'ultra';
+      if(U){ const S = etatUltra(id); S.domine = true; S.analyse = {plusForte:retard ? 5000 : 0}; S.monArmee = 1000; }
+      const p = ['caserne', 'usine', 'aeroport', 'batterie', 'caserne']; ajouterGalerieAuPlan(id, faction(id), p, U);
+      return p.join('>');
+    };
+    const mesU = () => ({ultra:plan('J', 'ultra'), retard:plan('J', 'ultra', true), difficile:plan('J', 'difficile')});
+    const okU = u => u.ultra === 'caserne>usine>aiguille>aeroport>batterie>caserne' && u.retard === 'caserne>usine>aeroport>batterie>caserne'
+      && u.difficile === 'caserne>usine>aeroport>batterie>aiguille>caserne';
+    const u0 = mesU(), u1 = avecReglage(IA_GALERIE.ultra, 'avantAeroport', false, mesU);
+    V('réglage du 17 décembre : Ultra met sa galerie juste avant l’aéroport (armée qui domine), jamais avec une armée en retard ; Difficile après l’aéroport et la batterie ; mutation (avantAeroport ôté) : le critère échoue',
+      okU(u0) && !okU(u1), {reglage:u0, mutation:u1});
   }
 
   // ----------------------------------------------------------------- ordinateurs
@@ -5015,10 +5148,12 @@ function testerDefense(quoi, numero){
     const batsDe = id => ents.filter(e => e.camp === id && e.est === 'batiment' && !e.mort);
     // 1. Commande du lourd (fabriquerMissileIA) : I (Karsk) face à J, qui a une Parasol terminée et pas de Zénith.
     // (25 novembre 2026 : aucun lourd avant LOURD_IA.apres s de jeu ; les cas d'origine sont posés à 700 s.)
+    // (17 décembre 2026 : aucun lourd ni projet avant LOURD_IA.legersAvant tirs légers ; ces scènes posent une galerie
+    // qui a déjà tiré un léger, memoireGalerieIA('I').legersTires = 1. Mise en place seulement : attentes inchangées.)
     const essaiCommande = (niveau, reserves, avecParasol, t) => {
       scene(); temps = t == null ? 700 : t;
       confierAOrdinateur('I', niveau); etatIA('I').active = false;
-      const gI = poser('terrier', 'I');
+      const gI = poser('terrier', 'I'); memoireGalerieIA('I').legersTires = 1;
       if(avecParasol) poser('parasol', 'J');
       camps.I.reserves = reserves;
       const r0 = camps.I.reserves;
@@ -5036,7 +5171,7 @@ function testerDefense(quoi, numero){
       const projet = niveau => {
         scene(); temps = 700;
         confierAOrdinateur('I', niveau); etatIA('I').active = false;
-        const gI = poser('terrier', 'I'); poser('parasol', 'J');
+        const gI = poser('terrier', 'I'); poser('parasol', 'J'); memoireGalerieIA('I').legersTires = 1;
         camps.I.reserves = 600;
         const M = memoireGalerieIA('I');
         const ep0 = projetLourdIA(camps.I, batsDe('I'), [], 0), ouvert = !!M.projetLourd;
@@ -5052,7 +5187,7 @@ function testerDefense(quoi, numero){
         pD.ouvert && pD.sansLeger && pD.ep0 === 0 && pD.ep1 === 16 && pD.commande && pU.ouvert && pU.sansLeger && pU.commande && !pN.ouvert && !pN.sansLeger && !pN.commande, {pD, pU, pN});
       scene(); temps = 700;
       confierAOrdinateur('I', 'difficile'); etatIA('I').active = false;
-      const gI = poser('terrier', 'I'); poser('parasol', 'J');
+      const gI = poser('terrier', 'I'); poser('parasol', 'J'); memoireGalerieIA('I').legersTires = 1;
       camps.I.reserves = 600;
       const M = memoireGalerieIA('I');
       projetLourdIA(camps.I, batsDe('I'), [], 0);
@@ -8810,6 +8945,27 @@ function essaiRefusSauvegarde(){
       const campI = x => { const C = campsDeTable(x); return C.I && C.I.$ != null ? x.etat[C.I.$] : C.I; };
       essayer('équipe inventée refusée', x => { campI(x).equipe = '<b>Z</b>'; }, /illisible \(camp illisible\)/);
       essayer('faction non jouable refusée pour un camp de joueur', x => { campI(x).faction = 'neutre'; }, /illisible \(camp illisible\)/); }
+    // (17 décembre 2026) Tirs légers de la galerie de l'ordinateur (etatsIA.I.galerie.legersTires) : relus tels quels,
+    // absents acceptés ; négatif, non entier, texte, au-delà de 10 000 refusés.
+    { const essaiG = val => {
+        Sauvegarde.restaurer(JSON.parse(JSON.stringify(sv))); enJeu = true;
+        const G = memoireGalerieIA('I'); if(val !== undefined) G.legersTires = val;
+        const t = JSON.stringify(Sauvegarde.capturer('x')); reinitialiserPartie();
+        try { Sauvegarde.restaurer(JSON.parse(t)); enJeu = true; const E = etatsIA.I && etatsIA.I.galerie; return 'acceptée ' + (E ? E.legersTires : 'sans galerie'); } catch(e){ return e.message; } };
+      const deux = essaiG(2), absent = essaiG(undefined), dixMille = essaiG(10000), refus = [-1, 1.5, 'x', 10001].map(essaiG);
+      // Message propre à ce contrôle (« galerie de l’ordinateur illisible ») : un refus venu d'ailleurs ne compte pas.
+      const critereG = m => m.deux === 'acceptée 2' && m.absent === 'acceptée undefined' && m.dixMille === 'acceptée 10000'
+        && m.refus.length === 4 && m.refus.every(x => /\(galerie de l’ordinateur illisible\)/.test(x));
+      const mesureG = {deux, absent, dixMille, refus};
+      v('galerie de l’ordinateur : legersTires 2 et 10 000 relus, absent accepté ; -1, 1,5, « x », 10 001 refusés (message de ce contrôle)', critereG(mesureG), mesureG);
+      // Mutation (le contrôle est interne à Sauvegarde, inaccessible d'ici) : la mesure faussée sur un seul point à la
+      // fois (un refus devenu acceptation, un refus venu d'un autre contrôle, valeur relue changée) doit être refusée.
+      const fausses = {moinsUnAccepte:Object.assign({}, mesureG, {refus:['acceptée -1'].concat(refus.slice(1))}),
+        autreControle:Object.assign({}, mesureG, {refus:refus.slice(0, 3).concat(['Sauvegarde illisible (état de l’ordinateur illisible).'])}),
+        relueChangee:Object.assign({}, mesureG, {deux:'acceptée 0'}), bornePerdue:Object.assign({}, mesureG, {dixMille:'Sauvegarde illisible (galerie de l’ordinateur illisible).'})};
+      v('galerie de l’ordinateur, mutation (mesure faussée : -1 accepté, refus d’un autre contrôle, valeur relue changée, 10 000 refusé) : le critère échoue à chaque fois',
+        Object.values(fausses).every(m => !critereG(m)), Object.keys(fausses));
+      Sauvegarde.restaurer(JSON.parse(JSON.stringify(sv))); enJeu = true; }
     // Empêchements d'écriture.
     const motifs = {};
     partieFinie = true; motifs.finie = Sauvegarde.empechement(); partieFinie = false;

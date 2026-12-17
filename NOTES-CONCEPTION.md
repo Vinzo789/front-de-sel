@@ -2209,6 +2209,38 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
   (Gorges, UH(J)-D g2, Lynx #49, 506 s) ; des va-et-vient hors assaut restent (1 à 5 par partie, par exemple
   « défense → retour à un ordre périmé »), ils ne comptent pas dans A1 à A5.
 
+#### Galeries de l'ordinateur réglées (17-18 décembre 2026, décision du propriétaire « Régler »)
+- **Causes mesurées** (Port-Calmes, graines 1 à 20, 900 s) : Karsk Difficile ouvrait un projet lourd dès sa galerie
+  finie (après 480 s), si bien qu'aucun léger n'était tiré (1 partie sur 20) ; Halden Difficile épargnait à 6 par
+  seconde pendant que ses réserves dormaient au-delà de 1 200, puis perdait toute l'épargne au premier « retard »
+  (galerie 0 fois sur 20 en DH-DK, 5 fois en NK-DH) ; l'Ultra mettait sa galerie derrière l'aéroport (chantier vers 570
+  à 750 s).
+- **Réglage, galeries cochées seulement** : `LOURD_IA.legersAvant = 1` (un tir léger ou un contre-tir avant tout
+  lourd ; compteur `memoireGalerieIA(id).legersTires`, contrôlé à la sauvegarde : entier de 0 à 10 000, sinon
+  « galerie de l'ordinateur illisible ») ; Difficile `surplus` (épargne complète quand l'argent dort au-delà de la
+  garde) et `tauxAuPrix` (Aiguille 7,2 par seconde, Terrier 6) ; Ultra `avantAeroport` (galerie juste avant
+  l'aéroport dans son plan). Essayés puis retirés : `garde` (épargne gardée en difficulté : rien de plus, et retient
+  1 200 sous l'attaque) et `planApres` 450 (sans effet).
+- **Séries** (20 graines, 900 s ; bâtie / tir léger, avant → après) : Port-Calmes, Halden Difficile 0/0 → 19/19,
+  Karsk Difficile 16/1 → 20/20, Ultra Karsk 9/0 → 20/9, Ultra Halden 6/0 → 14/3, Karsk Difficile contre Normale 12/3 →
+  19/17 ; Gorges, Halden Difficile 7/2 → 19/17, Ultra Halden 4/0 → 7/0, Ultra Karsk 8/0 → 13/2.
+- **Coût** : parties plus longues sur Port-Calmes (DK-NH, médiane de 673 à 834 s ; DH-DK, parties finies de 5 à 2) ;
+  Gorges presque inchangé.
+- **Essais** : `testerGaleries('parties')` 12/15 → 14/15 (Port-Calmes) et 14/15 (Gorges) ; `testerGaleries()` 83/83
+  (8 essais `'reglage'` neufs, chacun avec sa mutation) ; `testerSauvegarde` 35/35 ; `testerBatimentsIA` 515/515 ;
+  `testerDefense` 84/84 ; `testerUltra` 3/3 et 4/4 ; référence `30e17252` inchangée. Graine de la partie d'essai DH-DK :
+  24 → 57 (sur Port-Calmes, la 24 est l'une des 5 graines sur 50 sans galerie de Halden, armée en retard et aéroport
+  détruit vers 540 s ; la 57 montre tout, contre-tir compris, sur les deux cartes). Attentes inchangées.
+- **Échec assumé** : le verdict 5 (Ultra Halden, graine 11) reste rouge sur les deux cartes. Port-Calmes : galerie à
+  503 s (680 avant), missile commandé à 675 s, partie gagnée à 715 s, avant le tir (un léger de Halden prend 120 s).
+  Gorges : l'Ultra ne domine jamais, ses réserves ne dépassent pas 410 environ, pas de galerie. Ultra Halden ne tire
+  que dans 3 parties sur 20 (0 sur Gorges).
+- **Défauts notés, non corrigés** : un avion qui attaquait une galerie en chantier garde son ordre 0,6 s après la
+  fermeture (aucun dégât, mais compté comme faute par l'essai ; existait avant) ; Ultra Halden commande son premier
+  missile 14 à 65 s après sa galerie finie (Karsk : quelques secondes) ; `testerDefense('parties')` reste 3/6 (deux
+  Zénith pour un camp ; Halden longtemps en projet lourd) ; une page qui a déjà joué beaucoup de suites donne d'autres
+  parties : mesurer sur une page neuve.
+
 12. **Relecture** : « Ok + test fable 5.2 » : relecture et essais par Fable 5.2 à la fin de la phase B.
 
 ### Reste à faire, phase A (17 décembre 2026, toujours `?v=70`, non publié)

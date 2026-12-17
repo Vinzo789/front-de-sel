@@ -387,6 +387,14 @@ const Sauvegarde = (() => {
         || !obj(M.arrets) || Object.keys(M.arrets).some(k => !/^[1-9][0-9]*$/.test(k) || !fin(M.arrets[k]) || M.arrets[k] < 0 || M.arrets[k] > r.temps))
         throw new Error('état de l’ordinateur illisible');
     }
+    // 17 décembre 2026 : tirs légers de la galerie de l'ordinateur (etatsIA[id].galerie.legersTires, LOURD_IA.legersAvant),
+    // entier de 0 à 10 000 s'il y est. (Le reste de etatsIA[id].galerie n'est pas contrôlé ici.)
+    for(const id of Object.keys(r.etatsIA)){
+      const E = r.etatsIA[id], G = obj(E) ? E.galerie : undefined;
+      if(G === undefined) continue;
+      if(!obj(G) || !(G.legersTires === undefined || (Number.isInteger(G.legersTires) && G.legersTires >= 0 && G.legersTires <= 10000)))
+        throw new Error('galerie de l’ordinateur illisible');
+    }
     for(const ev of r.evenements){
       if(!obj(ev) || typeof ev.t !== 'number' || typeof ev.nom !== 'string' || !Object.prototype.hasOwnProperty.call(ACTIONS_DIFFEREES, ev.nom) || !tab(ev.args)) throw new Error('événement illisible');
     }

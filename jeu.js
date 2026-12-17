@@ -6619,17 +6619,22 @@ const PLACE_GALERIE = {bord:3, degage:2, rayon:380, angle:1.05, distMin:120, dis
 // apres 600 : 4 lourds commandés, 2 tirés sur 10 parties (beaucoup finissent avant 600 s) ; apres 480 : 10 commandés,
 // 5 tirés sur 14 parties, plus aucun léger tiré après 480 s (d'où l'alternance). Ultra : aucune galerie dans ces parties.
 //   apres : s de jeu avant lesquelles l'ordinateur ne commande aucun lourd (choix fait sans le propriétaire).
-const LOURD_IA = {facteur:1.5, reserve:100, recherche:6, apres:480, epargneTaux:8, patience:240, pause:180};
+//   legersAvant : tirs légers (ordinaires ou contre-tirs) de cette galerie avant le premier lourd ou projet lourd
+//               (17 décembre 2026, décision du propriétaire « Régler » ; relevé Port-Calmes, DH-DK graines 1 à 20 : la
+//               galerie de Karsk Difficile, finie après 480 s, ouvrait aussitôt un projet lourd, aucun léger commandé, le
+//               lourd tiré vers 800 s et un seul tir léger en 20 parties). Compté dans la mémoire (legersTires).
+const LOURD_IA = {facteur:1.5, reserve:100, recherche:6, apres:480, epargneTaux:8, patience:240, pause:180, legersAvant:1};
 const IA_GALERIE = {
   normal:   {reserveMissile:150, valeurMin:0.9,  attenteSeul:90, retenueValeur:500, retenueRayon:600, retenueAir:0,    recherche:4,
              riposteSuper:false, contreTir:false, esquive:false, apres:0,
              epargneTaux:6, epargneMissile:false, retard:0.8, calme:45, domine:0, place:PLACE_GALERIE, lourd:null},
   difficile:{reserveMissile:100, valeurMin:0.75, attenteSeul:90, retenueValeur:500, retenueRayon:600, retenueAir:0,    recherche:3,
              riposteSuper:true,  contreTir:true,  esquive:true,  apres:0,
-             epargneTaux:6, epargneMissile:false, retard:0.8, calme:45, domine:0, place:PLACE_GALERIE, lourd:LOURD_IA},
+             epargneTaux:6, epargneMissile:false, retard:0.8, calme:45, domine:0, place:PLACE_GALERIE, lourd:LOURD_IA,
+             surplus:true, tauxAuPrix:1000},
   ultra:    {reserveMissile:100, valeurMin:0.75, attenteSeul:90, retenueValeur:500, retenueRayon:600, retenueAir:1200, recherche:3,
              riposteSuper:true,  contreTir:true,  esquive:false, apres:0,
-             retard:1, place:PLACE_GALERIE, lourd:LOURD_IA},
+             retard:1, place:PLACE_GALERIE, lourd:LOURD_IA, avantAeroport:true},
 };
 // Lot 3 (19 novembre 2026, cahier § 10, défauts 1 à 3) : quand et comment l'ordinateur paie sa galerie.
 // Mesures : serieGaleries / lancerSeriesGaleries / avancerSeriesGaleries (verif-missions-moteur.js), 9 affrontements
@@ -6661,7 +6666,8 @@ const IA_GALERIE = {
 function reglagesGalerieIA(id){ return IA_GALERIE[niveauIA(id)] || null; }
 // Mémoire de la galerie d'un ordinateur (créée seulement option cochée) : pretT = heure où un premier missile
 // était prêt (null sinon), rechercheT = prochaine recherche de cible permise, journal = décisions datées
-// (chantier, commande, tir), lu par les essais.
+// (chantier, commande, tir), lu par les essais ; legersTires (17 décembre 2026, absent tant qu'aucun) = tirs légers
+// de la galerie, contre-tirs compris (LOURD_IA.legersAvant), compté à part du journal limité à 200 lignes.
 function memoireGalerieIA(id){
   const E = etatIA(id);
   return E.galerie || (E.galerie = {pretT:null, rechercheT:0, journal:[]});
@@ -6694,6 +6700,11 @@ function ajouterGalerieAuPlan(id, F, plan, U){
   }
   let i = plan.indexOf('aeroport');
   if(i < 0){ plan.push(F.galerie); return; }
+  // R.avantAeroport (Ultra, 17 décembre 2026, décision du propriétaire « Régler ») : juste AVANT l'aéroport. Relevé
+  // avant (Port-Calmes, UH-DK et UK-DH, graines 1 à 20, 900 s) : galerie au plan dès 320 s (armée qui domine) mais
+  // derrière l'aéroport, posé vers 500 s ; chantier vers 570-750 s, galerie finie dans 11 parties sur 40, aucun tir
+  // léger. Après : 34 bâties, 28 finies, 12 parties avec un tir léger (mesures : NOTES-CONCEPTION).
+  if(U && R.avantAeroport){ plan.splice(i, 0, F.galerie); return; }
   if(plan[i + 1] === 'batterie') i++;
   plan.splice(i + 1, 0, F.galerie);
 }
@@ -6727,13 +6738,24 @@ function enDifficulteGalerieIA(id, armee, bats, R, M){
 // jusqu'à cout, sans dépasser les réserves présentes (ce qui a été dépensé n'est plus épargné) ; elle ne monte
 // pas, et rien n'est retenu, tant que l'ordinateur est en difficulté. Appelée seulement quand la galerie est au
 // plan, donc jamais option décochée.
+// Réglage du 17 décembre 2026 (Difficile seulement, décision du propriétaire « Régler » : la galerie plus tôt) :
+//   tauxAuPrix : le taux est epargneTaux × prix / tauxAuPrix (Terrier 1 000 : 6 par s, comme avant ; Aiguille
+//                1 200 : 7,2 par s), pour que les deux galeries soient épargnées dans le même temps ;
+//   surplus    : quand les réserves dépassent déjà, au-delà de gardeC, le prix de la galerie (l'argent dort),
+//                l'épargne est complète tout de suite, comme celle de la défense (defenseDueIA).
+//   Relevé avant (Port-Calmes, graines 1 à 20, 900 s) : Halden Difficile bâtissait sa galerie dans 0 partie sur 20
+//   (DH-DK) et 5 sur 20 (NK-DH, sans tir léger), alors que ses réserves avaient souvent dépassé 1 200 (réserves
+//   dormantes pendant que l'épargne montait à 6 par s, puis tout lâché aux unités au premier « retard »). Après :
+//   19 et 20 sur 20, chantier médian vers 335 s. Mesures : voir NOTES-CONCEPTION.
 function epargneGalerieIA(C, armee, bats, gardeC, cout){
   const R = reglagesGalerieIA(C.id), M = memoireGalerieIA(C.id);
   // Entre deux réflexions (0,8 s) ; plafonné pour qu'une longue pause (chantier, attente d'avion) ne compte pas.
   const dt = M.epargneT == null ? 0 : Math.min(2, Math.max(0, temps - M.epargneT));
   M.epargneT = temps;
   if(!R || !R.epargneTaux || enDifficulteGalerieIA(C.id, armee, bats, R, M)) return 0;
-  M.epargne = Math.min(cout, (M.epargne || 0) + R.epargneTaux*dt, Math.max(0, C.reserves - gardeC));
+  const borne = Math.max(0, C.reserves - gardeC);
+  const taux = R.epargneTaux * (R.tauxAuPrix ? cout / R.tauxAuPrix : 1);
+  M.epargne = Math.min(cout, R.surplus && borne >= cout ? cout : (M.epargne || 0) + taux*dt, borne);
   return M.epargne;
 }
 // Épargne « due » (Normale, Difficile), rendue sous la forme {due, quoi, ep} (ep : somme épargnée, à garder ;
@@ -6904,6 +6926,8 @@ function lourdVouluIA(C, b, R){
   if(!L || !G.lourd || !galeriesActives()) return false;
   if(g.stock > 0 || g.fab > 0 || g.lourd > 0 || g.fabLourd > 0) return false;
   if(temps < (L.apres || 0)) return false;
+  // (17 décembre 2026 : pas de lourd avant L.legersAvant tirs légers de la galerie, voir LOURD_IA.)
+  if((memoireGalerieIA(C.id).legersTires || 0) < (L.legersAvant || 0)) return false;
   if(C.reserves < G.lourd.cout + L.reserve || empechementFabricationLourd(b)) return false;
   const M = memoireGalerieIA(C.id);
   if(M.projetLourd) return true;   // cible déjà jugée à l'ouverture du projet
@@ -6920,6 +6944,9 @@ function projetLourdIA(C, bats, armee, gardeC){
   const b = galerieDuCamp(bats), R = b && reglagesGalerieIA(C.id), L = R && R.lourd;
   if(!L || !L.epargneTaux || !b.def.galerie.lourd || temps < L.apres) return 0;
   const M = memoireGalerieIA(C.id), g = b.gal, G = b.def.galerie;
+  // (17 décembre 2026 : aucun projet avant L.legersAvant tirs légers ; un projet déjà ouvert, par exemple dans une
+  // sauvegarde d'avant ce réglage, est fermé, sans quoi ni léger ni lourd ne serait plus commandé.)
+  if((M.legersTires || 0) < (L.legersAvant || 0)){ M.lourdEpT = temps; M.projetLourd = null; return 0; }
   const dt = M.lourdEpT == null ? 0 : Math.min(2, Math.max(0, temps - M.lourdEpT));
   M.lourdEpT = temps;
   // Tant qu'un lourd est commandé ou prêt, la pause est repoussée : après son tir, L.pause s de légers (alternance).
@@ -7274,7 +7301,7 @@ function tirGalerieIA(id, bats){
   const z = lourd ? meilleureZoneGalerie(id, G.lourd, 1, seuil, CYCLE_GALERIE.departs[0] + G.lourd.vol) : meilleureZoneGalerie(id, G, n, seuil);
   if(!z || z.valeur < seuil || empechementTirGalerie(b, z.x, z.y)) return;
   if(ouvrirGalerie(b, z.x, z.y)){
-    M.pretT = null;
+    M.pretT = null; if(!lourd) M.legersTires = (M.legersTires || 0) + 1;
     noterGalerieIA(id, {quoi:lourd ? 'tirLourd' : 'tir', n, x:Math.round(z.x), y:Math.round(z.y), valeur:z.valeur, cible:z.cible.type, camp:z.cible.camp, cibleId:z.cible.id});
   }
 }
@@ -7370,7 +7397,7 @@ function contreTirGalerieIA(id, bats, ouvertes, R){
   if(motif){ noterRetenueGalerieIA(id, cible, motif); return false; }
   if(valeurZoneGalerie(G, n, ciblesGalerieIA(id, delaiTirGalerie(n)), cible.x, cible.y) <= 0 || empechementTirGalerie(b, cible.x, cible.y)) return false;
   if(!ouvrirGalerie(b, cible.x, cible.y)) return false;
-  memoireGalerieIA(id).pretT = null;
+  { const M = memoireGalerieIA(id); M.pretT = null; M.legersTires = (M.legersTires || 0) + 1; }
   noterGalerieIA(id, {quoi:'contreTir', n, cible:cible.type, camp:cible.camp, cibleId:cible.id, galT:Math.round(cible.galT*100)/100});
   return true;
 }
