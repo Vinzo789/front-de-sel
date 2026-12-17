@@ -318,8 +318,9 @@ const BATIMENTS = {
 // Non constructible (absent de batimentsConstructibles), jamais réparé, ne compte pas pour rester en vie.
 // Déclaré NON ÉNUMÉRABLE : BATIMENTS.extracteur se lit comme les autres, mais Object.keys(BATIMENTS) et les boucles
 // « for in » ne le voient pas. Ainsi la table des bâtiments du jeu en ligne (tablesReseau, qui doit finir par la
-// Zénith), le préchauffage des modèles 3D et les vignettes restent exactement ceux d'avant : l'extracteur n'existe
-// jamais en ligne. Réglages : objet EXTRACTEUR ci-dessous.
+// Zénith), le préchauffage des modèles 3D et les vignettes restent exactement ceux d'avant. En ligne, l'extracteur est
+// ajouté en fin de la table du codec (batimentsCodec, 26 novembre 2026 : grande carte en ligne). Réglages : objet
+// EXTRACTEUR ci-dessous.
 Object.defineProperty(BATIMENTS, 'extracteur', {enumerable:false, value:{nom:'Pompe à pétrole', taille:2, pv:1200, cout:0, temps:0, extracteur:true,
   desc:'Pompe le pétrole du sous-sol. Un ouvrier la capture en restant 10 s à côté ; elle rapporte ensuite des réserves à son propriétaire. Jamais réparée.'}});
 // Extracteurs (25 novembre 2026, lot 3) : durée de la capture (s de jeu cumulées, ouvrier à portée), revenu versé au
@@ -358,7 +359,8 @@ function estLanceur(e){ return !!(e && e.def && e.def.satellite); }
 // (calculActif). Dans le code, le radical est « calcul » (et non « IA », qui désigne déjà l'ordinateur : etatIA,
 // camps[x].ia…). Mêmes bâtiments pour les deux camps, un seul modèle 3D chacun aux couleurs du camp. Déclarés NON
 // ÉNUMÉRABLES comme le lanceur : Object.keys(BATIMENTS), donc les tables du jeu en ligne (tablesReseau, batimentsCodec),
-// le préchauffage et les vignettes d'avant, ne changent pas ; ils n'existent jamais en ligne.
+// le préchauffage et les vignettes d'avant, ne changent pas ; en ligne, ils sont ajoutés en fin de la table du codec
+// (batimentsCodec, TYPES_CALCUL).
 // Sous-objet calcul : genre ('centrale', 'laboratoire', 'centre') ; production et bonusEau (électricité fournie par
 // une centrale, et en plus près de l'eau : bonus, jamais une obligation, trois cartes n'ont pas d'eau) ; besoin
 // (électricité consommée en service) ; donnees (données produites par seconde en service) ; limite (par camp,
@@ -1023,8 +1025,8 @@ function autorise(genre, type){
 // voyants, une partie d'ordinateurs se joue exactement comme sans brouillard.
 const BROUILLARD = {
   vueUnite:400,      // px autour de chaque unité (décision du propriétaire, 28 novembre 2026)
-  vueBatiment:400,   // px autour de chaque bâtiment autre que le QG (choix de l'auteur du lot, à valider)
-  vueQG:650,         // px autour du quartier général (valeur de la maquette, à valider)
+  vueBatiment:400,   // px autour de chaque bâtiment autre que le QG (validé par le propriétaire, 2 décembre 2026)
+  vueQG:650,         // px autour du quartier général (validé par le propriétaire, 2 décembre 2026)
   memoireT:0.25,     // s de jeu entre deux mises à jour de la mémoire des équipes (moteur)
   // Ordinateur dans le brouillard : interrupteur d'essai. false : tous les ordinateurs voient toute la carte (dit à
   // l'écran) ; true : tous jouent dans le brouillard ; {I:true, …} : seulement ces camps (mesures en miroir).
@@ -1184,8 +1186,6 @@ function crediterDestruction(c, auteur){
   if(!C || typeof C.donnees !== 'number' || !hostile(auteur.camp, c.camp)) return;
   C.donnees += SOURCES_DONNEES.parUnite;
 }
-// Un bâtiment d'IA consommateur est-il en service en ce moment ? (lecture seule)
-function enServiceCalcul(b){ return !!(b && b.def.calcul && b.def.calcul.genre !== 'centrale' && !b.enCours && !b.mort && bilanElectricite(b.camp).servis.has(b.id)); }
 // Refus d'une reprise en ligne (sauvegarde.js) : le jeu en ligne ne connaît pas ces bâtiments.
 // (Ne sert plus depuis le lot IA 7, 11 décembre 2026 : une partie avec bâtiments d'IA se reprend aussi en ligne. Gardé
 // tel quel pour mémoire ; aucun code ne le lit.)
@@ -13537,7 +13537,8 @@ const TEXTE_COMMANDES = `
  ouvriers sur un bâtiment entamé : le réparer<br>
  <b>Barre de construction</b> (en bas, à droite) : onglets Bâtiments, Infanterie, Véhicules, Aviation.
  Clic : construire ou mettre en file (l’ouvrier libre ou le bâtiment le moins chargé s’en charge) ·
- clic droit : retirer de la file · survol : fiche détaillée · <b>F1 à F4</b> : changer d’onglet<br>
+ clic droit : retirer de la file · survol : fiche détaillée · <b>F1 à F4</b> : changer d’onglet ·
+ onglet <b>IA</b> (option « Bâtiments d’IA » cochée) : à la souris seulement<br>
  <b>Réparateurs</b> (mécano, infirmier, atelier, dépanneuse) : clic droit sur un allié blessé pour le soigner ;
  sans ordre, ils soignent seuls les blessés proches<br>
  <b>Ouvriers</b> : clic droit sur une pompe à pétrole neutre ou ennemie (grandes cartes) : la capturer, en restant 10 s à côté ;
@@ -15058,6 +15059,14 @@ function envoyerOrdreInvite(camp, ordre){
     let v;
     try { v = validerOrdre(camp, ordre); } catch(err){ v = {motif:'Ordre illisible.', code:'invalide'}; }
     if(v.motif) return {ok:false, motif:v.motif, code:v.code, genre:v.genre};
+  }
+  // Construction (17 décembre 2026) : le bâtiment requis (une usine pour une centrale…) est contrôlé ici sur l'état
+  // affiché, même motif que validerOrdre, refus dit tout de suite (avant : « envoyé », puis refus de l'hôte). Le reste
+  // (emplacement, réserves, ouvrier) reste contrôlé par l'hôte seul.
+  if(ordre.type === 'construire' && typeof ordre.bat === 'string' && Object.prototype.hasOwnProperty.call(BATIMENTS, ordre.bat)){
+    const D = BATIMENTS[ordre.bat];
+    if(D.requiert && !ents.some(b => b.camp === camp && b.type === D.requiert && !b.enCours && !b.mort))
+      return {ok:false, motif:'Nécessite : ' + BATIMENTS[D.requiert].nom + '.', code:'requis', genre:'alerte'};
   }
   if(ordre.type === 'pouvoir' && C && typeof ordre.cle === 'string'){
     const P = (POUVOIRS[C.faction] || []).find(p => p.cle === ordre.cle);

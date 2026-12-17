@@ -2065,7 +2065,7 @@ seulement, avec modèles pour I seulement (`etatIA(id).sansModeles` pour l'autre
   quarts » **pas tenu** (10 / 14 en comptant deux parties à égalité aux Gorges).
 - **Effet partie par partie** : très dispersé (gros gains et grosses pertes, parfois sans laboratoire : l'épargne seule
   déplace le moment des achats, et la partie part autrement). Pas de tendance nette.
-- **Non réglé** : les chiffres d'`IA_MODELES` (début 420 / 480 s, épargne 2 à 4 par s) ont été choisis au lot. Pistes à
+- **Non réglé** : les chiffres d'`IA_MODELES` (début 420 / 480 s au lot, 300 s depuis le 16 décembre 2026 ; épargne 2 à 4 par s) ont été choisis au lot. Pistes à
   décider avec le propriétaire : commencer plus tôt ou épargner plus vite pour atteindre le laboratoire plus souvent
   (un début à 300 s ou avant obligerait à retoucher l'attente du § 9, partie cochée de 300 s à `30e17252` : finalement
   non, voir « Début avancé à 300 s ») ; ou garder
@@ -2087,7 +2087,8 @@ l'ordre peut alors être refusé par la règle, et l'ordinateur réessayer) ; re
 d'essai `sansModeles` est sauvegardé tel quel (posé par les outils de mesure seulement) ; écarts de moment avec le
 cahier (Normale à une heure fixe, 300 s, plutôt qu'« après le plan de base » ; Ultra ne vérifie pas `S.domine`) ; le brouillage
 n'est calé que sur l'assaut. Essais non écrits : mutations de la parade, de l'ordre de priorité de « Redémarrer », de
-`productionSeule` et du rythme de Normale et d'Ultra ; sauvegarde d'un camp inconnu dans `etatsIA`.
+`productionSeule` et du rythme de Normale et d'Ultra ; sauvegarde d'un camp inconnu dans `etatsIA` (tous écrits le
+17 décembre 2026, voir « Reste à faire, phase A »).
 
 **Mesures en miroir rejouées après les corrections** (même série de 90 parties, `?v=70k` puis `?v=70p` après la porte
 « armée » par niveau et `modelesBloquesIA` : chiffres identiques ; compte fait par un script) :
@@ -2110,7 +2111,7 @@ le dossier de notes ; « Oui, corrige tout ») : aucun défaut bloquant, aucune 
 - textes : commentaires de `jeu.js` (champ `armee`, garde-fou en retard, `M.garde`, défenses hors de la porte), marge
   d'un pas du § 9 documentée, guide (« en Difficile et en Ultra, pas quand son armée est en retard (Difficile) ou sa base menacée (Ultra) »), présentes notes ;
 - choix gardé : les défenses de modèle hors de la porte de réserves (voir « Achats »).
-Vérifié (pages neuves `?v=71i`) : `testerBatimentsIA()` **449 / 449** à Port-Calmes, **448 / 448** aux Gorges et sur la
+Vérifié (pages neuves `?v=71j`) : `testerBatimentsIA()` **449 / 449** à Port-Calmes, **448 / 448** aux Gorges et sur la
 Couronne ; voir plus bas pour le reste.
 
 **Début avancé à 300 s** (décision du propriétaire, 16 décembre 2026, « Commencer à 5 min » ; Normale, Difficile et
@@ -2136,9 +2137,55 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
   réflexion ; le lot IA 7 couvre le passage des effets à l’invité).
 - Pas de capture d’écran d’une attaque de l’ordinateur (fiche « À l’arrêt (camp Rouge) », alertes du joueur) : les
   textes sont ceux des lots IA 3 et 4, vérifiés par les essais.
-- Relu par Fable 5.2 (question 12) ; corrections ci-dessus, non relues une seconde fois.
+- Relu par Fable 5.2 (question 12) ; corrections ci-dessus, relues une seconde fois (voir « Seconde relecture de Fable 5.2 »).
 
-### Lot IA 7 : bâtiments d’IA en ligne (11 décembre 2026, `?v=69`, non publié)
+### Reste à faire, phase A (17 décembre 2026, toujours `?v=70`, non publié)
+
+Le propriétaire veut développer ce qui reste avant de publier (« avant de publier on va développer tout ce que reste a
+developper ») ; inventaire en lecture seule (`inventaire-reste-a-faire-2026-12-17.md` dans les notes de session),
+puis phase A, les points sans décision (« Oui, phase A »). Le jeu hors ligne ne change pas (duel décoché `30e17252`).
+- **Textes** : menu d’accueil « Sept cartes, de Port-Calmes aux Trois Rivières » (« Cinq cartes » avant ; la remarque du
+  guide sur ce texte retirée) ; aide des commandes : onglet IA, à la souris seulement ; trois commentaires de `jeu.js`
+  faux (pompe et bâtiments d’IA « jamais en ligne », vues du brouillard « à valider » alors que validées le
+  2 décembre 2026) ; guide : l’alerte d’arrêt vient « quand le nombre de bâtiments à l’arrêt augmente » (remarque R2
+  de la revue v63) ; `enServiceCalcul`, jamais appelée (R5), retirée ; notes des lots IA 5, 6 et 7 remises à jour.
+- **En ligne, construction** : l’invité contrôle chez lui le bâtiment requis (`envoyerOrdreInvite`, même motif que
+  `validerOrdre`) : une centrale sans usine est refusée tout de suite au lieu de partir « envoyée ». L’essai des
+  galeries en ligne attend désormais que l’usine posée chez l’hôte soit arrivée chez l’invité.
+- **Essais du lot IA 6 écrits** (§ 17 de `testerBatimentsIA`, 72 attentes dont 32 mutations) : parade (mutation),
+  rythme de Normale (180 s) et d’Ultra (recharges seules, deux mutations), ordre de « Redémarrer » (usine avant
+  caserne, mutation de `rangRedemarrageIA`), `productionSeule` (Normale ne redémarre pas sa centrale, Difficile oui,
+  mutation), état de l’ordinateur d’un camp qui n’est pas un joueur ou absent de la partie refusé à la reprise.
+- **Essai en ligne d’un ordinateur actif chez l’hôte** (`testerBatimentsIAEnLigne`, 10 ter) : sa réflexion commande une
+  centrale reçue par l’invité, puis un black-out que l’invité voit à son nom ; la vraie boucle de l’hôte appelle bien
+  `modelesIA` pour ce camp. Plus l’essai du contrôle de construction chez l’invité et sa mutation.
+- **Captures d’écran** d’une attaque de l’ordinateur (notes de session, `capture-attaque-ordinateur-*.jpg`) : alerte
+  « Black-out lancé par le camp Rouge : Usine de blindés à l’arrêt 45 s. », fiche « À l’arrêt (camp Rouge) : 41 s »,
+  cartouche « 1 bâtiment à l’arrêt ». Lisible en 1280 × 720 ; en 800 px de large, la fin de l’alerte passe sous le
+  cartouche (défaut d’affichage déjà noté, non corrigé).
+- **Essais en échec réparés** : galeries en ligne (prix mesuré faussé par une livraison de minerai : collecteurs vidés
+  pendant la mesure), grande carte en ligne (filtre de l’essai resté sur « xtracteur »), sauvegarde sur la Couronne
+  (32 / 34, comme sur la v69 publiée : deux parties finies avant leur second point ; durées raccourcies, 900 → 800 s
+  et 560 → 500 s).
+- **Galeries, parties entières** (`testerGaleries('parties')`) : graines 1 à 20 relevées pour chaque partie avec les
+  critères des verdicts. 1re partie : graine 2 → 10. 2e (Ultra Halden) et 3e (Difficile Halden contre Difficile
+  Karsk) : aucune graine ne convient ; Halden ne finit (Ultra) ou ne bâtit (Difficile) sa galerie dans aucune partie,
+  Karsk ne tire que dans une. C’est le comportement de l’ordinateur, à décider avec le propriétaire : laissé en
+  échec. `testerDefense('parties')` (3 / 6) en dépend (batterie bâtie après une galerie hostile) : laissé aussi.
+- **Laissés, sans effet pour le joueur** : place de la centrale de l’ordinateur près de l’eau (cinq essais) et
+  interrupteur d’essai `sansModeles` sauvegardé (le changer modifierait l’ordinateur ou le format des sauvegardes) ;
+  alerte « les deux causes » impossible en jeu (R1 : son essai existant est gardé) ; limites d’une sauvegarde modifiée
+  à la main non contrôlées (R4, comme pour les galeries et les radars).
+
+Vérifié (pages neuves `?v=72a` à `?v=72k`, serveur local sans cache) : `testerBatimentsIA()` **457 / 457** à Port-Calmes,
+**456 / 456** aux Gorges et sur la Couronne ; en ligne : bâtiments d’IA **45 / 45**, galeries **20 / 20** (19 / 20
+avant), défense 21 / 21, grande carte **19 / 19** (18 / 19 avant), brouillard 20 / 20, immeubles 17 / 17, règles 7 / 7,
+sauvegarde 13 / 13, confort 12 / 12 ; `testerSauvegarde` 33 / 33 à Port-Calmes, **34 / 34** sur la Couronne (32 / 34
+avant) ; collecteurs 14 / 14, deux cibles 18 / 18, satellites 29 / 29 ; `testerGaleries('parties')` **12 / 15** (10 / 15
+avant) ; Ultra 2 / 3 et défense 3 / 6 (échecs connus, à décider) ; escarmouche sans erreur ; duel décoché
+**`30e17252`**.
+
+### Lot IA 7 : bâtiments d’IA en ligne (11 décembre 2026, `?v=69`, publié le 12 décembre 2026)
 
 Septième lot des « bâtiments d’IA », programmé avant le lot IA 6 sur l’accord du propriétaire (« ok pour tes
 recommandations », cahier `lot-ia-7-cahier.md`, § 12). Les lots IA 1 à 5 se jouent maintenant **en ligne**, si l’hôte
@@ -2255,15 +2302,17 @@ l’inverse), dans `verif-missions-moteur.js` :
 4. Le menu dit « Parties en ligne : au choix de l’hôte, dans le salon. », comme les autres cases.
 
 **Défauts hors du lot** (notés, non corrigés ; présents sur la v68) :
-- `testerGaleriesEnLigne`, « lot B : hôte payé 800 » : l’hôte mesure 750 (50 de moins, sans doute un déchargement de
+- (Corrigé le 17 décembre 2026 : collecteurs de I vidés pendant la mesure, voir « Reste à faire, phase A ».)
+  `testerGaleriesEnLigne`, « lot B : hôte payé 800 » : l’hôte mesure 750 (50 de moins, sans doute un déchargement de
   collecteur pendant la mesure) : deux fois sur la v69 et une fois sur la v68. Un passage avec 5 % de pertes simulées
   (page sans `perte=0`) a échoué ailleurs (un missile de galerie non recréé chez l’invité), non reproduit sans pertes.
-- `testerGrandeCarteEnLigne`, « capture : propriétaire I… » : le message de capture n’arrive pas chez l’invité dans le
-  temps de l’essai (`capture: null, messages: []`). Même échec sur la v68.
-- Un ordre de construction de l’invité qui manque d’un bâtiment requis (centrale sans usine) part avec « envoyé » et
-  n’est refusé que par l’hôte (contrôle local absent pour la construction ; comportement d’avant).
+- (Corrigé le 17 décembre 2026 : défaut de l’essai, son filtre gardait les messages contenant « xtracteur » alors que le
+  jeu dit « Pompe capturée » depuis la v59.) `testerGrandeCarteEnLigne`, « capture : propriétaire I… » : le message de
+  capture n’arrive pas chez l’invité dans le temps de l’essai (`capture: null, messages: []`). Même échec sur la v68.
+- (Corrigé le 17 décembre 2026 : contrôle chez l’invité, essai et mutation dans `testerBatimentsIAEnLigne`.) Un ordre de construction de l’invité qui manque d’un bâtiment requis (centrale sans usine) partait avec « envoyé » et
+  n’était refusé que par l’hôte.
 
-### Lot IA 5 : délégués des modèles (11 décembre 2026, `?v=68`, non publié)
+### Lot IA 5 : délégués des modèles (11 décembre 2026, `?v=68`, publié le 12 décembre 2026 avec la v69)
 
 Cinquième lot des « bâtiments d’IA » (synthèse § 5), sur l’accord du propriétaire (« on peut lancer le lot 5 »), avec
 les propositions de `lot-ia-5-questions.md` acceptées telles quelles (« ok pour tes propositions »). Toujours **hors
