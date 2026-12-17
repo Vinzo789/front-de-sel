@@ -12469,7 +12469,8 @@ function testerBatimentsIA(){
           return ordres.length === 0 && etapeModelesIA('I', IA_MODELES.difficile) === null && ep === 0 && etatModelesIA('I').ep === 0; };
         verdict('lot IA 6 : usine détruite, aucune centrale commandée (aucun ordre refusé), rien d’épargné', ctrlSansUsine() === true);
         mut17('condition du bâtiment ignorée', 'etapeModelesIA', [['if(q && !ents.some(', 'if(false && !ents.some(']], ctrlSansUsine);
-        // Épargne : 4 par s (Difficile), pas plus de 2 s comptées d'un coup, bornée par les réserves au-delà des autres
+        // Épargne : 16 par s (Difficile ; 4 avant le 17 décembre 2026, décision du propriétaire, « plus agressif »), pas plus
+        // de 2 s comptées d'un coup, bornée par les réserves au-delà des autres
         // épargnes ; rien pendant un chantier du camp, ni en retard (M.ep gardé).
         const ctrlEpargne = () => { scene('difficile'); for(const u of ents.filter(e => e.est === 'unite' && e.camp === 'J' && e.def.arme)) tuer(u, null, true);
           const bI = () => ents.filter(e => e.est === 'batiment' && e.camp === 'I' && !e.mort), ep = d => epargneModelesIA(camps.I, bI(), [], d), M = etatModelesIA('I');
@@ -12478,8 +12479,8 @@ function testerBatimentsIA(){
           const cas = poserFini('caserne', 'I'); cas.enCours = true; temps += 2; const e = ep(0), eM = M.ep; cas.enCours = false;
           const q = qgDe('I'); creerUnite(typeUnite, 'J', q.x + 100, q.y); temps += 2; const f = ep(0);
           ctrlEpargne.r = {a, b, c, d, e, eM, f, retard:M.retard};
-          return a === 0 && b === 4 && c === 12 && d === 10 && e === 0 && eM === 10 && f === 0 && M.retard === true && M.garde === 0; };
-        verdict('lot IA 6 : épargne (Difficile) : 4 par s, au plus 2 s d’un coup, bornée aux réserves au-delà des autres épargnes ; rien pendant un chantier ni en retard, la somme gardée', ctrlEpargne() === true, ctrlEpargne.r);
+          return a === 0 && b === 16 && c === 48 && d === 10 && e === 0 && eM === 10 && f === 0 && M.retard === true && M.garde === 0; };
+        verdict('lot IA 6 : épargne (Difficile) : 16 par s, au plus 2 s d’un coup, bornée aux réserves au-delà des autres épargnes ; rien pendant un chantier ni en retard, la somme gardée', ctrlEpargne() === true, ctrlEpargne.r);
         mut17('épargne pendant un chantier', 'epargneModelesIA', [[" || (P.quoi === 'batiment' && !chantierModeleIA(id, P.type))", '']], ctrlEpargne);
         // Cahier § 2.2 : l'ordinateur n'achète que sur ce qui dépasse les autres épargnes. M.garde est posé à la main (dans
         // le jeu : par epargneModelesIA, appelée par economieIA juste avant ; reflechir n'appelle que modelesIA) ; la vraie
@@ -12525,9 +12526,22 @@ function testerBatimentsIA(){
         const ctrlEpGF = () => { scene('difficile', 1); camps.I.derive = 45; const bI = () => ents.filter(e => e.est === 'batiment' && e.camp === 'I' && !e.mort);
           const P = etapeModelesIA('I', IA_MODELES.difficile); epargneModelesIA(camps.I, bI(), [], 0); temps += 2; const a = epargneModelesIA(camps.I, bI(), [], 0), M = etatModelesIA('I');
           ctrlEpGF.r = {P, a, retard:enRetardIA(releveRetardIA('I', [], bI()), LOT_IA.ratioEpargne)};
-          return !!P && P.quoi === 'gardeFou' && ctrlEpGF.r.retard === true && a === 8 && M.ep === 8; };
-        verdict('lot IA 6 : armée en retard, garde-fou dû : l’épargne continue pour lui (4 par s, 8 en 2 s), la somme gardée', ctrlEpGF() === true, ctrlEpGF.r);
+          return !!P && P.quoi === 'gardeFou' && ctrlEpGF.r.retard === true && a === 32 && M.ep === 32; };
+        verdict('lot IA 6 : armée en retard, garde-fou dû : l’épargne continue pour lui (16 par s, 32 en 2 s), la somme gardée', ctrlEpGF() === true, ctrlEpGF.r);
         mut17('garde-fou non épargné en retard', 'epargneModelesIA', [["(retard && P.quoi !== 'gardeFou')", 'retard']], ctrlEpGF);
+        // Lot IA 6 bis (décision du propriétaire, 17 décembre 2026, « plus agressif ») : épargne de chaque niveau, sans retard
+        // ni menace, pour une étape sans chantier (recherche de G2) : 8, 16 et 12 crédits par s (Normale, Difficile, Ultra ;
+        // 3, 4 et 4 avant). Une mutation par niveau remet l'ancien taux.
+        const ctrlTaux = () => { const r = {};
+          for(const niv of ['normal', 'difficile', 'ultra']){ scene(niv, 1);
+            for(const u of ents.filter(e => e.est === 'unite' && e.camp === 'J' && e.def.arme)) tuer(u, null, true);
+            const bI = ents.filter(e => e.est === 'batiment' && e.camp === 'I' && !e.mort), P = etapeModelesIA('I', reglagesModelesIA('I'));
+            epargneModelesIA(camps.I, bI, [], 0); temps += 2; r[niv] = [P && P.quoi + (P.gen || ''), epargneModelesIA(camps.I, bI, [], 0)]; }
+          ctrlTaux.r = r; return r.normal.join() === 'recherche2,16' && r.difficile.join() === 'recherche2,32' && r.ultra.join() === 'recherche2,24'; };
+        verdict('lot IA 6 bis : épargne en 2 s, sans retard ni menace (recherche de G2) : Normale 16, Difficile 32, Ultra 24 (8, 16, 12 par s)', ctrlTaux() === true, ctrlTaux.r);
+        for(const [niv, ancien] of [['normal', 3], ['difficile', 4], ['ultra', 4]])
+          mut17('ancien taux de ' + niv + ' (' + ancien + ' par s)', 'reglagesModelesIA', [['return IA_MODELES[niveauIA(id)] || IA_MODELES.normal;',
+            'const R = IA_MODELES[niveauIA(id)] || IA_MODELES.normal; return R === IA_MODELES.' + niv + ' ? Object.assign({}, R, {epargne:' + ancien + '}) : R;']], ctrlTaux);
         // Début des bâtiments d'IA à 300 s (décision du propriétaire, 16 décembre 2026), borné des deux côtés : à 299 s rien,
         // à 300 s la première centrale, à chaque niveau qui bâtit.
         const ctrlDebut = () => { const r = {};

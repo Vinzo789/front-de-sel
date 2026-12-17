@@ -1938,7 +1938,7 @@ Cahier `lot-ia-6-cahier.md` (dossier de notes des sessions) ; les douze recomman
   pas d’ordre refusé. Mêmes prix, mêmes recharges, mêmes règles. Aucun tirage au hasard (choix par score, puis dans
   l’ordre du tableau des entités).
 - **Par niveau** (`IA_MODELES` ; niveaux, plafonds, rythmes et délais du cahier ; début et épargne choisis au lot, le
-  cahier ne les fixant pas ; valeurs de départ, non réglées) :
+  cahier ne les fixant pas ; épargne réglée le 17 décembre 2026, voir « Ordinateur plus agressif » dans « Reste à faire, phase B ») :
   - Facile : ni bâtiment, ni recherche, ni attaque ; s’il tient un laboratoire (camp confié en ligne), il pose ses
     garde-fous (à 50) et se défend.
   - Normale : à partir de 300 s (480 s jusqu’au 16 décembre 2026) ; centrale(s), laboratoire, un centre, jusqu’à G2 ; Black-out seulement, au plus une
@@ -1957,7 +1957,7 @@ Cahier `lot-ia-6-cahier.md` (dossier de notes des sessions) ; les douze recomman
   manque (la centrale demande une usine) n’est pas une étape : ni ordre refusé, ni épargne. Une construction à la fois
   (aucun autre chantier du camp), par un ouvrier libre ; la centrale près de l’eau si une place existe à moins de
   600 px du QG (`placeCentraleEauIA`, +3).
-- **Épargne** (`epargneModelesIA`, appelée par `economieIA`) : 2 à 4 crédits par seconde mis de côté pour la prochaine
+- **Épargne** (`epargneModelesIA`, appelée par `economieIA`) : 8 (Normale), 16 (Difficile), 12 (Ultra) crédits par seconde (2 à 4 avant le 17 décembre 2026) mis de côté pour la prochaine
   étape (au plus son prix et ce que les réserves couvrent), gardés avec les épargnes d’avant (collecteur, galerie,
   défense, projet lourd). Rien n’est retenu quand l’armée de l’ordinateur est en retard (`enRetardIA`), sauf pour un garde-fou dû, ni quand
   l’étape attend autre chose que l’argent (ses données, un autre chantier du camp, un ouvrier libre, Ultra sous la
@@ -2065,7 +2065,7 @@ seulement, avec modèles pour I seulement (`etatIA(id).sansModeles` pour l'autre
   quarts » **pas tenu** (10 / 14 en comptant deux parties à égalité aux Gorges).
 - **Effet partie par partie** : très dispersé (gros gains et grosses pertes, parfois sans laboratoire : l'épargne seule
   déplace le moment des achats, et la partie part autrement). Pas de tendance nette.
-- **Non réglé** : les chiffres d'`IA_MODELES` (début 420 / 480 s au lot, 300 s depuis le 16 décembre 2026 ; épargne 2 à 4 par s) ont été choisis au lot. Pistes à
+- **Non réglé** (épargne réglée le 17 décembre 2026, phase B) : les chiffres d'`IA_MODELES` (début 420 / 480 s au lot, 300 s depuis le 16 décembre 2026 ; épargne 2 à 4 par s) ont été choisis au lot. Pistes à
   décider avec le propriétaire : commencer plus tôt ou épargner plus vite pour atteindre le laboratoire plus souvent
   (un début à 300 s ou avant obligerait à retoucher l'attente du § 9, partie cochée de 300 s à `30e17252` : finalement
   non, voir « Début avancé à 300 s ») ; ou garder
@@ -2131,7 +2131,7 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
 - Aucune erreur, réserves jamais négatives, triche 0, aucun incident ; bases finies avant 900 s : 19 / 30.
 
 **Non fait / limites** :
-- Les chiffres d’`IA_MODELES` ne sont pas réglés : réglage à décider avec le propriétaire, au vu des mesures
+- Les chiffres d’`IA_MODELES` ne sont pas réglés (épargne réglée le 17 décembre 2026, phase B ; le reste inchangé) : réglage à décider avec le propriétaire, au vu des mesures
   ci-dessus.
 - En ligne : pas d’essai d’un ordinateur actif chez l’hôte qui bâtit et attaque (les essais hors ligne couvrent sa
   réflexion ; le lot IA 7 couvre le passage des effets à l’invité).
@@ -2240,6 +2240,35 @@ Décisions du propriétaire (questions posées le 17 décembre, réponses le 17 
   missile 14 à 65 s après sa galerie finie (Karsk : quelques secondes) ; `testerDefense('parties')` reste 3/6 (deux
   Zénith pour un camp ; Halden longtemps en projet lourd) ; une page qui a déjà joué beaucoup de suites donne d'autres
   parties : mesurer sur une page neuve.
+
+#### Ordinateur plus agressif avec les bâtiments d'IA (17-18 décembre 2026, décision du propriétaire « Plus agressif »)
+Seuls les taux d'épargne de `IA_MODELES` changent : Normale 8, Difficile 16, Ultra 12 crédits par s (3, 4, 4 avant).
+Les portes « armée » (retard, menace), le début à 300 s, les plafonds et les écarts sont inchangés. Aucun nouvel état
+sauvegardé (`M.ep` reste au plus le prix d'une étape, 1000).
+- **Pourquoi G3 n'arrivait jamais en 900 s** (relevé toutes les 5 s de la cause d'attente, en lecture seule) : le
+  programme complet coûte 5 600 crédits loin de l'eau et 750 données, plus 240 s de recherche, à partir de 300 s. Le
+  laboratoire est fini entre 440 et 820 s ; G3 avant 900 s est impossible quel que soit le taux (le plus tôt vu :
+  964 s). Ce qui retient : l'argent et la porte retard/menace, autant l'un que l'autre ; les données presque jamais.
+- **Essais** (90 parties en miroir à chaque fois) : 5 / 8 / 6 seuls, aucun effet ; 5 / 8 / 6 plus épargne sans arrêt
+  au retard (porte de Difficile à 0,8), 22/60 victoires (37 %), rejeté ; **8 / 16 / 12, retenu** ; 10 / 24 / 18, pas
+  mieux (l'épargne est bornée par le revenu).
+- **Mesures en miroir** (Halden en J contre Karsk en I, Difficile et Ultra, 3 cartes, graines 1 à 5, 900 s ; avant
+  remesuré sur `e5c94ff`) : victoires du camp avec modèles 30/60 → 34/60 (dans le bruit) ; laboratoire 21/60 → 31/60 ;
+  laboratoire quand il mène 8/11 → 20/21 (but des trois quarts atteint) ; G1 16 → 28 ; G2 5 → 7 ; G3 0 → 0 ; attaques
+  25 → 42. Aucune erreur, réserves jamais négatives, triche 0.
+- **Couronne, 2 000 s** (Difficile et Ultra, 20 parties) : G3 dans 6 parties sur 20, entre 964 et 1 949 s (3 sur 20
+  avant, entre 1 585 et 1 844 s).
+- **Normale** (45 parties) : aucun effet mesurable (Normale n'est jamais bloquée à l'achat) ; 8 gardé, sans gain.
+- **Non tenu** : G2 n'est pas courant à 900 s ; aller plus loin demanderait un début plus tôt, des coûts ou données plus
+  bas, ou une porte armée assouplie (à décider par le propriétaire).
+- **Attentes** : `ctrlEpargne` (4 / 12 → 16 / 48) et `ctrlEpGF` (8 → 32) suivent le nouveau taux décidé ; essai ajouté
+  `ctrlTaux` (16 / 32 / 24 en 2 s) et trois mutations (ancien taux par niveau).
+- **Vérifié** (pages neuves) : `testerBatimentsIA()` 519/519 Port-Calmes, 518/518 Gorges et Couronne ; en ligne 52/52 ;
+  `testerSauvegarde` 35/35 ; `testerUltra` 3/3 et 4/4 ; `testerVaEtVientUltra` 10/10 ; `testerGaleries('parties')` 14/15
+  et 14/15 ; référence `30e17252` inchangée ; partie entière du § 17 (hors suite) `fe50a24d` → `316a3c25`.
+- **Défauts notés, non corrigés** : le chantier du laboratoire de l'ordinateur dure souvent bien plus que ses 35 s (100
+  à 300 s cumulées par carte : trajet de l'ouvrier ou chantier interrompu, non cherché) ; ses avions ne comptent pas
+  dans son armée face à l'armée adverse (porte « retard » un peu trop sévère).
 
 12. **Relecture** : « Ok + test fable 5.2 » : relecture et essais par Fable 5.2 à la fin de la phase B.
 
