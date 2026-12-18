@@ -3108,6 +3108,11 @@ function refusOccuper(camp, b, u){
   if(u && !admisImmeuble(u)) return 'Seule l’infanterie de combat entre dans un immeuble (ni ouvrier, ni soigneur, ni véhicule).';
   return null;
 }
+// (Immeuble pris hors de vue, 18 décembre 2026, « comme pour la pompe ») L'immeuble tel que l'équipe d'un camp tenu par un
+// joueur le croit : son souvenir (vueOrdre) tant qu'elle ne voit pas l'endroit, sinon l'immeuble lui-même ; toujours
+// l'immeuble réel sans brouillard et pour un camp de l'ordinateur. Vide, en ruine ou tenu par l'équipe, un immeuble est
+// toujours vu (entiteVue) : seule la prise par un adversaire peut être ignorée. Lecture seule.
+function immeubleCru(camp, b){ return !camps[camp] || camps[camp].ia ? b : vueOrdre(camp, b); }
 // Distance du centre de l'unité au bord du bâtiment, comptée sur le carré de son emprise (pas sur un cercle : au milieu
 // d'un côté, la case voisine est à 20 px du mur ; elle en serait à 45 px aux coins avec distBord). Fonction pure.
 function distBordCarre(u, b){
@@ -3127,7 +3132,10 @@ function pointEntreeImmeuble(u, b){
 // et elle reste dehors.
 function marcherVersImmeuble(u, dt){
   const o = u.ordre, b = o.bat;
-  if(!b || refusOccuper(u.camp, b, u)){ u.ordre = null; u.chemin = null; return; }
+  // (Immeuble pris hors de vue, 18 décembre 2026) L'immeuble n'est plus occupable, mais l'équipe du joueur le croit encore
+  // libre et ne voit pas l'endroit (immeubleCru) : l'ordre continue ; s'arrêter net dirait la prise. Vu, l'ordre tombe.
+  // L'entrée elle-même est toujours jugée sur l'immeuble réel (traiterEntreesImmeubles).
+  if(!b || (refusOccuper(u.camp, b, u) && refusOccuper(u.camp, immeubleCru(u.camp, b), u))){ u.ordre = null; u.chemin = null; return; }
   const d = distBordCarre(u, b) - u.rayon;
   if(d <= IMMEUBLE.entree){ u.chemin = null; if(!ENTREES_IMMEUBLES.includes(u)) ENTREES_IMMEUBLES.push(u); return; }
   // Ordre qui n'aboutit pas (29 novembre 2026) : il tombe après IMMEUBLE.delaiEntree s de jeu cumulées sans être entré
@@ -11110,7 +11118,8 @@ function validerOrdre(camp, o){
       if(typeof l === 'string') return non(l, 'entites');
       if(!l.every(admisImmeuble)) return non('Seule l’infanterie de combat entre dans un immeuble (ni ouvrier, ni soigneur, ni véhicule).', 'entites', 'alerte');
       const c = cibleDe(); if(c.motif) return non(c.motif, 'cible');
-      const m = refusOccuper(camp, c.cible);
+      // (18 décembre 2026 : jugé sur ce que l'équipe en sait, immeubleCru ; refuser un immeuble affiché vide dirait sa prise.)
+      const m = refusOccuper(camp, immeubleCru(camp, c.cible));
       return m ? non(m, 'cible', 'alerte') : {entites:l, cible:c.cible};
     }
     case 'sortir': {
@@ -11296,9 +11305,12 @@ function appliquerOrdreDroit(camp, mes, x, y, cibleForcee){
   // Immeuble neutre, ou déjà à soi (28 novembre 2026, lot 4) : l'infanterie de combat sélectionnée y entre ; les autres
   // unités gardent leur comportement habituel. Immeuble tenu par l'ennemi : le clic droit reste « attaquer » (plus bas).
   // Refus (plein, ruine, allié) : dit au joueur, puis l'ordre suit son cours normal (déplacement). Sans immeuble, rien ne change.
-  if(estImmeuble(cible) && !hostile(camp, cible.camp)){
+  // (18 décembre 2026 : immeuble lu comme l'équipe le connaît, immeubleCru. Pris hors de vue, il s'occupe comme l'écran et le
+  // curseur « entrée » le promettent ; les fantassins découvrent la prise en voyant l'endroit, voir marcherVersImmeuble.)
+  const cru = estImmeuble(cible) ? immeubleCru(camp, cible) : null;
+  if(cru && !hostile(camp, cru.camp)){
     const fantassins = unites.filter(admisImmeuble);
-    const m = fantassins.length ? refusOccuper(camp, cible) : null;
+    const m = fantassins.length ? refusOccuper(camp, cru) : null;
     if(fantassins.length && !m){
       const marques = ordonnerOccupation(fantassins, cible), autres = unites.filter(u => !admisImmeuble(u));
       return autres.length ? marques.concat(appliquerOrdreDroit(camp, autres, x, y, cible)) : marques;

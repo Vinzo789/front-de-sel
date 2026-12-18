@@ -2143,6 +2143,90 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
   `capture-attaque-ordinateur-*.jpg`]**
 - Relu par Fable 5.2 (question 12) ; corrections ci-dessus, relues une seconde fois (voir « Seconde relecture de Fable 5.2 »).
 
+### Immeuble pris hors de vue (18 décembre 2026, `?v=70`, non publié)
+Réponse du propriétaire au défaut noté plus bas (« Trois choix du propriétaire ») : « Oui, corriger ». Décision telle que
+présentée : « le corriger comme pour la pompe : ils iraient jusqu'à l'immeuble et découvriraient la prise en arrivant ».
+Aucun `Math.random` ajouté au jeu ; aucune attente existante retournée ni assouplie. Fichiers : `jeu.js`,
+`verif-missions-moteur.js`, `guide-du-jeu.html` et sa source, ces notes. `sauvegarde.js` : rien à changer, aucun champ
+nouveau (l'ordre « occuper » et la mémoire du brouillard étaient déjà sauvegardés).
+
+**Règle** : `immeubleCru` (jeu.js) rend l'immeuble tel que l'équipe d'un camp tenu par un joueur le connaît : son souvenir
+(`vueOrdre`) tant qu'elle ne voit pas l'endroit, sinon l'immeuble réel ; toujours le réel sans brouillard et pour un camp de
+l'ordinateur, même aveugle. Trois endroits s'en servent :
+- `appliquerOrdreDroit` : clic droit et minicarte ; les fantassins reçoivent « occuper », les autres unités du groupe se
+  déplacent, marques d'un immeuble vide ;
+- `validerOrdre`, ordre « occuper » : accepté au lieu du refus qui disait la prise (pas de bouton ni de raccourci : le clic
+  droit, l'ordinateur et le réseau seulement) ;
+- `marcherVersImmeuble` : le fantassin en route continue. L'endroit vu par son équipe, l'ordre tombe comme avant, sans
+  message ni attaque ajoutée ; la riposte reste celle d'avant.
+L'entrée elle-même (`traiterEntreesImmeubles`) est toujours jugée sur l'immeuble réel : personne n'entre chez l'adversaire.
+
+**Où les fantassins s'arrêtent** (à confirmer par le propriétaire) : une unité voit à 400 px ; ils découvrent donc la prise vers 400 px du mur et s'arrêtent là,
+pas au pied. C'est la règle demandée (« la prise se découvre en voyant l'endroit »). Différence avec la pompe détruite, où
+l'unité va jusqu'au centre même après avoir vu l'endroit vide ; l'autre choix serait d'aller ici aussi jusqu'au mur. Le délai d'entrée (30 s, à moins de 150 px du mur) ne court
+donc jamais sans que l'endroit soit vu ; il est tout de même essayé, vue réduite.
+
+**Complet, en ruine, détruit** : un immeuble vide, en ruine, à nous ou à un allié est toujours vu (`entiteVue`), et un immeuble
+n'est jamais détruit (il devient une ruine neutre). La seule chose que le joueur peut ignorer est la prise par un
+adversaire, complet ou non. En ruine, l'écran le montre aussitôt et l'ordre tombe : rien de trahi.
+
+**Le miroir** (attaque d'un immeuble ennemi vidé ou effondré hors de vue) : **rien à changer**. Redevenu neutre, il est toujours
+vu : l'écran le montre neutre avant même que l'ordre tombe. Essayé, avec une mutation.
+
+**En ligne** : l'hôte juge sur la mémoire de l'équipe de l'invité ; chez l'invité, même curseur, même marque
+(`retourOrdreLocal`, inchangé), aucun message. Codec et instantané : non touchés.
+
+**Essais** : `testerBatimentsIA`, huit verdicts de plus : le même immeuble resté vide puis pris, même départ, tirages figés,
+unités étrangères ôtées, comparé tous les 0,2 s (places à 0,01 px) jusqu'à ce que l'endroit soit vu (clic droit, minicarte,
+« occuper », groupe mixte, pris en route, complet) ; au pied du mur sans rien voir ; dix témoins ; le miroir ; douze mutations. `testerBrouillard` : partie sauvegardée et relue pendant la
+marche, deux mutations (immeuble réel lu en route ; souvenir perdu à la relecture). `testerBatimentsIAEnLigne` : un contrôle et quatre mutations (Port-Calmes n'a pas d'immeuble : réel chez
+l'hôte, forgé chez l'invité le temps du clic) ; cibles fabriquées essayées tant que la prise est cachée, le vrai numéro accepté
+juste après. Les scènes « groupe mixte » et « complet en route » n'ont pas de mutation à elles.
+
+**Relecture Fable** (même jour) : deux constats, vérifiés ; aucun ne touche `jeu.js`.
+1. Notes : `testerCollecteurs` à Port-Calmes était rangé parmi les défauts « présents avant » sans les chiffres qui en
+   faisaient douter : **corrigé**, et départagé graine par graine (voir les points notés) : le lot n'y change rien.
+2. `testerBrouillard` : la mutation échouait avant la relecture ; rien ne prouvait la clause « partie relue » :
+   **corrigé**, une mutation de plus (souvenir perdu à la relecture : ordre juste avant, tombé après).
+
+**Résultats** (code final, page neuve par suite, après la relecture) : `testerBatimentsIA` **597/597** (Port-Calmes),
+**596/596** (Gorges), **596/596** (Couronne) ; référence `30e17252` ; `testerSauvegarde` 36, 36 et 37 ; `testerUltra` 3/3 et
+4/4 (Gorges) ; `testerVaEtVientUltra` 15/15 ; `testerGaleries()` 84/84 ; `avecGraine(7, testerDefense)` 84/84 ;
+`testerBrouillard` **66/66** (63 avant) ; `testerRelectureBrouillard` 21/21 ; `testerConfort` 69/69 ; `testerCollecteurs` 14/14 à
+Port-Calmes (variable, voir les points notés) ; à Couronne, `testerImmeubles` 47/47, `testerRegles` 28/28,
+`testerExtracteurs` 29/29 ; en ligne, seuls, `testerBatimentsIAEnLigne` **80/80** (75 avant), `testerImmeublesEnLigne` 17/17,
+`testerBrouillardEnLigne` 20/20. Avant la relecture, même `jeu.js`, pas rejoués : à Couronne, `testerSatellites` 29/29 et
+`testerCollecteurs` **13/14**. Pas joués : `testerGaleries('parties')`, `testerDefense('parties')`, les autres essais en ligne,
+le jeu à la souris.
+
+**Guide** : § 11, la phrase sur l'immeuble pris hors de vue. Reconstruit, seule cette phrase change.
+
+**Notés, non corrigés** (présents avant ; la pompe passe par le même code). Les trois premiers disent encore la prise à l'écran
+au moment où elle a lieu ; lus dans le code, sauf la perte de la sélection et du souvenir, constatée dans la page :
+- Minicarte : un immeuble neutre y est `#9ea6ab`, un bâtiment gardé en mémoire `#8b8f94`. Pris hors de vue, l'immeuble
+  change donc de gris, ce qui dit la prise (dessin de la minicarte, `e.souvenir`). Pour la pompe, la forme change aussi
+  (rond, puis carré).
+- Sélection : on peut sélectionner un immeuble neutre au loin, pas un bâtiment seulement mémorisé ; déjà sélectionné, il quitte
+  la sélection à la prise (`vueLocale`). Sa fiche qui disparaît dit donc la prise.
+- Barre de vie : un immeuble neutre abîmé la montre au loin, un bâtiment seulement mémorisé jamais (`e.souvenir`). Elle
+  disparaît donc à la prise.
+- Essai en ligne : `testerBatimentsIAEnLigne` a rendu une fois 79/80, « Cannot set properties of null » : l'unité de I dont se
+  sert le contrôle de la galerie n'existait plus chez l'hôte. Cause probable, non prouvée pour cette fois-là : le camp L, à
+  l'ordinateur, attaque la base de I (relevé à l'essai suivant : trois unités tuées). Le nouveau contrôle passait alors
+  avant ceux de la galerie ; il passe maintenant après eux, et l'essai a rendu 80/80 (deux fois).
+- `testerCollecteurs` à Couronne, « la même scène sans la règle montre le défaut » : échoue pareil sur le code d'avant
+  (1 250 contre 1 250).
+
+**`testerCollecteurs` à Port-Calmes, essai sans graine qui échoue de temps en temps.** Première série, sans graine : 5 échecs sur
+35 passages avec ce code, 0 sur 34 avec celui d'avant. Presque toujours le même verdict (850 contre 1 200, seuil 840) ; une
+fois aussi « deux collecteurs : pas moins de récolte qu'avant » (2 300 contre 2 350). Départagé à la relecture : graines 1 à
+40, chacune jouée avec ce code puis avec les trois fonctions changées remises comme avant. **40 sur 40 identiques** (verdicts,
+mesures, nombre de tirages, empreinte finale). La graine 17 échoue des deux côtés : 2 300 contre 2 350. Le lot ne change donc
+rien à cet essai, à tirages égaux. L'échec « 850 contre 1 200 » n'est pas sorti dans ces 40 graines (jouées 20 par page, dans deux
+pages) : sa cause n'est pas établie ; hasard des tirages ou conditions de la première série. `immeubleCru` et `marcherVersImmeuble` n'y sont jamais appelées (0 appel en 25 passages, dont 3 en échec) ; les
+lignes changées de `validerOrdre` et d'`appliquerOrdreDroit` ne font rien de neuf sans `immeubleCru`. Essai laissé tel quel :
+une graine fixe le rendrait stable.
+
 ### Trois choix du propriétaire (18 décembre 2026, `?v=70`, non publié)
 Réponse du propriétaire aux constats 1, 2 et 4 de la relecture ci-dessous : « Oui, les trois ». Aucun `Math.random`
 ajouté au jeu ; référence `30e17252` inchangée ; aucune attente existante retournée ni assouplie (trois mutations
@@ -2256,11 +2340,14 @@ celle du camp qu'il attaque »). Reconstruit, seules ces phrases changent.
 **Notés, non corrigés** :
 - Ordre « occuper » d'un fantassin en route vers un immeuble pris par l'adversaire hors de vue : il tombe, l'unité
   s'arrête ; même famille, hors des trois choix (lu dans le code).
+  **[fait le 18 décembre 2026 : « Immeuble pris hors de vue » ci-dessus]**
 - Infanterie, clic droit sur un immeuble affiché vide mais occupé hors de vue : elle va au point cliqué (marque verte) sans
   l'ordre d'occuper que le curseur « entrée » promet : cette différence dit la prise. Avant, elle attaquait (rejoué à la
   relecture). Ce n'est pas la même ligne : `appliquerOrdreDroit` lit le camp réel avant `ordonnerOccupation`.
+  **[fait le 18 décembre 2026 : « Immeuble pris hors de vue » ci-dessus]**
 - Attaque d'un immeuble occupé que l'adversaire vide hors de vue : l'ordre tombe comme avant (`continuerVersSouvenir` ne
   traite que le bâtiment détruit et la galerie refermée ; lu dans le code).
+  **[vérifié le 18 décembre 2026 : rien de trahi, laissé ainsi ; « Immeuble pris hors de vue » ci-dessus]**
 - Tourelle d'une unité en route vers un souvenir : orientée vers l'avant, pas vers la cible (avant ce lot déjà).
 - Pas rejoués ici : `testerDefense('parties')`, les autres suites en ligne, le jeu à la souris.
 

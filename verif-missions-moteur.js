@@ -9422,6 +9422,25 @@ function testerBrouillard(){
       const o = window.continuerVersSouvenir; let m = 'non lancé';
       try { window.continuerVersSouvenir = fonctionModifiee('continuerVersSouvenir', [["else marquerCombat(groupe, 'aller', s);", 'else for(const v of groupe) if(v.def.arme && !v.def.ouvrier) v.ordre.combat = true;']]); m = ctrl(); } catch(e){ m = 'erreur : ' + e.message; } finally { window.continuerVersSouvenir = o; }
       verdict('sauvegarde (trois choix), mutation « marque combat sans le disque du souvenir » : sauvegarde refusée, le contrôle échoue', m === false && /illisible/.test(ctrl.r.refus || ''), [m, ctrl.r]); }
+    // (Immeuble pris hors de vue, 18 décembre 2026) Fantassin en route vers un immeuble pris : partie sauvegardée et relue, il
+    // continue ; l'endroit vu, l'ordre tombe. Aucun champ nouveau : l'ordre « occuper » et la mémoire suffisent.
+    { const ctrl = apresRelecture => { optionBrouillard = true; lancer(duel, true); figer(); const qJ = qgDe('J'), qI = qgDe('I'), r = {}; let m = null;
+        for(let d = 4; d < 18 && !m; d++) for(let dc = -d; dc <= d && !m; dc++) for(let dr = -d; dr <= d && !m; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide('immeuble', qI.c + dc, qI.r + dr, false)){ m = creerBatiment('immeuble', 'N', qI.c + dc, qI.r + dr, true); if(!ents.includes(m)) ents.push(m); }
+        const un = (c, x, y) => { const p = pointLibre(x, y), u = creerUnite('operateur', c, p.x, p.y); if(!ents.includes(u)) ents.push(u); u.ordre = null; return u; };
+        majMemoire(vueEquipe('A')); const u = un('J', qJ.x + 60, qJ.y + 120), v = un('I', m.x, m.y + m.rayon + 40); r.ok = executerOrdre('J', {type:'occuper', ids:[u.id], cibleId:m.id}).ok; miseAJour(0.05); entrerImmeuble(v, m); miseAJour(0.05);
+        const lire = () => { const U = entiteParId(u.id), o = U && U.ordre; return o ? [o.type, o.bat === entiteParId(m.id), o.bat && o.bat.camp, Math.round(o.x), Math.round(o.y)].join(' ') : 'aucun'; };
+        r.avant = lire(); try { Sauvegarde.restaurer(JSON.parse(JSON.stringify(Sauvegarde.capturer('immeuble')))); enJeu = true; if(apresRelecture) apresRelecture(m.id); r.apres = lire(); r.neuf = entiteParId(u.id) !== u; } catch(e){ r.refus = e.message; }
+        const p0 = entiteParId(u.id), x0 = p0.x, y0 = p0.y; for(let i = 0; i < 40; i++) miseAJour(0.05); r.suite = lire(); r.bouge = Math.hypot(p0.x - x0, p0.y - y0) > 20;
+        un('J', m.x + 200, m.y); miseAJour(0.05); miseAJour(0.05); r.vu = lire(); ctrl.r = r;
+        return r.ok === true && !r.refus && r.neuf === true && /^occuper true I \d+ \d+$/.test(r.avant) && r.apres === r.avant && r.suite === r.avant && r.bouge && r.vu === 'aucun'; };
+      const a = ctrl(); verdict('sauvegarde (immeuble pris hors de vue) : fantassin en route, partie relue : même ordre, il continue ; l’endroit vu, l’ordre tombe', a === true, ctrl.r);
+      const o = window.marcherVersImmeuble; let mu = 'non lancé';
+      try { window.marcherVersImmeuble = fonctionModifiee('marcherVersImmeuble', [[' && refusOccuper(u.camp, immeubleCru(u.camp, b), u)', '']]); mu = ctrl(); } catch(e){ mu = 'erreur : ' + e.message; } finally { window.marcherVersImmeuble = o; }
+      verdict('sauvegarde (immeuble pris hors de vue), mutation « immeuble réel lu en route » : le contrôle échoue', mu === false, [mu, ctrl.r]);
+      // Celle-ci porte sur la relecture : tout est juste jusqu'à la sauvegarde, puis la mémoire de l'équipe n'est pas rendue.
+      let mr = 'non lancé', oublie = false; try { mr = ctrl(id => { oublie = !!(memoireVue.A || {})[id]; delete (memoireVue.A || {})[id]; }); } catch(e){ mr = 'erreur : ' + e.message; }
+      verdict('sauvegarde (immeuble pris hors de vue), mutation « souvenir de l’immeuble perdu à la relecture » : ordre juste avant, tombé après, le contrôle échoue',
+        mr === false && oublie && !ctrl.r.refus && ctrl.r.ok === true && ctrl.r.neuf === true && /^occuper true I \d+ \d+$/.test(ctrl.r.avant) && ctrl.r.apres === ctrl.r.avant && ctrl.r.suite === 'aucun', [mr, oublie, ctrl.r]); }
     { // Reprise complète à hasard fixé, ordinateurs AVEUGLES (leur mémoire est donc tenue et relue) : même suite de partie.
       BROUILLARD.iaAveugle = true; optionBrouillard = true;
       const R = essaiRepriseSauvegarde({nom:'duel dans le brouillard, ordinateurs aveugles', graine:11, t1:200, t2:330,
@@ -10280,6 +10299,56 @@ async function testerBatimentsIAEnLigne(cle){
     await mut('pompe prise hors de vue : camp réel lu par la marque de l’invité', 'retourOrdreLocal', [['pourCurseur(cible).camp', 'cible.camp']], ctrlTroisChoix);
     await mut('avis de l’hôte non relayé à l’invité', 'appliquerOrdre', [['if(v.avis) notifier(camp, v.avis);', 'if(v.avis && roleMonde !== \'hote\') notifier(camp, v.avis);']], ctrlGalerieHote);
     await mut('galerie jugée sur la mémoire de l’équipe de l’hôte', 'vueOrdre', [['const q = equipeDe(camp);', 'const q = equipeDe(campLocal());']], ctrlGalerieHote);
+    // (Immeuble pris hors de vue, 18 décembre 2026) Fantassin de l'invité et immeuble pris par J hors de vue de I. L'hôte juge sur
+    // la mémoire de l'équipe de I ; chez l'invité, même curseur et même marque que pour l'immeuble vide, aucun message. L'immeuble
+    // est réel chez l'hôte ; l'invité ne recevant pas d'immeuble sur Port-Calmes, le même est forgé chez lui le temps du clic.
+    // (Après tous les autres contrôles : ses unités posées près de la base de J ne dérangent pas leur partie.)
+    const ctrlImmeubleInvite = async () => {
+      const b0 = brouillardEnLigne, oM = window.message, oE = window.effet, oSel = selection, dits = [], marques = [], R = {}, poses = []; brouillardEnLigne = true;
+      window.message = function(x){ dits.push(String(x)); return oM.apply(this, arguments); };
+      window.effet = function(g, o){ if(g === 'ordre' && roleMonde === 'invite') marques.push(o); return oE.apply(this, arguments); };
+      const H = dansH(() => { const qJ = ents.find(e => e.camp === 'J' && e.type === 'qg'), qI = ents.find(e => e.camp === 'I' && e.type === 'qg'); let m = null;
+        for(let d = 3; d < 18 && !m; d++) for(let dc = -d; dc <= d && !m; dc++) for(let dr = -d; dr <= d && !m; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide('immeuble', qJ.c + dc, qJ.r + dr, false)){ m = creerBatiment('immeuble', 'N', qJ.c + dc, qJ.r + dr, true); if(!ents.includes(m)) ents.push(m); }
+        const un = (c, x, y) => { const p = pointLibre(x, y), u = creerUnite('operateur', c, p.x, p.y); if(!ents.includes(u)) ents.push(u); u.ordre = null; u.pv = u.pvMax = 1e6; poses.push(u.id); return u; };
+        const u = un('I', qI.x, qI.y + qI.rayon + 60); poses.push(m.id); majMemoire(vueEquipe(equipeDe('I'))); const v = un('J', m.x, m.y + m.rayon + 40);
+        return {m:m.id, u:u.id, v:v.id, x:m.x, y:m.y, r:m.rayon, ux:u.x, uy:u.y}; });
+      const prise = p => dansH(() => { const m = entiteParId(H.m); if(p && m.camp === 'N') entrerImmeuble(entiteParId(H.v), m); else if(!p && m.camp !== 'N') viderImmeuble(m); });
+      const lire = () => dansH(() => { const u = entiteParId(H.u), o = u && u.ordre; return !u ? 'perdue' : !o ? 'aucun' : o.type + ' ' + (o.bat ? o.bat.id === H.m : [Math.round(o.x - H.x), Math.round(o.y - H.y)].join(' ')); });
+      const libererU = () => dansH(() => { const u = entiteParId(H.u); u.x = H.ux; u.y = H.uy; u.ordre = null; u.cible = null; u.chemin = null; });
+      const recu = () => attendre(() => lire() !== 'aucun', 3), refus = () => dansH(() => hoteReseau.ordres.refuses);
+      try {
+        R.arrive = await attendre(() => !!iI(H.u), 5);
+        const unCas = async (pris, type) => { prise(pris); libererU(); const r = {etat:dansH(() => { const m = entiteParId(H.m), V = vueEquipe(equipeDe('I')); return [m.camp, pointVu(V, m.x, m.y, m.rayon), (souvenirDans(memoireVue[equipeDe('I')], m.id) || {}).camp].join(' '); })};
+          const G = Object.assign({}, ents.find(e => e.est === 'batiment' && !e.mort && !e.enCours), {id:H.m, type:'immeuble', def:BATIMENTS.immeuble, camp:pris ? 'J' : 'N', x:H.x, y:H.y, rayon:H.r, occupants:pris ? [{}] : [], ruine:false, mort:false, enCours:false});
+          const M = memoireVue[equipeDe('I')] || (memoireVue[equipeDe('I')] = {}); M[H.m] = Object.assign(souvenirDe(G), {camp:'N'}); invite.index.set(H.m, G); ents.push(G); selectionner([iI(H.u)]); marques.length = 0; dits.length = 0;
+          try { calculerVueLocale(); r.cur = cleCurseur(G); const x = type === 'droit' ? (ordreDroit(H.x + 10, H.y - 8, G), {ok:true}) : ordonner({type:'occuper', ids:[H.u], cibleId:H.m}); r.ok = x.ok + ' ' + (x.motif || '-'); }
+          finally { const i = ents.indexOf(G); if(i >= 0) ents.splice(i, 1); invite.index.delete(H.m); delete M[H.m]; }
+          r.recu = await recu(); r.ordre = lire(); await attendre(() => dits.some(d => /immeuble/i.test(d)), 0.5); r.dits = dits.filter(d => /immeuble/i.test(d)).join(' / '); r.marques = marques.map(k => [k.couleur, Math.round(k.x - H.x), Math.round(k.y - H.y)].join(' ')).join(' | '); return r; };
+        R.vide = await unCas(false, 'droit'); R.pris = await unCas(true, 'droit'); R.videO = await unCas(false, 'occuper'); R.prisO = await unCas(true, 'occuper');
+        // Pris pendant que le fantassin est en route : il continue. Puis une unité de I voit l'endroit : l'ordre tombe.
+        prise(false); libererU(); echo.salonInvite.envoyerOrdre({o:'occuper', ids:[H.u], cibleId:H.m}); await recu(); prise(true); const t0 = dansH(() => temps); await attendre(() => dansH(() => temps) > t0 + 0.5, 3); R.route = lire();
+        // Toujours hors de vue : numéros de cible fabriqués, jamais un ordre posé ; le vrai numéro, juste après, est accepté.
+        R.forges = []; for(const c of ['constructor', String(H.m), -1, 99999999]){ libererU(); const n = refus(); echo.salonInvite.envoyerOrdre({o:'occuper', ids:[H.u], cibleId:c});
+          const refuse = await attendre(() => refus() > n, c === 99999999 ? 3 : 1); R.forges.push([c === String(H.m) ? 'texte' : c, refuse, lire()].join(' ')); }
+        libererU(); echo.salonInvite.envoyerOrdre({o:'occuper', ids:[H.u], cibleId:H.m}); await recu(); R.vrai = lire();
+        const e = dansH(() => { const p = pointLibre(H.x + 200, H.y), k = creerUnite('operateur', 'I', p.x, p.y); if(!ents.includes(k)) ents.push(k); k.pv = k.pvMax = 1e6; k.ordre = null; poses.push(k.id); return k.id; });
+        await attendre(() => lire() === 'aucun', 3); R.vu = lire();
+        // Endroit vu : un nouvel ordre est refusé par l'hôte.
+        { const n = refus(); echo.salonInvite.envoyerOrdre({o:'occuper', ids:[H.u], cibleId:H.m}); R.refusVu = [await attendre(() => refus() > n, 3), lire()].join(' '); }
+      } catch(x){ R.err = x.message; }
+      finally { window.message = oM; window.effet = oE; brouillardEnLigne = b0; selectionner(oSel.filter(k => !k.mort)); vueLocaleCourante = null;
+        dansH(() => { const m = entiteParId(H.m); if(m) m.occupants.length = 0; for(const id of poses){ const i = ents.findIndex(e => e.id === id); if(i >= 0){ const b = ents[i]; if(b.est === 'batiment') for(let r = b.r; r < b.r + b.def.taille; r++) for(let c = b.c; c < b.c + b.def.taille; c++) grille[r*COLS + c] = 0; b.mort = true; ents.splice(i, 1); } for(const q in memoireVue) delete memoireVue[q][id]; } });
+        await attendre(() => !iI(H.u), 5); }
+      ctrlImmeubleInvite.r = R; if(R.err) throw new Error(R.err);
+      const sans = r => JSON.stringify(Object.assign({}, r, {etat:0}));
+      return R.arrive && R.vide.etat === 'N false N' && R.pris.etat === 'J false N' && sans(R.vide) === sans(R.pris) && sans(R.videO) === sans(R.prisO) && R.pris.cur === 'entree' && R.pris.ordre === 'occuper true' && R.pris.marques === '#7dff8a 10 -8' && R.pris.dits === ''
+        && R.prisO.ok === 'true -' && R.prisO.ordre === 'occuper true' && R.prisO.dits === '' && R.route === 'occuper true' && R.vu === 'aucun' && R.refusVu === 'true aucun' && R.vrai === 'occuper true' && R.forges.length === 4 && R.forges.every(x => x.endsWith(' aucun')) && R.forges[3] === '99999999 true aucun'; };
+    verdict('en ligne (immeuble pris hors de vue) : clic droit et ordre « occuper » de l’invité, immeuble pris ou resté vide : même curseur, même marque, même ordre chez l’hôte, aucun message ; pris en route : il continue ; vu par son équipe : l’ordre tombe, un nouvel ordre est refusé ; cibles fabriquées : aucun ordre posé',
+      (await ctrlImmeubleInvite().catch(e => e.message)) === true, ctrlImmeubleInvite.r);
+    await mut('immeuble réel lu chez l’hôte au clic droit de l’invité', 'appliquerOrdreDroit', [['immeubleCru(camp, cible)', 'cible']], ctrlImmeubleInvite);
+    await mut('immeuble réel lu à l’ordre « occuper » de l’invité', 'validerOrdre', [['immeubleCru(camp, c.cible)', 'c.cible']], ctrlImmeubleInvite);
+    await mut('immeuble réel lu pour le fantassin de l’invité en route', 'marcherVersImmeuble', [[' && refusOccuper(u.camp, immeubleCru(u.camp, b), u)', '']], ctrlImmeubleInvite);
+    await mut('immeuble de l’ordre d’un invité jugé sur la mémoire de l’équipe de l’hôte', 'vueOrdre', [['const q = equipeDe(camp);', 'const q = equipeDe(campLocal());']], ctrlImmeubleInvite);
     // 12. Sauvegarde par l'hôte, tout le monde quitte, reprise (le paramètre calcul=1 retiré : la case vient de la sauvegarde).
     const sv = JSON.parse(JSON.stringify(dansH(() => Sauvegarde.capturer('bâtiments d’IA en ligne'))));
     const T1 = sv.meta.temps, labH = dansH(() => { const l = entiteParId(ids.lab); return {gf:niveauGardeFous('I'), gen:generationAcquise('I'), lab:!!l}; });
@@ -11840,7 +11909,107 @@ function testerBatimentsIA(){
                     verdict('brouillard (trois choix, décision 2) : pompe vue neutre puis prise par l’adversaire hors de vue : curseur, marques, ordres et fiches d’une pompe restée neutre (clic droit, minicarte, attaque-déplacement ; sélection mixte, véhicule seul) ; revue : attaque ; souvenir hostile d’une pompe redevenue neutre ou à nous : simple déplacement ; immeuble occupé hors de vue, véhicule : déplacement, comme vers un immeuble vide', okP(P1), P1);
                     const M4 = {droit:mut1('appliquerOrdreDroit', [['hostile(camp, vueOrdre(camp, cible).camp)', 'hostile(camp, cible.camp)']], prise), attaque:mut1('appliquerOrdre', [['hostile(camp, vueOrdre(camp, cible).camp)', 'hostile(camp, cible.camp)']], prise)};
                     verdict('brouillard (trois choix, décision 2), mutations « camp réel lu » (clic droit ; attaque-déplacement) : chaque fois le contrôle échoue, et là où il faut',
-                      !M4.droit.err && !okP(M4.droit) && M4.droit.droitSeul[0] !== M4.droit.droitSeul[1] && M4.droit.attaqueSeul[0] === M4.droit.attaqueSeul[1] && !M4.attaque.err && !okP(M4.attaque) && M4.attaque.attaqueSeul[0] !== M4.attaque.attaqueSeul[1] && M4.attaque.droitSeul[0] === M4.attaque.droitSeul[1], M4); }
+                      !M4.droit.err && !okP(M4.droit) && M4.droit.droitSeul[0] !== M4.droit.droitSeul[1] && M4.droit.attaqueSeul[0] === M4.droit.attaqueSeul[1] && !M4.attaque.err && !okP(M4.attaque) && M4.attaque.attaqueSeul[0] !== M4.attaque.attaqueSeul[1] && M4.attaque.droitSeul[0] === M4.attaque.droitSeul[1], M4);
+                    // Immeuble pris hors de vue (18 décembre 2026, « comme pour la pompe »). Le même immeuble, une fois resté vide, une
+                    // fois pris par des fantassins de I (entrerImmeuble), même départ, tirages figés à 0,5 (les occupants tirent au hasard :
+                    // une graine commune se décalait, et avec elle l'heure des recalculs de chemin) : tant que l'endroit n'est pas vu,
+                    // curseur, marques, messages, ordres, fiches et places des unités doivent être les mêmes (places à 0,01 px près). Vu : l'ordre tombe, personne n'entre.
+                    { const typeInf = 'operateur', typeRep = Object.keys(UNITES).find(k => UNITES[k].repare && !UNITES[k].avion && !UNITES[k].aerien), vue0 = BROUILLARD.vueUnite;
+                      // Place : hors de vue, pied du mur libre tout autour (terrain et bâtiments des grandes cartes), et un départ : point libre
+                      // à 700 px, d'où un chemin mène assez près du mur pour entrer, rien ne gênant non plus à 100 px (essai du délai).
+                      const depart = m => { const V = vueEquipe(q), t = m.def.taille; if(pointVu(V, m.x, m.y, m.rayon + 5)) return null;
+                        for(let r = m.r - 1; r <= m.r + t; r++) for(let c = m.c - 1; c <= m.c + t; c++) if((r < m.r || r >= m.r + t || c < m.c || c >= m.c + t) && !libreC(c, r)) return null;
+                        for(let k = 0; k < 24; k++){ const a = k*Math.PI/12, x = m.x + 700*Math.cos(a), y = m.y + 700*Math.sin(a); if(x < 80 || y < 80 || x > LARG - 80 || y > HAUT - 80) continue;
+                          const p = pointLibre(x, y), e = pointEntreeImmeuble(p, m); if(Math.hypot(p.x - x, p.y - y) > 40 || distBordCarre(e, m) > TUILE*0.6) continue;
+                          if([2.2, 3].some(f => { const X = m.x + (e.x - m.x)*f, Y = m.y + (e.y - m.y)*f, z = pointLibre(X, Y); return Math.hypot(z.x - X, z.y - Y) > 25; })) continue;
+                          const ch = trouverChemin(p.x, p.y, e.x, e.y), f = ch && ch[ch.length - 1]; if(f && Math.hypot(f.x - e.x, f.y - e.y) < 12) return p; }
+                        return null; };
+                      let dep = null; const m = (() => { const Q = qgDe('I'); for(let d = 4; d < 40; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide('immeuble', Q.c + dc, Q.r + dr, false)){
+                        const b = creerBatiment('immeuble', 'N', Q.c + dc, Q.r + dr, true); if(!ents.includes(b)) ents.push(b); if((dep = depart(b))) return b;
+                        for(let r = b.r; r < b.r + b.def.taille; r++) for(let c = b.c; c < b.c + b.def.taille; c++) grille[r*COLS + c] = 0; oter(b); } return null; })();
+                      const crees = [], creer = (t, c, x, y) => { const p = pointLibre(x, y), u = unite(t, c, p.x, p.y, true); u.ordre = null; crees.push(u); return u; };
+                      const remettre = () => { for(const u of crees.splice(0)) oter(u); m.occupants.length = 0; m.camp = 'N'; m.ruine = false; m.pv = m.pvMax; m.cible = null; BROUILLARD.vueUnite = vue0; BROUILLARD.iaAveugle = false; optionBrouillard = true; camps.J.ia = false; calculerVueLocale(); };
+                      const prendre = n => { for(let k = 0; k < (n || 1); k++) entrerImmeuble(creer(typeInf, 'I', m.x, m.y + m.rayon + 40), m); };
+                      const ordres = L => L.map(u => (u.dans ? 'dedans' : u.ordre ? u.ordre.type + (u.ordre.bat ? ' ' + (u.ordre.bat === m) : '') : '-') + ' ' + etatUnite(u)).join(' ; ');
+                      const cache = () => !pointVu(vueEquipe(q), m.x, m.y, m.rayon);
+                      // (Les unités étrangères à l'essai sont ôtées le temps de la marche, remises ensuite à leur rang : leurs combats ailleurs sur
+                      // la carte, alerte d'un ouvrier attaqué ou promotion, tombaient dans l'une ou l'autre des deux marches. Alerte d'attaque tue
+                      // aussi : une fois la prise découverte, les occupants peuvent tirer sur l'ouvrier du groupe.)
+                      const isoler = fn => { const avant = ents.slice(), ot = avant.filter(e => e.est === 'unite'); ents = avant.filter(e => e.est !== 'unite');
+                        try { return fn(); } finally { const la = ents; ents = avant.filter(e => ot.includes(e) || la.includes(e)).concat(la.filter(e => !avant.includes(e))); calculerVueLocale(); } };
+                      const fige = fn => { const r0 = Math.random; Math.random = () => 0.5; try { return fn(); } finally { Math.random = r0; } };
+                      const marche = (pris, o) => isoler(() => fige(() => { const r = {suite:[], places:[]}, al0 = alertes.J; alertes.J = {t:Infinity, x:0, y:0};
+                        try { remettre(); const inf = [0, 1, 2].map(k => creer(typeInf, 'J', dep.x + 22*k, dep.y)), L = o.mixte ? inf.concat([creer(typeSol, 'J', dep.x, dep.y + 40), creer(typeRep, 'J', dep.x + 40, dep.y + 40), creer(typeOuv, 'J', dep.x + 80, dep.y + 40)]) : inf;
+                          if(pris && o.avant) prendre(o.n); calculerVueLocale(); r.cache = cache(); r.reel = m.camp; r.cru = Mq[m.id] && Mq[m.id].camp;
+                          mode = null; selectionner(L); marques.length = 0; vus.length = 0; const p = {x:m.x + 10, y:m.y - 8}, cur = cleCurseur(m); R3D.pick = () => m.id; window.versMonde = () => p; let ret = '';
+                          try { if(o.f) o.f(p); else { const x = ordonner({type:'occuper', ids:L.map(u => u.id), cibleId:m.id}); ret = [x.ok, x.motif || '-'].join(' '); } } finally { R3D.pick = oP; window.versMonde = oVM; }
+                          r.clic = [cur, marques.map(k => [k.couleur, Math.round(k.x - m.x), Math.round(k.y - m.y)].join(' ')).join(' | '), vus.join(' / '), ret, ordres(L)].join(' ; '); vus.length = 0;
+                          avancer(0.5); if(pris && !o.avant) prendre(o.n); r.reel2 = m.camp;
+                          for(let i = 0; i < 80 && cache(); i++){ calculerVueLocale(); r.suite.push(ordres(L) + ' / ' + vus.join(' / ')); r.places.push(L.map(u => [u.x, u.y])); avancer(0.2); }
+                          r.vu = !cache(); r.loin = Math.round(Math.min(...inf.map(u => distBordCarre(u, m)))); calculerVueLocale(); avancer(0.1); r.apres = ordres(inf);
+                          for(let i = 0; i < 80 && (pris ? i < 8 : !inf.every(u => u.dans === m)); i++) avancer(0.5);
+                          r.dedans = inf.filter(u => u.dans === m).length; r.fin = ordres(inf); r.dits = vus.join(' / '); }
+                        catch(e){ r.err = e.message; } finally { if(al0) alertes.J = al0; else delete alertes.J; remettre(); }
+                        return r; }));
+                      const pareil = (v, p) => { if(v.err || p.err || !v.cache || !p.cache || v.clic !== p.clic || v.suite.length !== p.suite.length) return false; const n = v.suite.length; if(n < 3) return false;
+                        for(let i = 0; i < n; i++) if(v.suite[i] !== p.suite[i] || v.places[i].some((a, k) => Math.hypot(a[0] - p.places[i][k][0], a[1] - p.places[i][k][1]) > 0.01)) return false; return true; };
+                      // Vide : les trois entrent. Pris : vu de loin (plus de 150 px : le délai d'entrée n'a pas couru), les ordres tombent, personne n'entre, aucun message.
+                      const bon = (v, p) => pareil(v, p) && v.dedans === 3 && p.vu === true && p.loin > IMMEUBLE.pied && p.dedans === 0 && p.reel2 === 'I' && p.cru === 'N' && /^- .* ; - .* ; - /.test(p.apres) && p.dits === '';
+                      const cas = {droit:{f:droit, avant:true}, mixte:{f:droit, avant:true, mixte:true}, mini:{f:mini, avant:true, mixte:true}, occuper:{avant:true}, route:{f:droit}, routePlein:{f:droit, n:5}};
+                      const vides = {}, jouer = k => ({v:vides[k] || (vides[k] = marche(false, cas[k])), p:marche(true, cas[k])}), ecart = (v, p) => { if(v.err || p.err) return 'erreur'; for(let i = 0; i < Math.max(v.suite.length, p.suite.length); i++){ if(v.suite[i] !== p.suite[i]) return ['suite', i, v.suite.length, p.suite.length, v.suite[i], p.suite[i]]; const k = v.places[i].findIndex((a, j) => Math.hypot(a[0] - p.places[i][j][0], a[1] - p.places[i][j][1]) > 0.01); if(k >= 0) return ['place', i, k, v.places[i][k], p.places[i][k]]; } return null; },
+                        court = x => ({ecart:ecart(x.v, x.p), v:Object.assign({}, x.v, {places:0, suite:x.v.suite && x.v.suite.slice(0, 2)}), p:Object.assign({}, x.p, {places:0, suite:x.p.suite && x.p.suite.slice(0, 2)})});
+                      const R = {}; for(const k of Object.keys(cas)) R[k] = jouer(k); const okI = k => bon(R[k].v, R[k].p);
+                      verdict('immeuble pris hors de vue, ordre donné après la prise (clic droit, minicarte, ordre « occuper » ; fantassins seuls ou groupe mixte) : curseur, marque, messages, ordres, fiches et marche d’un immeuble resté vide ; l’endroit vu, l’ordre tombe, personne n’entre',
+                        ['droit', 'mixte', 'mini', 'occuper'].every(okI) && /^entree ; #7dff8a 0 0 ; {2}; {2}; occuper true En mouvement/.test(R.droit.p.clic) && R.mixte.p.clic.startsWith('entree ; #7dff8a 0 0 | #7dff8a 10 -8 ;') && R.occuper.p.clic.includes('true -'), Object.fromEntries(Object.keys(cas).map(k => [k, court(R[k])])));
+                      verdict('immeuble pris hors de vue, fantassins déjà en route (un occupant, ou cinq : complet) : ils continuent comme vers un immeuble vide ; l’endroit vu, l’ordre tombe, personne n’entre', okI('route') && okI('routePlein'), {route:court(R.route), plein:court(R.routePlein)});
+                      const mutM = (nom, rempl, k) => mut1(nom, rempl, () => marche(true, cas[k]));
+                      const MI = {droit:['droit', mutM('appliquerOrdreDroit', [['immeubleCru(camp, cible)', 'cible']], 'droit')], mini:['mini', mutM('appliquerOrdreDroit', [['refusOccuper(camp, cru)', 'refusOccuper(camp, cible)']], 'mini')],
+                        occuper:['occuper', mutM('validerOrdre', [['immeubleCru(camp, c.cible)', 'c.cible']], 'occuper')], route:['route', mutM('marcherVersImmeuble', [[' && refusOccuper(u.camp, immeubleCru(u.camp, b), u)', '']], 'route')],
+                        vu:['route', mutM('marcherVersImmeuble', [['immeubleCru(u.camp, b)', "Object.assign({}, b, {camp:'N', occupants:[]})"]], 'route')]};
+                      verdict('immeuble pris hors de vue, mutations (immeuble réel lu au clic droit, au refus du clic, à l’ordre « occuper », en route ; endroit vu ignoré en route) : chaque fois le contrôle échoue',
+                        Object.values(MI).every(([k, p]) => !p.err && !bon(R[k].v, p)), Object.fromEntries(Object.entries(MI).map(([k, x]) => [k, {clic:x[1].clic, apres:x[1].apres, n:x[1].suite && x[1].suite.length, err:x[1].err}])));
+                      // Arrivés au pied sans rien voir (vue des unités ramenée à 0 le temps de l'essai : jamais en jeu) : l'ordre tombe au
+                      // mur, pas d'entrée, pas d'attente sans fin ; retenus à 100 px : le délai d'entrée court comme devant un immeuble vide.
+                      const pied = (pris, retenu) => isoler(() => fige(() => { const r = {};
+                        try { remettre(); const u = creer(typeInf, 'J', dep.x, dep.y), o = pointEntreeImmeuble(u, m), p = pointLibre(m.x + (o.x - m.x)*(retenu ? 2.2 : 3), m.y + (o.y - m.y)*(retenu ? 2.2 : 3)); BROUILLARD.vueUnite = 0; u.x = p.x; u.y = p.y; calculerVueLocale(); if(pris) prendre(1); calculerVueLocale();
+                          r.cru = Mq[m.id].camp; vus.length = 0; r.ok = executerOrdre('J', {type:'occuper', ids:[u.id], cibleId:m.id}).ok; r.cache = cache(); r.d0 = Math.round(distBordCarre(u, m)); let i = 0;
+                          for(; i < 1200 && u.ordre && !u.dans; i++){ miseAJour(0.05); if(retenu){ u.x = p.x; u.y = p.y; } r.cache = r.cache && (cache() || !!u.dans); }
+                          r.t = Math.round(i*0.05); r.bord = u.dans ? null : Math.round(distBordCarre(u, m) - u.rayon); r.dans = u.dans === m; r.dits = vus.join(' / '); avancer(1); r.fin = u.dans ? 'dedans' : u.ordre ? u.ordre.type : '-'; r.occ = m.occupants.filter(x => x.camp !== 'I').length; }
+                        catch(e){ r.err = e.message; } finally { remettre(); }
+                        return r; }));
+                      const PP = () => ({vide:pied(false), pris:pied(true), videR:pied(false, true), prisR:pied(true, true)}), okPied = r => Object.values(r).every(x => !x.err && x.ok === true && x.cache === true && x.cru === 'N') && r.vide.dans === true
+                        && r.pris.dans === false && r.pris.occ === 0 && r.pris.fin === '-' && r.pris.bord <= IMMEUBLE.entree && r.pris.t <= r.vide.t + 1 && r.pris.dits === ''
+                        && r.videR.t === r.prisR.t && r.prisR.t >= IMMEUBLE.delaiEntree && r.prisR.t < IMMEUBLE.delaiEntree + 2 && /^Entrée impossible/.test(r.prisR.dits) && r.prisR.dits === r.videR.dits && r.prisR.fin === '-';
+                      const P0 = PP(); verdict('immeuble pris hors de vue, au pied du mur sans avoir rien vu (vue réduite par l’essai) : jamais d’entrée, l’ordre tombe au mur ; retenu à distance : tombe après le délai d’entrée, même message que devant un immeuble vide', okPied(P0), P0);
+                      const P0m = mut1('traiterEntreesImmeubles', [['refusOccuper(u.camp, b, u)', 'refusOccuper(u.camp, immeubleCru(u.camp, b), u)']], PP), P0t = mut1('marcherVersImmeuble', [['if(o.t > IMMEUBLE.delaiEntree)', 'if(false)']], PP);
+                      verdict('immeuble pris hors de vue, mutations « entrée jugée sur le souvenir » et « délai d’entrée ôté » : le contrôle échoue', [P0m, P0t].every(x => !x.err && Object.values(x).every(y => !y.err) && !okPied(x)) && P0m.pris.dans === true, {P0m, P0t});
+                      // Témoins : rien à cacher, comportement d'avant (clic droit : attaque, marque rouge ; « occuper » refusé ; en route,
+                      // l'ordre tombe) : brouillard décoché, endroit vu par J ou par un allié, ordinateur (voyant ou aveugle) ; immeuble tenu
+                      // par un allié ou connu ennemi ; en ruine ou vidé hors de vue : toujours vu, l'écran le montre à l'instant.
+                      const temoin = (cle, f) => { const K0 = camps.K, r = {}; try { remettre(); const u = creer(typeInf, 'J', dep.x, dep.y); calculerVueLocale();
+                          const en = {type:'occuper', bat:m}; u.ordre = en; camps.K = Object.assign({}, camps.J, {id:'K', ia:true}); f(u); miseAJour(0.05); r.route = u.ordre === en ? 'en route' : u.ordre ? u.ordre.type : '-';
+                          u.ordre = null; u.cible = null; const x = executerOrdre('J', {type:'occuper', ids:[u.id], cibleId:m.id}); r.occuper = x.ok ? 'accepté' : x.motif; u.ordre = null; vus.length = 0;
+                          const y = executerOrdre('J', {type:'droit', ids:[u.id], x:m.x + 10, y:m.y - 8, cibleId:m.id}); r.droit = [(y.retour || []).map(k => k.couleur).join(), u.ordre && u.ordre.type, vus.join(' / ')].join(' '); }
+                        catch(e){ r.err = e.message; } finally { if(K0) camps.K = K0; else delete camps.K; remettre(); } return r; };
+                      const tem = () => ({cachee:temoin('cachee', () => prendre(1)), sans:temoin('sans', () => { prendre(1); optionBrouillard = false; }), vu:temoin('vu', () => { prendre(1); creer(typeInf, 'J', m.x + 200, m.y); }), allie:temoin('allie', () => { prendre(1); creer(typeInf, 'K', m.x + 200, m.y); }),
+                        ordi:temoin('ordi', () => { prendre(1); camps.J.ia = true; }), aveugle:temoin('aveugle', () => { prendre(1); camps.J.ia = true; BROUILLARD.iaAveugle = true; }), tenuAllie:temoin('tenuAllie', () => { entrerImmeuble(creer(typeInf, 'K', m.x, m.y + m.rayon + 40), m); }),
+                        connu:temoin('connu', () => { prendre(1); Mq[m.id] = souvenirDe(m); }), ruine:temoin('ruine', () => { prendre(1); effondrerImmeuble(m, null); }), revide:temoin('revide', () => { prendre(1); for(const u of viderImmeuble(m)) oter(u); })});
+                      const okTem = r => { const E = 'Cet immeuble est tenu par l’ennemi : attaquez-le.'; return Object.values(r).every(x => !x.err) && r.cachee.route === 'en route' && r.cachee.occuper === 'accepté' && r.cachee.droit === '#7dff8a occuper '
+                        && ['sans', 'vu', 'allie', 'ordi', 'connu'].every(k => r[k].route === '-' && r[k].occuper === E && r[k].droit === '#ff6b4a attaquer ') && r.aveugle.route === '-' && r.aveugle.occuper === E
+                        && r.tenuAllie.route === '-' && /tenu par un allié/.test(r.tenuAllie.occuper) && /^#7dff8a aller .*tenu par un allié/.test(r.tenuAllie.droit) && r.ruine.route === '-' && /en ruine/.test(r.ruine.occuper) && r.revide.route === 'en route' && r.revide.occuper === 'accepté'; };
+                      const T0 = tem(); verdict('immeuble pris, témoins : brouillard décoché, endroit vu (par J ou un allié), camp de l’ordinateur (voyant ou aveugle), immeuble connu ennemi, tenu par un allié, en ruine, ou vidé de nouveau : comportement d’avant (attaque, refus, ordre qui tombe ou entrée)', okTem(T0), T0);
+                      const MT = {sans:mut1('vueOrdre', [['!brouillardActif() || ', '']], tem), vu:mut1('vueOrdre', [['if(entiteVue(vueEquipe(q), e)) return e;', '']], tem), allie:mut1('sourcesVue', [['equipeDe(e.camp) !== equipe', "e.camp !== 'J'"]], tem), ordi:mut1('immeubleCru', [[' || camps[camp].ia', '']], tem)};
+                      verdict('immeuble pris, mutations des témoins (brouillard décoché ignoré, endroit vu ignoré, allié ignoré, ordinateur compris) : chaque fois le contrôle échoue', Object.values(MT).every(x => !x.err && Object.values(x).every(y => !y.err) && !okTem(x)), MT);
+                      // Cas e, le miroir : unités qui attaquent un immeuble connu ennemi, vidé (ou effondré) hors de vue. Un immeuble neutre
+                      // est toujours vu : l'écran le montre vide au même instant ; l'ordre qui tombe ne dit rien de plus. Rien n'est changé.
+                      const miroir = f => { const r = {}; try { remettre(); const u = creer(typeSol, 'J', dep.x, dep.y); prendre(1); Mq[m.id] = souvenirDe(m); calculerVueLocale(); const montre = () => entitesAffichees().find(e => e.id === m.id);
+                          r.avant = [montre().souvenir === true, montre().camp, cache()].join(' '); executerOrdre('J', {type:'droit', ids:[u.id], x:m.x, y:m.y, cibleId:m.id}); r.ordre = u.ordre.type; f(); r.montre = [montre() === m, montre().camp, cache()].join(' '); miseAJour(0.05); r.apres = u.ordre ? u.ordre.type : '-'; }
+                        catch(e){ r.err = e.message; } finally { remettre(); } return r; };
+                      const mir = () => [miroir(() => { for(const u of viderImmeuble(m)) oter(u); }), miroir(() => effondrerImmeuble(m, null))], okMir = L => L.every(r => !r.err && r.avant === 'true I true' && r.ordre === 'attaquer' && r.montre === 'true N true' && r.apres === '-');
+                      const X0 = mir(), X1 = mut1('entiteVue', [["e.camp === 'N' || ", '']], mir);
+                      verdict('immeuble ennemi attaqué, vidé ou effondré hors de vue (le miroir) : l’écran le montre neutre avant même que l’ordre tombe : rien de trahi ; mutation « bâtiment neutre caché » : le contrôle échoue', okMir(X0) && Array.isArray(X1) && X1.every(r => !r.err) && !okMir(X1), {X0, X1});
+                      remettre(); for(let r = m.r; r < m.r + m.def.taille; r++) for(let c = m.c; c < m.c + m.def.taille; c++) grille[r*COLS + c] = 0; oter(m); calculerVueLocale(); }
+                  }
                 } finally { window.effet = oEff; window.versMonde = oVM; for(const u of [ouv, aa]){ u.mort = true; ents.splice(ents.indexOf(u), 1); } }
               } finally { entiteSousEcran = oE; message = oM; R3D.pick = oP; mode = oMode; selectionner(oSel); delete Mq[vieux.id]; delete Mq[cache.id]; vueLocaleCourante = null; } }
           } finally { optionBrouillard = false; } }
