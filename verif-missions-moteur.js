@@ -10057,6 +10057,27 @@ async function testerBatimentsIAEnLigne(cle){
       return roleMonde === 'invite' && ctrlFantomePompe.r.capturable && F === D && F === '#ff6b4a 0 0'; };
     verdict('invité (phase C, relecture Fable) : ouvrier et unité armée, clic droit sur le souvenir d’une pompe de l’adversaire : une seule marque rouge au centre, comme sur la pompe debout (pas de marque jaune)',
       ctrlFantomePompe() === true, ctrlFantomePompe.r);
+    // (Relecture complète Fable 5.2, 18 décembre 2026) Le même, souvenir d'une pompe restée neutre : chez l'invité, une seule
+    // marque verte au point cliqué, comme sur la pompe neutre debout (retourOrdreLocal) ; l'ouvrier va au centre, l'unité
+    // armée au point. Trois ordres par appel : même attente que ctrlGalerieInvite (débit permis de l'invité).
+    const ctrlPompeNeutreInvite = async () => { await new Promise(ok => setTimeout(ok, 3000)); const arm = ents.find(e => e.camp === 'I' && e.est === 'unite' && !e.mort && e.def.arme && e.def.sol && !e.def.ouvrier && !e.def.aerien && !e.def.avion);
+      const ouv = ents.find(e => e.camp === 'I' && e.est === 'unite' && !e.mort && e.def.ouvrier), C = ents.find(e => e.camp === 'J' && e.est === 'batiment' && !e.mort && !e.enCours && !estAnnexe(e));
+      if(!arm || !ouv || !C) return (ctrlPompeNeutreInvite.r = {arm:!!arm, ouv:!!ouv, C:!!C}, false);
+      const P = Object.assign({}, C, {id:65006, camp:'N', type:'extracteur', def:BATIMENTS.extracteur, capture:null});
+      const f = Object.assign(souvenirDe(P), {id:65007}), marques = [], envois = [], oE = window.effet, env = salonInvite.envoyerOrdre, oSel = selection;
+      invite.index.set(P.id, P);
+      window.effet = function(g, o){ if(g === 'ordre') marques.push(o); return oE.apply(this, arguments); };
+      salonInvite.envoyerOrdre = function(o){ envois.push(JSON.parse(JSON.stringify(o))); return env.apply(this, arguments); };
+      const un = (b, fn) => { marques.length = 0; envois.length = 0; selectionner([arm, ouv]); fn(b.x + 10, b.y - 8);
+        return {m:marques.map(k => [k.couleur, Math.round(k.x - b.x), Math.round(k.y - b.y)].join(' ')).join(' | '),
+          e:envois.map(o => [o.ids.join('+'), Math.round(o.x - b.x), Math.round(o.y - b.y), String(o.cibleId)].join(' ')).join(' | ')}; };
+      let F = null, D = null;
+      try { F = un(f, (x, y) => ordreSurFantome(x, y, f, false)); D = un(P, (x, y) => ordreDroit(x, y, P)); }
+      finally { window.effet = oE; salonInvite.envoyerOrdre = env; selectionner(oSel); invite.index.delete(P.id); }
+      ctrlPompeNeutreInvite.r = {F, D, role:roleMonde};
+      return roleMonde === 'invite' && F.m === D.m && F.m === '#7dff8a 10 -8' && F.e === ouv.id + ' 0 0 null | ' + arm.id + ' 10 -8 null'; };
+    verdict('invité (relecture complète) : ouvrier et unité armée, clic droit sur le souvenir d’une pompe restée neutre : une seule marque verte au point cliqué, comme sur la pompe neutre debout ; l’ouvrier va au centre, l’unité armée au point, l’id du souvenir n’est pas envoyé',
+      (await ctrlPompeNeutreInvite()) === true, ctrlPompeNeutreInvite.r);
     // (Relecture Fable) Souvenir FERMÉ d'une galerie de l'adversaire détruite, chez l'invité : l'avis « Galerie fermée » dit par
     // le poste, la marque de retourOrdreLocal (rouge au centre pour le clic droit, au point pour l'attaque-déplacement), ordre
     // sans cible. Comparé à une galerie fermée debout forgée dans l'index de l'invité (l'hôte ne la connaît pas : son avis
@@ -10144,6 +10165,12 @@ async function testerBatimentsIAEnLigne(cle){
     verdict('en ligne (phase D, point 3) : ordre de l’invité sur une galerie de l’hôte hors de vue, jugé chez l’hôte sur la mémoire de l’équipe de l’invité : souvenir fermé, avis « Galerie fermée : intouchable » relayé (que la galerie soit fermée ou rouverte), l’unité va au point ; souvenir ouvert, galerie refermée : aucun avis, l’unité va au centre (marque combat) ; ouverte des deux côtés : attaque ; attaque-déplacement de même ; sans brouillard, galerie fermée : l’avis relayé',
       (await ctrlGalerieHote()) === true, ctrlGalerieHote.r);
     // 11. Mutations : chaque contrôle sait échouer.
+    // (Relecture complète Fable 5.2, 18 décembre 2026 : le contrôle doit rendre false sous le code muté, comme dans les suites
+    // hors ligne ; avant, une exception du contrôle, qui ne prouve rien, comptait comme un échec attendu.)
+    const mutationVue = (avant, pendant, apres) => avant === true && pendant === false && apres === true;
+    verdict('mutations en ligne : seul un contrôle qui rend false sous le code muté compte (ni exception, ni mutation impossible, ni réponse vide, ni contrôle qui passe)',
+      mutationVue(true, false, true) === true && ['erreur : x', 'mutation impossible : x', 'non lancé', undefined, null, true].every(p => mutationVue(true, p, true) === false)
+      && mutationVue(false, false, true) === false && mutationVue(true, false, 'erreur : x') === false, null);
     const mut = async (nom, nomFn, rempl, ctrl) => {
       const orig = window[nomFn]; let avant = false, pendant = 'non lancé', apres = false;
       try { avant = await ctrl(); } catch(e){ avant = 'erreur : ' + e.message; }
@@ -10151,7 +10178,7 @@ async function testerBatimentsIAEnLigne(cle){
       catch(e){ pendant = 'mutation impossible : ' + e.message; }
       finally { window[nomFn] = orig; }
       try { apres = await ctrl(); } catch(e){ apres = 'erreur : ' + e.message; }
-      verdict('mutation « ' + nom + ' » : le contrôle passe, échoue sur le code muté, repasse', avant === true && pendant !== true && !/^mutation impossible/.test(String(pendant)) && apres === true, {avant, pendant, apres});
+      verdict('mutation « ' + nom + ' » : le contrôle passe, échoue sur le code muté, repasse', mutationVue(avant, pendant, apres), {avant, pendant, apres});
     };
     const suit = async () => { const v = 1000 + Math.round(Math.random()*8000); dansH(() => { camps.I.donnees = v; }); return await attendre(() => Math.abs(camps.I.donnees - v) < 2, 3); };
     const effetVu = async () => { dansH(() => { const c = entiteParId(ids.cen); c.arret = {reste:30, par:'J'}; c.cible = null; });
@@ -10174,6 +10201,7 @@ async function testerBatimentsIAEnLigne(cle){
     await mut('marques de l’hôte posées chez l’invité sur le souvenir', 'ordreSurFantome', [["if(r.ok && r.retour && roleMonde !== 'invite')", 'if(r.ok && r.retour)']], ctrlFantomeInvite);
     // (Relecture Fable du 18 décembre 2026)
     await mut('marques jaune et rouge de l’hôte chez l’invité sur le souvenir d’une pompe', 'ordreSurFantome', [["if(roleMonde === 'invite') marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});", "if(false) marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});"]], ctrlFantomePompe);
+    await mut('marque rouge chez l’invité sur le souvenir d’une pompe restée neutre', 'ordreSurFantome', [["if(roleMonde === 'invite' && !hostile(camp, f.camp))", 'if(false)']], ctrlPompeNeutreInvite);
     await mut('souvenir fermé d’une galerie traité chez l’invité comme chez l’hôte', 'ordreSurFantome', [["if(roleMonde === 'invite'){ message(avis, 'info');", "if(false){ message(avis, 'info');"]], ctrlGalerieInvite);
     await mut('souvenir de l’aéroport qui garde sa flotte', 'souvenirDe', [['delete s.flotte;', '']], ctrlFlotte);
     await mut('flotte lue sur un souvenir chez l’invité', 'flotteAeroport', [['b.flotte && !b.souvenir ?', 'b.flotte ?']], ctrlFlotte);
@@ -11485,6 +11513,29 @@ function testerBatimentsIA(){
                     verdict('brouillard (phase C, point 1), mutation « fiche du souvenir oubliée » : le contrôle échoue (« En mouvement »)', !ok1(R1m) && /En mouvement/.test(R1m.a.f || ''), R1m);
                     const R1m2 = (() => { const o = window.etatUnite; try { window.etatUnite = fonctionModifiee('etatUnite', [["u.ordre.type === 'aller' && u.ordre.capture === true", "u.ordre.type === 'aller'"]]); return capture(); } catch(e){ return {a:{f:'mutation impossible : ' + e.message}, b:{}}; } finally { window.etatUnite = o; } })();
                     verdict('brouillard (phase C, point 1, relecture Fable), mutation « marque lue sur tout ordre « aller » » : le contrôle échoue (déplacement ordinaire dit « Capture »)', !ok1(R1m2) && /^Capture/.test(R1m2.c || ''), R1m2);
+                    // (Relecture complète Fable 5.2, 18 décembre 2026) Pompe restée neutre dans la mémoire du joueur, capturée par
+                    // l'adversaire puis détruite, toutes deux hors de vue (vrai chemin : majMemoire, par calculerVueLocale) : clic
+                    // droit, minicarte et attaque-déplacement d'une sélection mixte comme sur une pompe neutre debout.
+                    const pompeN = () => { const poserN = () => { const c = caseLibre('extracteur', 'I'), b = creerBatiment('extracteur', 'N', c[0], c[1], true); if(!ents.includes(b)) ents.push(b); return b; };
+                      const a = poserN(), b = poserN(), r = {};
+                      try { calculerVueLocale(); a.camp = 'I'; calculerVueLocale(); r.cachee = !vueLocale(a); a.mort = true; ents.splice(ents.indexOf(a), 1); calculerVueLocale();
+                        const FN = fantomeLocal(a.id); r.camp = FN && FN.camp; if(!FN) return r;
+                        mode = null; selectionner([ouv]); r.cur = cleCurseur(FN) + ' ' + cleCurseur(b);
+                        for(const [k, f] of [['droit', droit], ['mini', mini], ['attaque', attaque]]) r[k] = [FN, b].map(q => { const c = clic(q, f);
+                          return [c.m, c.dits, c.arme, c.aa, c.fa, etatUnite(ouv)].join(' ; '); });
+                        return r; }
+                      catch(e){ r.err = e.message; return r; }
+                      finally { a.mort = true; const i = ents.indexOf(a); if(i >= 0) ents.splice(i, 1); b.mort = true; ents.splice(ents.indexOf(b), 1); delete Mq[a.id]; delete Mq[b.id]; calculerVueLocale(); } };
+                    const okN = r => !r.err && r.cachee === true && r.camp === 'N' && r.cur === 'capture capture' && ['droit', 'mini', 'attaque'].every(k => r[k][0] === r[k][1])
+                      && ['droit', 'mini'].every(k => r[k][0].startsWith('#ffd27a 0 0 | #7dff8a 10 -8 ;  ; aller ') && r[k][0].endsWith(' ; En mouvement ; Capture : en route vers la pompe'));
+                    const RN = pompeN();
+                    verdict('brouillard (relecture complète) : pompe restée neutre dans la mémoire du joueur, capturée puis détruite hors de vue : même curseur (« capture »), mêmes marques (jaune au centre, verte au point), mêmes ordres et fiches que sur une pompe neutre debout (clic droit, minicarte, attaque-déplacement ; ouvrier, unité armée, DCA)', okN(RN), RN);
+                    const mutN = (nom, rempl) => { const o = window[nom]; try { window[nom] = fonctionModifiee(nom, rempl); return pompeN(); } catch(e){ return {err:e.message}; } finally { window[nom] = o; } };
+                    const N1 = mutN('clicDroitVue', [['if(fantomePompeNeutre(c)) ordreSurFantome(x, y, c, false);\n  else ', '']]);
+                    const N2 = mutN('clicDroitMinicarte', [[' || fantomePompeNeutre(fantomeLocal(null, x, y))', '']]);
+                    const N3 = mutN('ordreSurFantome', [['if(autres.length && hostile(camp, f.camp))', 'if(autres.length)']]);
+                    verdict('brouillard (relecture complète), mutations « souvenir neutre ignoré » (clic droit, minicarte), « marque rouge sur une pompe neutre » : chaque fois le contrôle échoue, et là où il faut',
+                      !N1.err && N1.droit[0] !== N1.droit[1] && N1.mini[0] === N1.mini[1] && !N2.err && N2.mini[0] !== N2.mini[1] && N2.droit[0] === N2.droit[1] && !N3.err && N3.droit[0] !== N3.droit[1] && /#ff6b4a/.test(N3.droit[0]), {N1, N2, N3});
                     // 2. Collecteurs avec un champ sous le clic : même retour (récolte, marque bleue) sur le souvenir d'un bâtiment
                     //    détruit et sur un bâtiment caché debout.
                     const champ = b => ({x:b.x + 10, y:b.y - 8, rayon:30, reste:1000});

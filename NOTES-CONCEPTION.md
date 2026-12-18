@@ -2133,12 +2133,71 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
 
 **Non fait / limites** :
 - Les chiffres d’`IA_MODELES` ne sont pas réglés (épargne réglée le 17 décembre 2026, phase B ; le reste inchangé) : réglage à décider avec le propriétaire, au vu des mesures
-  ci-dessus.
+  ci-dessus. **[tranché le 18 décembre 2026 pour le début, les prix et la porte de l’armée : « On laisse ainsi » ; les
+  autres chiffres n’ont pas été discutés]**
 - En ligne : pas d’essai d’un ordinateur actif chez l’hôte qui bâtit et attaque (les essais hors ligne couvrent sa
-  réflexion ; le lot IA 7 couvre le passage des effets à l’invité).
+  réflexion ; le lot IA 7 couvre le passage des effets à l’invité). **[fait le 17 décembre 2026, phase A : essai 10 ter de
+  `testerBatimentsIAEnLigne`]**
 - Pas de capture d’écran d’une attaque de l’ordinateur (fiche « À l’arrêt (camp Rouge) », alertes du joueur) : les
-  textes sont ceux des lots IA 3 et 4, vérifiés par les essais.
+  textes sont ceux des lots IA 3 et 4, vérifiés par les essais. **[fait le 17 décembre 2026, phase A : captures
+  `capture-attaque-ordinateur-*.jpg`]**
 - Relu par Fable 5.2 (question 12) ; corrections ci-dessus, relues une seconde fois (voir « Seconde relecture de Fable 5.2 »).
+
+### Relecture complète Fable 5.2 avant publication (18 décembre 2026, `?v=70`, non publié)
+Tout le lot non publié (`2208c31..35801dc`) relu comme un tout : dix constats. Aucun `Math.random` ajouté au jeu ;
+aucune attente existante assouplie (une resserrée, constat 5). Fichiers : `jeu.js`, `verif-missions-moteur.js`,
+`guide-du-jeu.html` et sa source, ces notes.
+
+1. **À huit camps, Difficile « en retard » presque toute la partie** : **noté, rien changé** (choix du propriétaire). La
+   porte des bâtiments d'IA (`epargneModelesIA`, `enRetardIA`, rapport 1) compare l'armée de Difficile à la plus forte
+   de toutes les armées hostiles (`plusForteArmeeHostile`) ; à huit camps chacun pour soi, c'est la plus forte des sept.
+   Mesures des relecteurs (Couronne, 1 300 s, bâtiments d'IA et galeries cochés, QG de J rendu indestructible) : camp L
+   (Difficile) en retard 992 relevés sur 1 000 après 300 s à la graine 17, 98 %, 74 % et 82 % du temps aux graines 17, 3
+   et 8 d'une autre répartition. Aucune centrale à la graine 17 ; une centrale vers 400 s aux graines 3 et 8, un
+   laboratoire à 635 s à la graine 3. Trois graines seulement ; les deux autres Difficile étaient éliminés tôt ou faussés.
+   Les mesures en miroir plus bas sont toutes des duels. Code relu ici, mesures non refaites.
+2. **Unité déjà en route, cible cachée détruite (ou galerie refermée) hors de vue** : **noté, rien changé** (choix du
+   propriétaire). `majUnite` oublie l'ordre « attaquer » dès que la cible est morte ou n'est plus visable : l'unité
+   s'arrête net, « En position », alors que le souvenir est toujours affiché. De même, lu dans le code : avions
+   (`avionEnVol`), « capturer » (ouvrier, pompe détruite). Présent avant la v70 ; les phases B à D ne traitent que
+   l'ordre donné après la destruction. Le corriger ferait marcher les unités jusqu'à un bâtiment disparu.
+3. **Souvenir d'une pompe restée neutre, capturée puis détruite hors de vue** : **corrigé**. Le curseur promettait la
+   capture, le clic droit d'un ouvrier n'était qu'un déplacement (marque verte, « En mouvement »). `clicDroitVue` et
+   `clicDroitMinicarte` l'envoient maintenant à `ordreSurFantome` quand la sélection compte un ouvrier
+   (`fantomePompeNeutre`) : ouvriers au centre, marque jaune, « Capture : en route vers la pompe » ; les autres au point,
+   marque verte, jamais de rouge ; chez l'invité, une seule marque, celle de `retourOrdreLocal`. Comparé à une pompe
+   neutre debout. Essais : `testerBatimentsIA` (vrai chemin de la mémoire ; clic droit, minicarte, attaque-déplacement ;
+   trois mutations) et `testerBatimentsIAEnLigne` (branche de l'invité, pompe forgée ; une mutation).
+4. **Pompe affichée neutre mais prise par l'adversaire hors de vue** : **noté, rien changé** (choix du propriétaire). Le
+   clic droit d'unités armées lit le camp réel (`appliquerOrdreDroit`) : attaque, marque rouge, « Au combat », alors que
+   l'écran et le curseur la disent neutre. Le clic dit donc la capture. Présent avant la v70 (brouillard, v57) ; le
+   corriger change ce que l'hôte accepte, et les unités n'attaqueraient plus une pompe dont le joueur ignore la prise.
+5. **Mutations en ligne : une exception comptait comme un échec attendu** : **corrigé**. `mut` exige maintenant que le
+   contrôle rende `false` sous le code muté (`mutationVue`), comme les suites hors ligne. Essai de la règle elle-même
+   (exception, mutation impossible, réponse vide, contrôle qui passe : refusés).
+6. **`testerGaleries('parties')` : 3 des 15 verdicts dépendent du temps réel** : **noté, rien changé**. « Temps de calcul
+   par pas » compare deux moyennes de `performance.now()` (au plus le double + 0,05 ms), une par partie : une machine
+   chargée pourrait le faire échouer sans défaut du jeu (jamais vu ; présent avant la v70). Le retirer du décompte
+   relâcherait une attente existante. Si 13/15 sort un jour, lire d'abord ce verdict.
+7. **Guide, § 4** : **corrigé** : les données paient « les générations 2 et 3 des modèles et les garde-fous ». Guide
+   reconstruit, seule cette phrase change.
+8. **Deux points du lot IA 6 faits en phase A, écrits comme non faits** : **corrigé** (annotés).
+9. **« À décider » déjà tranchés, « Missiles G3 »** : **corrigé** : quatre passages annotés, « Modèles G3 ». Pour les
+   chiffres d'`IA_MODELES`, seuls le début, les prix et la porte de l'armée sont tranchés.
+10. **Commentaires « à valider » de `jeu.js`** : **corrigé** : dix commentaires disent « validé par le propriétaire le
+   17 décembre 2026 » (les six du constat, plus `defense`, l'écart au § 9.1, la riposte des galeries et les morts à
+   l'élimination). Chacun retrouvé dans la liste montrée au propriétaire (`choix-a-valider.md`, points 12, 16, 17, 22,
+   32, 38 et 41).
+
+**Résultats** : tout rejoué sur le code final, pages neuves. `testerBatimentsIA` **572/572** (Port-Calmes), **571/571**
+(Gorges), **571/571** (Couronne), deux verdicts de plus partout ; `testerBatimentsIAEnLigne` **70/70** (67 avant), une
+fois, aucune autre suite en cours (aucune des mutations ne tenait à une exception) ; `testerSauvegarde` 36, 36 et 37 ;
+`testerUltra` 3/3 et 4/4, mêmes sept empreintes ; `testerVaEtVientUltra` 15/15 ; `testerGaleries()` 84/84 ;
+`testerGaleries('parties')` 14/15 et 14/15 (même échec accepté) ; `avecGraine(7, testerDefense)` 84/84 ; référence
+`30e17252`. En plus, à Port-Calmes : `testerBrouillard` 61/61, `testerRelectureBrouillard` 21/21, `testerConfort` 69/69.
+Non rejoués : `testerDefense('parties')` (3/6 accepté), les autres suites en ligne, le jeu à la souris.
+
+**Questions pour le propriétaire** : constats 1, 2 et 4.
 
 ### Phase D (18 décembre 2026, toujours `?v=70`, non publié)
 Accord du propriétaire : « Oui, phase D ». Quatre points. Aucun `Math.random` ajouté au jeu ; référence `30e17252`
@@ -2278,7 +2337,7 @@ Décisions du propriétaire du 18 décembre 2026 (A, B, C), petits défauts 1 à
 - **A. Galerie rebâtie (compteur `legersTires` par camp, jamais remis à zéro)** : « Non, laisser tel quel ». Aucun code
   changé ; le commentaire de `LOURD_IA.legersAvant` (jeu.js) et les deux mentions « à trancher par le propriétaire »
   de la phase B (sections « Galeries de l'ordinateur réglées » et « Relecture ») disent la décision.
-- **B. Missiles G3 de l'ordinateur : « Commencer plus tôt »** : **décision non appliquée** (la mesure ne le justifie pas ; aucun essai de nouveau début ajouté).
+- **B. Modèles G3 de l'ordinateur : « Commencer plus tôt »** : **décision non appliquée** (la mesure ne le justifie pas ; aucun essai de nouveau début ajouté).
   **Tranché par le propriétaire le 18 décembre 2026, après explication des choix (laisser, G3 moins cher, porte de
   l'armée assouplie, bonus de données de l'ordinateur) : « On laisse ainsi »** ; le G3 reste rare, à revoir après une
   vraie partie à la souris ; `debut`
@@ -2312,7 +2371,7 @@ Décisions du propriétaire du 18 décembre 2026 (A, B, C), petits défauts 1 à
   « retard » fermée la moitié du temps) : à 870 s il attend encore son premier centre de données. À 120 s, G2 vient
   vers 600 s, puis G3 attend ses **500 données** jusque vers 830 s, et ses 1 000 crédits ne sont pas réunis à 900 s.
   Le G3 dans une part notable des parties de 900 s demande donc un autre réglage (données, prix ou porte de l'armée),
-  que la décision excluait : **à décider par le propriétaire**. Les attentes liées au début (§ 9 de `testerBatimentsIA`,
+  que la décision excluait : **à décider par le propriétaire** [tranché le 18 décembre 2026 : « On laisse ainsi »]. Les attentes liées au début (§ 9 de `testerBatimentsIA`,
   `ctrlDebut`, partie entière du § 17) et le guide (« Pas avant 5 minutes de jeu ») restent donc tels quels.
 - **C. Échecs connus : « Les accepter »**. `testerGaleries('parties')`, 2e partie (Ultra Halden, graine 11 : J ne tire
   pas avant de gagner) : **échec accepté par le propriétaire le 18 décembre 2026**, verdict inchangé, libellé marqué
@@ -2606,7 +2665,7 @@ sauvegardé (`M.ep` reste au plus le prix d'une étape, 1000).
   avant, entre 1 585 et 1 844 s).
 - **Normale** (45 parties) : aucun effet mesurable (Normale n'est jamais bloquée à l'achat) ; 8 gardé, sans gain.
 - **Non tenu** : G2 n'est pas courant à 900 s ; aller plus loin demanderait un début plus tôt, des coûts ou données plus
-  bas, ou une porte armée assouplie (à décider par le propriétaire).
+  bas, ou une porte armée assouplie (à décider par le propriétaire) **[tranché le 18 décembre 2026 : « On laisse ainsi »]**.
 - **Attentes** : `ctrlEpargne` (4 / 12 → 16 / 48) et `ctrlEpGF` (8 → 32) suivent le nouveau taux décidé ; essai ajouté
   `ctrlTaux` (16 / 32 / 24 en 2 s) et trois mutations (ancien taux par niveau).
 - **Vérifié** (pages neuves) : `testerBatimentsIA()` 519/519 Port-Calmes, 518/518 Gorges et Couronne ; en ligne 52/52 ;
@@ -3608,8 +3667,8 @@ le propriétaire (« Peux-tu à présent corriger les bugs ? »).
   la main, et le refus de reprise par l’hôte. Aucune attente existante modifiée.
 
 **Non corrigé, à décider par le propriétaire** : le mot « utilisés » de la fiche et de la barre, qui affiche en fait
-l’électricité demandée (« 8 / 5 ») ; le changer touche le guide et la largeur de la fiche. Les remarques R1 à R8 du
-rapport.
+l’électricité demandée (« 8 / 5 ») ; le changer touche le guide et la largeur de la fiche **[tranché le 17 décembre 2026, phase B, point 6 :
+« demandés » ; fait]**. Les remarques R1 à R8 du rapport.
 
 **Non vérifié** : un vrai salon en ligne avec un invité (l’essai rejoue l’ordre des opérations, sans réseau).
 

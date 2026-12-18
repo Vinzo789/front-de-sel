@@ -293,7 +293,7 @@ const BATIMENTS = {
   // la même option que les galeries (galeriesActives). Placées après les galeries : l'ordre des bâtiments existants
   // ne change pas. Bâtiments ordinaires (vulnérables, réparables) ; pas de champ « arme » : ils ne tirent sur rien
   // d'autre que les missiles de galerie, et les tables du réseau (construites d'après les armes) ne changent pas.
-  // Sous-objet defense (chiffres de départ, à valider) :
+  // Sous-objet defense (chiffres de départ, validés par le propriétaire le 17 décembre 2026) :
   //   genre : 'parasol' (la batterie) ou 'radar' ; limite : nombre par camp, chantiers compris ;
   //   zone : rayon (px) du disque protégé autour de la batterie ; coutMunition, tempsMunition, stockMax : prix,
   //   durée (s) de fabrication d'une munition d'interception et stock maximal (prêtes + commandées) ;
@@ -378,7 +378,7 @@ Object.defineProperty(BATIMENTS, 'centreDonnees', {enumerable:false, value:{nom:
 // Types de l'onglet « IA » de la barre de construction, dans cet ordre.
 const TYPES_CALCUL = ['centrale', 'laboratoire', 'centreDonnees'];
 // Réglages : eauCases = « près de l'eau » : une case d'eau (grille 1 : mer, rivière, lac) à cette distance au plus du
-// bord de l'emprise, en cases (carré autour de l'emprise ; choix fait sans le propriétaire, à valider) ; donneesMax =
+// bord de l'emprise, en cases (carré autour de l'emprise ; choix validé par le propriétaire le 17 décembre 2026) ; donneesMax =
 // borne du stock à la lecture d'une sauvegarde.
 const CALCUL = {eauCases:3, donneesMax:1e9};
 // Lot IA 2 (9 décembre 2026, `?v=64`, synthèse § 2) : générations de modèles, recherchées au laboratoire d'IA, une à la
@@ -1306,7 +1306,7 @@ const DEFENSES_MODELE = {
 const CLES_DEFENSES = Object.keys(DEFENSES_MODELE);
 const PROTECTION_ATTAQUE = 90;   // s de protection d'un bâtiment après la fin de l'effet qui l'a touché
 // Pare-feu gratuit : la durée de l'effet est multipliée selon l'écart (génération en service de l'attaquant moins celle
-// de la cible ; camp sans laboratoire en service : 0). Barème choisi sans le propriétaire, à valider : attaquant en
+// de la cible ; camp sans laboratoire en service : 0). Barème validé par le propriétaire le 17 décembre 2026 : attaquant en
 // dessous ×0,5 ; à égalité ×1 ; une génération au-dessus ×1,5 ; deux ou plus ×2. Fonction pure.
 const PARE_FEU = {dessous:0.5, egal:1, un:1.5, deux:2};
 function multiplicateurPareFeu(gAttaquant, gCible){
@@ -1484,7 +1484,7 @@ function prelevementVol(camp, gain){
 }
 // Raison pour laquelle ce laboratoire ne peut pas lancer cette défense maintenant, ou null (fonction pure). Une défense
 // demande seulement un laboratoire fini et debout : ni courant ni modèle (sinon un black-out sur le laboratoire ou sur
-// une centrale serait sans parade ; choix fait sans le propriétaire, à valider). cible : pour « Redémarrer », le
+// une centrale serait sans parade ; choix validé par le propriétaire le 17 décembre 2026). cible : pour « Redémarrer », le
 // bâtiment à remettre en service ; undefined : état du bouton.
 const MOTIF_RIEN_A_REDEMARRER = 'Aucun de vos bâtiments n’est à l’arrêt ni retourné.';
 const MOTIF_PAS_A_REDEMARRER = 'Visez un de vos bâtiments à l’arrêt ou retournés.';
@@ -1533,7 +1533,7 @@ function lancerDefenseModele(b, cle, cible){
 }
 // Pas de jeu (appelé par majCalcul, réglage coché) : recharges, durées des effets, protections. Parade physique : un
 // attaquant dont plus aucun modèle n'est en service (laboratoire ou centrale détruits, courant coupé, laboratoire à
-// l'arrêt) perd tous ses effets en cours (choix fait sans le propriétaire, à valider). Aucun tirage au hasard ; sans
+// l'arrêt) perd tous ses effets en cours (choix validé par le propriétaire le 17 décembre 2026). Aucun tirage au hasard ; sans
 // attaque lancée, n'écrit rien.
 function majAttaques(dt){
   const G = {}, hors = id => { if(!(id in G)) G[id] = generationEnService(id) === 0; return G[id]; };
@@ -2463,6 +2463,15 @@ function fantomeLocal(id, x, y){
 function estFantome(c){ return !!(c && c.souvenir); }
 // Souvenir d'un bâtiment détruit d'un camp hostile au joueur local (ceux que ordreSurFantome traite), ou null.
 function fantomeHostile(c){ return estFantome(c) && hostile(campLocal(), c.camp) ? c : null; }
+// (Relecture complète Fable 5.2, 18 décembre 2026, « pas de trahison ») Souvenir d'une pompe restée neutre pour le joueur
+// (capturée puis détruite hors de vue), un ouvrier étant sélectionné ; null sinon. Le curseur y promet la capture, comme
+// sur la pompe debout : le clic droit passe donc aussi par ordreSurFantome. Avant, un simple déplacement vers le point,
+// marque verte, trahissait la destruction.
+function fantomePompeNeutre(c){
+  const camp = campLocal();
+  return estFantome(c) && c.camp === 'N' && estExtracteur(c) && !refusCapture(camp, c)
+    && selection.some(s => s.camp === camp && s.est === 'unite' && s.def.ouvrier) ? c : null;
+}
 // (Relecture Fable 5.2, 17 décembre 2026.) Pour le curseur, un bâtiment connu mais non vu se lit sur son souvenir, comme
 // le souvenir d'un bâtiment détruit : avant, la galerie mémorisée ouverte puis refermée hors de vue donnait le curseur
 // « pointe » si elle était debout (état réel lu), le viseur rouge si elle était détruite (souvenir figé ouvert). Sans
@@ -2492,7 +2501,7 @@ function departGalerieCache(camp, b, x, y){
 }
 // Brouillard coché : un camp ne bâtit que là où son équipe voit (le centre et les quatre coins de l'emprise). Sans
 // cette règle, le fantôme de placement, rouge sur les cases occupées, dessinait les bases adverses cachées case par
-// case. Ne concerne pas l'ordinateur voyant (comme cibleOrdre). Choix de l'auteur du lot, à valider.
+// case. Ne concerne pas l'ordinateur voyant (comme cibleOrdre). Choix validé par le propriétaire le 17 décembre 2026.
 const MOTIF_HORS_DE_VUE = 'On ne bâtit pas dans le brouillard.';
 function emplacementVu(camp, type, c, r){
   if(!brouillardActif() || !camps[camp] || (camps[camp].ia && !ordinateurAveugle(camp))) return true;
@@ -6829,7 +6838,7 @@ function epargneGalerieIA(C, armee, bats, gardeC, cout){
 //    l'aéroport compris sont là (même décompte que la boucle du plan d'economieIA). La batterie qui la précède
 //    dans le plan contre une aviation adverse n'est pas attendue : elle attend elle-même le premier avion, que
 //    l'ordinateur tarde souvent à acheter (relevé du 19 novembre 2026, Difficile Karsk, graine 1 : jamais
-//    d'épargne en 900 s quand la galerie attendait la batterie). Écart au § 9.1, à valider ;
+//    d'épargne en 900 s quand la galerie attendait la batterie). Écart au § 9.1, validé par le propriétaire le 17 décembre 2026 ;
 //  - quoi 'missile' (si R.epargneMissile) : galerie debout, fermée, et un lanceur sans missile ni commande :
 //    épargne pour le missile suivant (prix + réserve de sécurité du niveau, ce que demande fabriquerMissileIA).
 const SANS_GALERIE_DUE = Object.freeze({due:false, quoi:null, ep:0});
@@ -7424,8 +7433,8 @@ function superArmeVautRiposte(id, g, P){
 // Pouvoirs à cible sur une galerie ouverte : la super-arme d'abord (Difficile, Ultra, si elle le vaut), sinon
 // le petit pouvoir s'il est prêt. Un seul pouvoir par réflexion ; la suivante (0,8 s plus tard) peut lancer
 // l'autre si la galerie reste ouverte assez longtemps. Les points gardés d'habitude pour la super-arme ne
-// retiennent pas le petit pouvoir ici : une galerie ouverte est une occasion rare (choix fait sans le
-// propriétaire, à valider). activerPouvoir fait les mêmes contrôles et prélève le même prix que pour le joueur.
+// retiennent pas le petit pouvoir ici : une galerie ouverte est une occasion rare (choix validé par
+// le propriétaire le 17 décembre 2026). activerPouvoir fait les mêmes contrôles et prélève le même prix que pour le joueur.
 function pouvoirsRiposteGalerieIA(id, C, ouvertes, R){
   if(!pouvoirsActifs[id]) return false;
   const Ps = POUVOIRS[C.faction] || [];
@@ -9896,7 +9905,7 @@ function majPanneau(){
 const ONGLETS_FAB = [{cle:'batiments', nom:'Bâtiments', touche:'F1'}, {cle:'infanterie', nom:'Infanterie', touche:'F2'},
   {cle:'vehicules', nom:'Véhicules', touche:'F3'}, {cle:'avions', nom:'Aviation', touche:'F4'},
   // Bâtiments d'IA (9 décembre 2026, lot 1) : cinquième onglet, seulement l'option cochée (option:true). Sans touche :
-  // F5 recharge la page dans le navigateur (choix fait sans le propriétaire, à valider).
+  // F5 recharge la page dans le navigateur (choix validé par le propriétaire le 17 décembre 2026).
   {cle:'calcul', nom:'IA', touche:'', option:true}];
 // Onglets montrés : les quatre d'avant, plus « IA » quand l'option « Bâtiments d'IA » est en vigueur.
 function ongletsFabVisibles(){ return ONGLETS_FAB.filter(o => !o.option || calculActif()); }
@@ -10602,7 +10611,8 @@ function ordreDroit(x, y, cibleForcee){
 //  - clic droit : les unités armées qui pourraient le viser (peutCibler sur le souvenir), et les ouvriers si c'est une
 //    pompe capturable, vont à son centre (ordre « aller ») ; marque rouge au centre (jaune pour la capture) ; les autres
 //    vont au point cliqué, marque verte, comme pour le bâtiment debout. Chez l'invité, une seule marque rouge au centre,
-//    comme retourOrdreLocal pour le bâtiment debout ;
+//    comme retourOrdreLocal pour le bâtiment debout. Souvenir d'une pompe neutre (fantomePompeNeutre) : comme sur la
+//    pompe neutre debout, les ouvriers au centre (marque jaune), les autres au point (marque verte), jamais de rouge ;
 //  - attaque-déplacement : seules les unités qui pourraient le viser reçoivent l'ordre (attaque-déplacement vers le point
 //    cliqué) ; marque rouge au point cliqué. Les autres ne bougent pas, comme pour le bâtiment debout.
 // Reste une différence que le joueur ne voit qu'en suivant ses unités : elles marchent au centre (« aller ») au lieu
@@ -10660,10 +10670,11 @@ function ordreSurFantome(x, y, f, attaque){
     if(vers.length && !envoyer({type:'droit', ids:idsDe(vers), x:f.x, y:f.y, cibleId:null}).ok) return;
     if(roleMonde !== 'invite') for(const u of capteurs) if(u.ordre && u.ordre.type === 'aller') u.ordre.capture = true;   // fiche : « Capture : en route vers la pompe » (etatUnite)
     if(roleMonde !== 'invite') marquerCombat(att, 'aller', f);   // fiche « Au combat » (phase D)
-    if(roleMonde === 'invite') marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});
+    if(roleMonde === 'invite' && !hostile(camp, f.camp)) marques.push(...(retourOrdreLocal({type:'droit', ids:idsDe(unites), x:p.x, y:p.y, cibleId:null}) || []));   // (pompe neutre)
+    else if(roleMonde === 'invite') marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});
     else {
       if(capteurs.length) marques.push({x:f.x, y:f.y, couleur:'#ffd27a'});
-      if(autres.length) marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});
+      if(autres.length && hostile(camp, f.camp)) marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});
     }
     if(reste.length){ const r = envoyer({type:'droit', ids:idsDe(reste), x:p.x, y:p.y, cibleId:null});
       if(r.ok && r.retour && roleMonde !== 'invite') for(const m of r.retour) marques.push(m); }
@@ -10674,14 +10685,15 @@ function ordreSurFantome(x, y, f, attaque){
 // nommées pour s'essayer, relecture Fable 5.2). sx, sy : point de l'écran ; x, y : point du sol.
 function clicDroitVue(sx, sy, x, y){
   const c = entiteSousEcran(sx, sy);
-  if(fantomeHostile(c)) ordreSurFantome(x, y, c, false); else ordreDroit(x, y, estFantome(c) ? null : c);
+  if(fantomePompeNeutre(c)) ordreSurFantome(x, y, c, false);
+  else if(fantomeHostile(c)) ordreSurFantome(x, y, c, false); else ordreDroit(x, y, estFantome(c) ? null : c);
 }
 function clicAttaqueVue(sx, sy, x, y){
   const c = entiteSousEcran(sx, sy, true);   // (exact : sans la tolérance de clic)
   if(fantomeHostile(c)) ordreSurFantome(x, y, c, true); else ordreAttaqueDeplacement(x, y, estFantome(c) ? null : c);
 }
 function clicDroitMinicarte(x, y){
-  const f = fantomeHostile(fantomeLocal(null, x, y));
+  const f = fantomeHostile(fantomeLocal(null, x, y)) || fantomePompeNeutre(fantomeLocal(null, x, y));
   if(f) ordreSurFantome(x, y, f, false); else ordreDroit(x, y);
 }
 function ordreAttaqueDeplacement(x, y, cible){
@@ -13614,7 +13626,8 @@ function verifierEliminations(){
     // meurent. » Escarmouche et jeu en ligne seulement, jamais en mission (garde explicite, même si la fonction n'y est
     // pas appelée aujourd'hui). Après les immeubles : leurs occupants, ressortis dans ents, meurent aussi. Copie de la
     // liste (tuer peut en tuer d'autres) ; sans auteur (ni point ni grade) et hors statistiques (sansDecompte).
-    // Coéquipier encore en vie : la règle vaut quand même (lecture littérale, à faire valider).
+    // Coéquipier encore en vie : la règle vaut quand même (lecture littérale, validée par le
+    // propriétaire le 17 décembre 2026).
     const mourir = REGLES.mortALElimination && !MISSION ? ents.filter(u => u.est === 'unite' && u.camp === id && !u.mort) : [];
     for(const u of mourir) if(!u.mort) tuer(u, null, true);
     const suite = mourir.length ? v => id === v ? ' Vos unités sont détruites.' : ' Ses unités sont détruites.' : () => '';
