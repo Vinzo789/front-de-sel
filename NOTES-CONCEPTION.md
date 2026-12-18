@@ -2084,7 +2084,7 @@ voyant, garde-fou avant G3, trêve, sauvegardes). Trouvé en corrigeant : quand 
 collecteur, les bâtiments d’IA achetaient sur une garde périmée (vu par la partie entière, 46 réflexions) : corrigé.
 Mineurs : commentaire de `PHRASE_CALCUL_SALON` et note des chiffres
 remis à jour. Non corrigés (notés) : placement d'une centrale par l'ordinateur aveugle (`emplacementVu` non consulté ;
-l'ordre peut alors être refusé par la règle, et l'ordinateur réessayer) ; recherche de la place près de l'eau sommaire ; l'interrupteur
+l'ordre peut alors être refusé par la règle, et l'ordinateur réessayer) [**corrigé le 18 décembre 2026**, phase C, point 9] ; recherche de la place près de l'eau sommaire ; l'interrupteur
 d'essai `sansModeles` est sauvegardé tel quel (posé par les outils de mesure seulement) ; écarts de moment avec le
 cahier (Normale à une heure fixe, 300 s, plutôt qu'« après le plan de base » ; Ultra ne vérifie pas `S.domine`) ; le brouillage
 n'est calé que sur l'assaut. Essais non écrits : mutations de la parade, de l'ordre de priorité de « Redémarrer », de
@@ -2139,6 +2139,200 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
 - Pas de capture d’écran d’une attaque de l’ordinateur (fiche « À l’arrêt (camp Rouge) », alertes du joueur) : les
   textes sont ceux des lots IA 3 et 4, vérifiés par les essais.
 - Relu par Fable 5.2 (question 12) ; corrections ci-dessus, relues une seconde fois (voir « Seconde relecture de Fable 5.2 »).
+
+### Phase C (18 décembre 2026, toujours `?v=70`, non publié)
+Décisions du propriétaire du 18 décembre 2026 (A, B, C), petits défauts 1 à 9 et essais manquants 10 et 11. Aucun
+`Math.random` ajouté ; référence `30e17252` inchangée ; aucune attente existante assouplie ni retournée.
+
+#### Décisions du propriétaire
+- **A. Galerie rebâtie (compteur `legersTires` par camp, jamais remis à zéro)** : « Non, laisser tel quel ». Aucun code
+  changé ; le commentaire de `LOURD_IA.legersAvant` (jeu.js) et les deux mentions « à trancher par le propriétaire »
+  de la phase B (sections « Galeries de l'ordinateur réglées » et « Relecture ») disent la décision.
+- **B. Missiles G3 de l'ordinateur : « Commencer plus tôt »** : **décision non appliquée, en attente de la réponse du
+  propriétaire** (la mesure ne le justifie pas ; aucun essai de nouveau début ajouté) ; `debut`
+  reste 300 s pour Normale, Difficile et Ultra (prix et porte de l'armée inchangés, comme demandé).
+  Mesure en miroir (protocole de la phase B : Halden J contre Karsk I, 900 s, Difficile et Ultra, graines 1 à 10,
+  modèles pour J puis pour I, 40 parties par ligne ; `debut` posé sur Difficile et Ultra le temps de la partie ;
+  code de la phase C, avions comptés) :
+
+  | Carte | `debut` | Gagnées ou menées à 900 s (modèles) | Laboratoire | G1 | G2 | G3 | Attaques |
+  |---|---|---|---|---|---|---|---|
+  | Port-Calmes | 300 | 19/40 | 16 | 13 | 2 | 0 | 23 |
+  | Port-Calmes | 240 | 15/40 | 20 | 16 | 6 | 0 | 37 |
+  | Port-Calmes | 180 | 17/40 | 18 | 14 | 3 | 0 | 9 |
+  | Port-Calmes | 120 | 17/40 | 21 | 16 | 3 | 0 | 10 |
+  | Port-Calmes | 0 | 15/40 | 24 | 15 | 3 | 0 | 10 |
+  | Gorges | 300 | 19/40 | 22 | 19 | 1 | 0 | 16 |
+  | Gorges | 240 | 15/40 | 22 | 20 | 0 | 0 | 17 |
+  | Gorges | 120 | 14/40 | 23 | 19 | 1 | 0 | 30 |
+  | Couronne | 300 | 23/40 | 29 | 28 | 12 | 0 | 68 |
+  | Couronne | 120 | 15/40 | 31 | 29 | 12 | 2 (837 et 848 s) | 112 |
+
+  (« Gagnées ou menées » : camp avec les modèles vainqueur, ou en tête à 900 s. Couronne : victoires nettes 4 à 300 s,
+  0 à 120 s.) Non mesurés : 180 s et 0 s ailleurs qu'à Port-Calmes (ni Gorges ni Couronne), 240 s à la Couronne ;
+  240 s perdant déjà des parties à Port-Calmes et à Gorges, ils ne pouvaient plus changer la conclusion. Partout : réserves jamais négatives, triche 0, aucune
+  erreur. Version 70 d'avant la phase C (même protocole) :
+  Port-Calmes 19/40, labo 16, G1 12, G2 4 ; Gorges 20/40, labo 20, G1 17, G2 1 ; Couronne 22/40, labo 27, G1 27,
+  G2 8 ; G3 0 partout. Commencer plus tôt fait perdre des parties (2 à 8 sur 40 selon la carte) sans amener le G3
+  (2 parties sur 280, à la Couronne seulement, après 830 s). Cause relevée (Port-Calmes, Difficile, graine 10, I
+  seul avec les modèles, état de l'étape toutes les 30 à 60 s) : à 300 s, ce sont les **crédits** et la chaîne de
+  bâtiments (centrale 600, laboratoire 700, deuxième centrale 600, centres de données 500 ; réserves de 4 à 640, porte
+  « retard » fermée la moitié du temps) : à 870 s il attend encore son premier centre de données. À 120 s, G2 vient
+  vers 600 s, puis G3 attend ses **500 données** jusque vers 830 s, et ses 1 000 crédits ne sont pas réunis à 900 s.
+  Le G3 dans une part notable des parties de 900 s demande donc un autre réglage (données, prix ou porte de l'armée),
+  que la décision excluait : **à décider par le propriétaire**. Les attentes liées au début (§ 9 de `testerBatimentsIA`,
+  `ctrlDebut`, partie entière du § 17) et le guide (« Pas avant 5 minutes de jeu ») restent donc tels quels.
+- **C. Échecs connus : « Les accepter »**. `testerGaleries('parties')`, 2e partie (Ultra Halden, graine 11 : J ne tire
+  pas avant de gagner) : **échec accepté par le propriétaire le 18 décembre 2026**, verdict inchangé, libellé marqué
+  (« s'il échoue : échec accepté… » ; d'abord « en échec : », écrit même sur une partie qui réussirait, corrigé à la
+  relecture Fable) et commentaire au-dessus de `essaisParties` ; de même le relevé « Karsk ne tire que
+  dans une partie ». « Ultra 2 / 3 » n'existe plus (`testerUltra` 3/3 et 4/4) ; `testerDefense('parties')` est
+  toujours 3 / 6 (relevé ce jour à Port-Calmes : aucune batterie ni radar dans les trois parties) : **échec accepté par
+  le propriétaire le 18 décembre 2026**, commentaire au-dessus de ses `essaisParties`, verdicts inchangés.
+
+#### Petits défauts
+1. **Fiche des ouvriers envoyés capturer le souvenir d'une pompe** : « Capture : en route vers la pompe », comme pour
+   une pompe cachée debout (avant : « En mouvement »). `ordreSurFantome` marque l'ordre « aller » donné
+   (`u.ordre.capture = true`, jamais chez l'invité ; tout nouvel ordre est un nouvel objet, sans marque) ; `etatUnite`
+   la lit. (D'abord une WeakMap du poste, perdue à la reprise d'une sauvegarde : corrigé à la relecture Fable, la
+   marque est sauvegardée avec l'ordre et contrôlée par sauvegarde.js, « ordre illisible » : true seulement, sur l'ordre
+   « aller » d'un ouvrier ; l'instantané n'envoie pas les ordres.) Essai (brouillard, `testerBatimentsIA`) : même fiche
+   et mêmes marques sur le souvenir et sur la pompe cachée, « En mouvement » après un déplacement ordinaire ; mutations
+   « fiche du souvenir oubliée » et « marque lue sur tout ordre « aller » » ; essai de sauvegarde (12.11 : relue, quatre
+   valeurs forgées refusées) et mutation « marque non contrôlée ». Chez l'invité (pas d'ordre reçu), « Disponible » dans
+   les deux cas.
+2. **Collecteurs, champ sous le clic** : sur un bâtiment hostile caché debout, ils récoltent maintenant (marque bleue),
+   comme sur le souvenir d'un bâtiment détruit (`appliquerOrdreDroit`, branche « cible hostile »). Portée réelle : toute
+   cible hostile (vue ou cachée, unité ou bâtiment, brouillard coché ou non) avec un champ sous le clic ; dans le jeu
+   ordinaire aussi, des collecteurs sélectionnés avec des unités armées récoltent au lieu d'aller au point (comme quand
+   rien n'est désigné). Les parties d'ordinateurs n'en changent pas (empreintes identiques). Essai : mêmes
+   marques (rouge au centre, bleue au champ) et même ordre « recolter » dans les deux cas ; mutation « collecteurs
+   envoyés au point ».
+3. **« Galerie fermée : intouchable » sur une galerie mémorisée non vue** : `validerOrdre` lit l'état de la galerie
+   que le camp connaît (`vueOrdre` : le souvenir quand elle n'est pas vue, brouillard coché et camp non voyant). Souvenir
+   fermé : l'avis, quel que soit l'état réel. Souvenir ouvert et galerie refermée : ni avis ni ordre impossible,
+   `appliquerOrdreSurSouvenir` envoie les unités armées au centre (« aller »), marque rouge au centre, comme sur une
+   galerie ouverte ; l'hôte n'accepte toujours pas d'attaque sur une galerie fermée (aucun message qui trahisse).
+   Galerie mémorisée fermée **détruite** hors de vue (relecture Fable) : `ordreSurFantome` donne la même réponse (avis
+   dit par le poste, ordre sans cible vers le point, mêmes marques ; chez l'invité, avis local et une marque rouge comme
+   `retourOrdreLocal`). Essai (quatre galeries : souvenir ouvert/fermé × réel ouvert/fermé, clic droit et
+   attaque-déplacement, réponses des deux souvenirs fermés exigées égales ; galerie fermée détruite contre galerie
+   fermée debout, clic droit, attaque-déplacement et minicarte) ; mutations « état réel lu », « attaque-déplacement
+   traitée comme un clic droit », « souvenir fermé ignoré ». Hors ligne seulement : l'hôte tient la mémoire de chaque équipe humaine (`equipesSuivies`), l'ordre d'un invité y est donc lu
+   de même, mais aucun essai en ligne. **Limite (défaut d'avant, hors liste, non corrigé)** : la fiche de l'unité armée
+   dit « Au combat » quand elle attaque un bâtiment caché debout (cible posée), « En mouvement » quand elle va au centre
+   d'un souvenir (ici, ou dans `ordreSurFantome`) : la différence peut trahir la destruction ou la fermeture.
+4. **Chantier du laboratoire de l'ordinateur** : **pas un défaut**. Mesuré de la pose à la fin : 35 à 53 s
+   (35 s nominales plus le trajet de l'ouvrier), avec de rares écarts (57, 81 et une fois 173 s, cause non cherchée). Les
+   « 100 à 300 s cumulées par carte » de la phase B additionnaient les arrêts de 5 s de toutes les parties. Rien changé.
+5. **Avions de l'ordinateur comptés face à l'armée adverse** (porte « retard » des bâtiments d'IA) : `armeeModelesIA`
+   ajoute à l'armée d'`epargneModelesIA` les avions armés du camp, pour la moitié de leur valeur (`valeurCombat`),
+   comme `plusForteArmeeHostile` compte les avions adverses : même poids des deux côtés. Seulement là :
+   `releveRetardIA`, `enRetardIA` et l'armée d'`economieIA` (jeu ordinaire, galeries) inchangés, d'où la référence
+   inchangée. Essai (§ 17) : Difficile sans armée au sol, en retard ; avec des avions qui valent l'armée adverse, il
+   n'est plus en retard et recherche G2, et `releveRetardIA` seul le dit toujours en retard ; mutation « avions de
+   l'ordinateur ignorés ». Borne haute (relecture Fable) : des avions dont la moitié de la valeur reste sous l'armée
+   adverse et la pleine valeur au-dessus le laissent en retard ; mutation « comptés à pleine valeur ».
+6. **Avion qui visait une galerie refermée** : ordre et cible oubliés au pas suivant, au sol, au décollage et à
+   l'atterrissage aussi (`majAvion` ; avant : seulement en vol, d'où les 0,6 s). Essai 12.11 (avion posé à un
+   aéroport à l'arrêt et avion au décollage, encore au décollage au pas suivant ; ordre et cible posés, tous deux
+   exigés oubliés) ; mutations « ordre gardé hors du vol » et « cible gardée hors du vol » (relecture Fable : la cible
+   n'était pas posée, le libellé promettait plus que l'essai).
+7. **Fiche de l'aéroport chez l'invité** (« Avions : 0 / 3 ») : l'hôte envoie les nombres d'avions et d'hélicoptères
+   dans les champs de la batterie de l'instantané (`r.para`, comme le lanceur de satellites : format du codec
+   inchangé) ; l'invité les lit bornés (`flotteRecue`, aéroport seulement), la fiche passe par `flotteAeroport` ; un
+   souvenir n'en garde rien. Essai en ligne (1, 2 puis 1 avion ; texte de la fiche « Avions : 2 / 3 » lu dans le
+   panneau ; souvenir sans flotte ; valeurs forgées bornées ; jamais sur un autre bâtiment) ; mutations « nombres
+   absents de l'instantané », « souvenir qui garde sa flotte », « flotte lue sur un souvenir ».
+8. **Blessé d'Ultra qui revient vers un point de repos** (Gorges, UH(J)-D g2, Lynx #49, 506 s) : **pas un défaut**.
+   Suivi pas à pas : replié vers son réparateur (1957, 1420) à 497 s, il y arrive à 502 s ; à 504 s il poursuit un
+   ennemi passé à portée, le lâche à 506 s et revient à son point de repos, qui est la place du réparateur (laisse
+   ordinaire du moteur) ; il y est soigné de 523 à 534 s puis repart à l'assaut. Rien changé.
+9. **Ordinateur aveugle et place de centrale** : `construireModeleIA` ne commande une centrale qu'à une place que son
+   équipe voit (`emplacementVu`) ; place cachée, aucun ordre (avant : ordre refusé, réessayé). Identique pour un
+   ordinateur voyant (`emplacementVu` toujours vrai). Essai (§ 17 : place cachée, place vue, voyant, et place près de
+   l'eau cachée avec repli sur une place vue) ; mutations « place cachée commandée » et « sans repli ».
+
+#### Essais manquants
+10. **Branche « invité » de `ordreSurFantome`** : essai en ligne (`testerBatimentsIAEnLigne`, 10 quater) : souvenir
+    forgé d'un bâtiment de l'hôte et bâtiment debout, une seule marque rouge au centre dans les deux cas ; ordres
+    envoyés sans l'identifiant du souvenir (unité armée au centre, l'autre au point) ; mutation « marques de l'hôte
+    posées chez l'invité ». Souvenir d'une pompe de l'adversaire avec un ouvrier (relecture Fable) : une seule marque
+    rouge, comme sur la pompe debout ; mutation « marques jaune et rouge de l'hôte chez l'invité ».
+11. **Ordre « chemin » d'un avion aux armes coupées** : essai 12.11 (deux points, passés sans tir ni marque, point
+    d'attente au dernier) ; mutation « « chemin » qui ne sort pas des armes coupées ».
+
+#### Fuites et résultats
+- Parties de base (sans les modèles) du miroir, 20 par carte : 60 empreintes identiques à la version 70 d'avant la
+  phase C (Port-Calmes, Gorges, Couronne).
+- `testerBatimentsIA` 550/550 (Port-Calmes), 549/549 (Gorges), 549/549 (Couronne) (536/535/535 avant : 14 verdicts
+  de plus, dont 7 mutations) ; `testerBatimentsIAEnLigne` 57/57 (53 avant : 4 de plus, dont 2 mutations) ; `testerSauvegarde` 36, 36 et 37 (inchangés) ;
+  `testerUltra` 3/3 et 4/4, sept empreintes identiques à la version d'avant (Port-Calmes `3b68fe30`, `a377c2e0`,
+  `952d925b` ; Gorges `d5c61fc6`, `23cfb54b`, `c0fd397f`, `3e91e5f`) ; `testerVaEtVientUltra` 15/15 ; `testerGaleries()` 84/84 ;
+  `testerGaleries('parties')` 14/15 et 14/15 (échec accepté, ci-dessus) ; `avecGraine(7, testerDefense)` 84/84 ; `testerDefense('parties')` 3/6 (accepté) ; référence `30e17252`.
+- Empreinte qui change : partie entière du § 17 (Difficile contre Difficile, graine 4242, 900 s, réglage coché, hors
+  suite) `316a3c25` → `b290e782`, due au seul point 5 (avec `armeeModelesIA` ramenée à l'armée au sol : `316a3c25`).
+  Les parties réglage coché d'un ordinateur Difficile avec des avions changent donc ; décochées, rien.
+- Guide : rien de ce qu'il décrit n'a changé (début à 5 minutes, « collecteurs sur un champ : récolter »), pas refait.
+- **Défauts notés, non corrigés** (hors liste) : la fiche « Au combat » / « En mouvement » des unités armées (point 3).
+  Ajouté à la relecture Fable : `testerGaleries()` instable (une fois 83/84 sur cinq pages, voir « Résultats finaux »).
+
+#### Relecture Fable (18 décembre 2026)
+Quinze constats, tous vérifiés dans le code avant d'agir. (1 et 10 portent le même défaut.)
+1. (important, le même) **Souvenir fermé d'une galerie détruite hors de vue** : `ordreSurFantome` ne donnait ni
+   l'avis « Galerie fermée » ni la réponse de la galerie fermée encore debout (marque rouge au centre, ou aucune unité en
+   marche en attaque-déplacement). **Corrigé** : même condition que `validerOrdre` (galeries actives, souvenir fermé, une
+   unité armée non ouvrière), ordre sans cible vers le point (clic droit : toute la sélection ; attaque-déplacement :
+   unités armées ou réparatrices non ouvrières), marques du retour de l'hôte (chez l'invité : une marque rouge, au centre
+   pour le clic droit, au point pour l'attaque-déplacement, comme `retourOrdreLocal`), avis dit par ce poste
+   (`notifier`, ou `message` genre « info » chez l'invité, comme l'avis que l'hôte lui relaie). Essai (clic droit,
+   attaque-déplacement, minicarte : marques, avis, ordres des trois unités égaux, même curseur) ; mutation « souvenir
+   fermé ignoré ». Chez l'invité (`testerBatimentsIAEnLigne`, page `?echo` où `galeriesEnLigne` vaut faux, coché le
+   temps du contrôle) : souvenir fermé forgé contre une galerie fermée debout forgée dans l'index de l'invité, clic droit
+   et attaque-déplacement : un avis local, mêmes marques, ordre envoyé sans cible ; mutation « traité chez l'invité comme
+   chez l'hôte ». Non essayé : l'avis que l'hôte relaie pour une vraie galerie debout (il arrive un instant après l'avis
+   local du souvenir : écart de délai seulement).
+2. **Marque de capture perdue à la reprise d'une sauvegarde** : **corrigé**, marque dans l'ordre (`capture:true`),
+   contrôlée par sauvegarde.js (« ordre illisible ») ; essai de sauvegarde 12.11 et mutation (copie de sauvegarde.js).
+3. **Clause propre à l'invité non prouvée** : **essai ajouté** (Port-Calmes n'a pas de pompe et l'invité en refuse une reçue sur
+   cette carte : pompe de J forgée dans l'index de l'invité ; ouvrier et unité armée : une seule marque rouge sur le
+   souvenir comme sur la pompe debout) et mutation `if(roleMonde === 'invite')` → `if(false)`.
+4. **Attaque-déplacement de `appliquerOrdreSurSouvenir` sans essai ; L[2] et L[3] mal contrôlés** : **essai ajouté**
+   (quatre galeries rejouées en attaque-déplacement) ; les deux souvenirs fermés exigés égaux, ordre accepté et marques
+   comprises, dans les deux genres d'ordre ; mutation « attaque-déplacement traitée comme un clic droit ».
+5. **Point 6 : cible jamais posée, phase non exigée** : **essai resserré** (cible posée, oubliée exigée ; avion encore
+   « au décollage » au pas suivant exigé) ; mutation « cible gardée hors du vol » (ligne `u.cible`).
+6. **Point 9 : repli depuis une place d'eau cachée non essayé** : **quatrième cas ajouté** ; mutation `if(!pos)`.
+7. **Point 1 : « tout nouvel ordre rend la fiche caduque » non essayé** : **essai ajouté** (déplacement ordinaire :
+   « En mouvement ») ; mutation « marque lue sur tout ordre « aller » ».
+8. **Point 7 : souvenir de l'aéroport et texte de la fiche non essayés** : **essai ajouté** (souvenir sans flotte,
+   `flotteAeroport` d'un souvenir à 0, texte « Avions : 2 / 3 » lu dans la fiche) ; deux mutations indépendantes
+   (`delete s.flotte` ôté ; garde `!b.souvenir` ôtée).
+9. **Point 5 : poids borné par le bas seulement** : **essai ajouté** (moitié de la valeur sous le seuil, pleine valeur
+   au-dessus : toujours en retard) ; mutation « comptés à pleine valeur » (`L.push(u, u)`).
+10. (important, même mécanisme que 1) **Point 3 marqué « corrigé » sans réserve** : corrigé par le 1 ; annotation de la
+   phase B complétée (reste la fiche « Au combat » / « En mouvement », notée).
+11. **Note d'origine du point 9 non marquée** : **marquée** « corrigé le 18 décembre 2026 » (phase A).
+12. **Durée du chantier : deux chiffres** : annotation de la phase B alignée sur le point 4 (35 à 53 s, écarts 57, 81, 173 s).
+13. **« Écarts qui restent » : « tous corrigés »** : bandeau ramené aux quatre écarts, dernière phrase marquée fausse.
+14. **Mesure B : 0 s non dit** : phrase complétée (180 s et 0 s à Port-Calmes seulement, 240 s pas à la Couronne) ; tête du
+   point B : « décision non appliquée, en attente de la réponse du propriétaire ».
+15. **Libellé « (en échec : … ) » même si la partie réussit** : **corrigé**, « (s'il échoue : … ) » ; condition inchangée.
+
+**Résultats finaux** (après la relecture, pages neuves, code final) : `testerBatimentsIA` 559/559 (Port-Calmes), 558/558
+(Gorges), 558/558 (Couronne) (9 verdicts de plus que la phase C, dont 5 mutations ; 550/549/549 avant la relecture) ;
+`testerBatimentsIAEnLigne` 63/63 (6 de plus : 2 contrôles, la pompe et la galerie fermée, et 4 mutations ; 57 avant) ; `testerSauvegarde` 36, 36 et 37 ;
+`testerUltra` 3/3 et 4/4, mêmes sept empreintes ; `testerVaEtVientUltra` 15/15 ; `testerGaleries()` 84/84. Ce dernier a
+échoué une fois sur cinq pages neuves : 83/84, verdict « lourd : tir accepté… galLourd vrai tout le cycle puis faux à la
+fermeture (19,5 s) », fermeture de la galerie de J non vue en 20,5 s (`fermeture.J` null, I à 19,51 s) ; les quatre
+autres (dont trois lancées seules, rien d'autre en cours) 84/84. **Défaut hors liste, noté, non cherché ni corrigé** :
+essai instable (cause inconnue ; d'autres suites tournaient dans d'autres onglets lors de l'échec, sans que ce soit
+prouvé comme cause) ; `testerGaleries('parties')` 14/15 et
+14/15 (échec accepté) ; `avecGraine(7, testerDefense)` 84/84 ; référence `30e17252`. Aucune empreinte ne change : la
+relecture ne touche que l'interface (`ordreSurFantome`, `etatUnite`), la sauvegarde et les essais. Partie entière du
+§ 17 (`b290e782`) non rejouée. Rien de ce que décrit le guide ne change : pas refait.
+Restent ouverts : la décision B (en attente du propriétaire) ; le point 3 côté hôte en ligne (ordre d'un invité sur une
+galerie mémorisée lu par la mémoire de l'hôte) n'a pas d'essai en ligne, seule la branche locale de l'invité en a un ; la fiche « Au combat » / « En mouvement » des unités armées.
 
 ### Reste à faire, phase B (17 décembre 2026, toujours `?v=70`, non publié)
 
@@ -2212,7 +2406,8 @@ Décisions du propriétaire (questions posées et réponses le 17 décembre ; le
 - **Choix de l'auteur** : le code d'Ultra écrit `u.scan` (délai de balayage du moteur) ; seuil de 0,8 s non réglé
   (1,0 s depuis la relecture Fable 5.2 : `PERIODE_REFLEXION_IA` + 0,2).
 - **Défauts notés, non corrigés** : un blessé replié revient parfois vers un point de repos resté derrière lui
-  (Gorges, UH(J)-D g2, Lynx #49, 506 s) ; des va-et-vient hors assaut restent (1 à 5 par partie, par exemple
+  (Gorges, UH(J)-D g2, Lynx #49, 506 s) [**examiné le 18 décembre 2026 (phase C, point 8) : pas un défaut**, son point
+  de repos est la place de son réparateur] ; des va-et-vient hors assaut restent (1 à 5 par partie, par exemple
   « défense → retour à un ordre périmé »), ils ne comptent pas dans A1 à A5.
 
 #### Galeries de l'ordinateur réglées (17 décembre 2026, décision du propriétaire « Régler »)
@@ -2223,7 +2418,7 @@ Décisions du propriétaire (questions posées et réponses le 17 décembre ; le
   à 750 s).
 - **Réglage, galeries cochées seulement** : `LOURD_IA.legersAvant = 1` (un tir léger ou un contre-tir avant tout
   lourd ; compteur par camp, jamais remis à zéro, `memoireGalerieIA(id).legersTires` (une galerie détruite puis
-  rebâtie ne redemande pas de léger : à trancher par le propriétaire, relecture Fable 5.2), contrôlé à la sauvegarde : entier de 0 à 10 000, sinon
+  rebâtie ne redemande pas de léger : relecture Fable 5.2 ; décision du propriétaire, 18 décembre 2026 : « Non, laisser tel quel »), contrôlé à la sauvegarde : entier de 0 à 10 000, sinon
   « galerie de l'ordinateur illisible ») ; Difficile `surplus` (épargne complète quand l'argent dort au-delà de la
   garde) et `tauxAuPrix` (Aiguille 7,2 par seconde, Terrier 6) ; Ultra `avantAeroport` (galerie juste avant
   l'aéroport dans son plan). Essayés puis retirés : `garde` (épargne gardée en difficulté : rien de plus, et retient
@@ -2247,8 +2442,10 @@ Décisions du propriétaire (questions posées et réponses le 17 décembre ; le
   Gorges : l'Ultra ne domine jamais, ses réserves ne dépassent pas 410 environ, pas de galerie. Ultra Halden ne tire
   que dans 3 parties sur 20 (0 sur Gorges).
 - **Défauts notés, non corrigés** : un avion qui attaquait une galerie en chantier garde son ordre 0,6 s après la
-  fermeture (aucun dégât, mais compté comme faute par l'essai ; existait avant) ; Ultra Halden commande son premier
-  missile 14 à 65 s après sa galerie finie (Karsk : quelques secondes) ; `testerDefense('parties')` reste 3/6 (deux
+  fermeture (aucun dégât, mais compté comme faute par l'essai ; existait avant) [**corrigé le 18 décembre 2026**, phase C,
+  point 6] ; Ultra Halden commande son premier
+  missile 14 à 65 s après sa galerie finie (Karsk : quelques secondes) ; `testerDefense('parties')` reste 3/6 [**échec
+  accepté par le propriétaire le 18 décembre 2026**] (deux
   Zénith pour un camp ; Halden longtemps en projet lourd) ; une page qui a déjà joué beaucoup de suites donne d'autres
   parties : mesurer sur une page neuve.
 
@@ -2279,8 +2476,9 @@ sauvegardé (`M.ep` reste au plus le prix d'une étape, 1000).
   Fable 5.2) ; `testerUltra` 3/3 et 4/4 ; `testerVaEtVientUltra` 10/10 ; `testerGaleries('parties')` 14/15
   et 14/15 ; référence `30e17252` inchangée ; partie entière du § 17 (hors suite) `fe50a24d` → `316a3c25`.
 - **Défauts notés, non corrigés** : le chantier du laboratoire de l'ordinateur dure souvent bien plus que ses 35 s (100
-  à 300 s cumulées par carte : trajet de l'ouvrier ou chantier interrompu, non cherché) ; ses avions ne comptent pas
-  dans son armée face à l'armée adverse (porte « retard » un peu trop sévère).
+  à 300 s cumulées par carte : trajet de l'ouvrier ou chantier interrompu, non cherché) [**examiné le 18 décembre 2026
+  (phase C, point 4) : pas un défaut**, 35 à 53 s par chantier, rares écarts à 57, 81 et 173 s, cause non cherchée] ; ses avions ne comptent pas dans son armée face à
+  l'armée adverse (porte « retard » un peu trop sévère) [**corrigé le 18 décembre 2026**, phase C, point 5].
 
 #### Guide refait (17 décembre 2026, décision du propriétaire « Refaire »)
 - Les 21 captures refaites en version 70 (mêmes noms, 800 × 500), plus une 22e (`22-laboratoire-ia` : laboratoire en
@@ -2316,7 +2514,9 @@ faites ensuite, sans commit, finies dans la nuit du 17 au 18 décembre. Aucun `M
 - **Curseur d'une galerie mémorisée** : un bâtiment connu mais non vu se lit sur son souvenir (`pourCurseur`, appelé
   par `cleCurseur`). Essai : galerie vue ouverte, refermée hors de vue ou détruite, même curseur ; mutation. **Non
   corrigé** : l'avis « Galerie fermée : intouchable » de `validerOrdre` lit toujours l'état réel d'une galerie
-  mémorisée non vue (fuite d'avant la phase B ; la corriger touche la validation de l'hôte, laissée).
+  mémorisée non vue (fuite d'avant la phase B ; la corriger touche la validation de l'hôte, laissée) [**corrigé le 18
+  décembre 2026**, phase C, point 3, galerie détruite comprise depuis la relecture Fable du même jour ; reste la fiche
+  « Au combat » / « En mouvement », notée].
 - **Aéroport à l'arrêt, point d'attente créé sur place** (important) : jamais retiré, l'avion sans point d'attente ne
   rentrait plus après la mort de sa cible et redécollait seul après chaque réarmement. Corrigé : le point créé porte
   `coupe:true` et `majAvion` l'oublie dès la fin de l'arrêt (en vol comme au sol) ; tout autre point d'attente le
@@ -2345,7 +2545,7 @@ faites ensuite, sans commit, finies dans la nuit du 17 au 18 décembre. Aucun `M
   « mutation » de `legersTires` à la sauvegarde renommée « témoin du critère », et une vraie mutation ajoutée (copie de
   `sauvegarde.js` sans le contrôle) ; épargne : surplus avec garde du collecteur (1 500, garde 400 : 0 puis 14,4) et
   en difficulté (20 000 : 0, 0), deux mutations ; commentaires « de cette galerie » corrigés : le compteur est par
-  camp, jamais remis à zéro (**à trancher par le propriétaire** : remettre à zéro quand une galerie est rebâtie ?).
+  camp, jamais remis à zéro (remettre à zéro quand une galerie est rebâtie ? **tranché le 18 décembre 2026 : « Non, laisser tel quel »**).
   Commentaire « graine 24 » périmé et chiffre « 5 graines sur 50 » sans relevé corrigés.
 - **Essai « camp Bleu »** : `lancerEcho` au lieu de `chargerScriptReseau` dans `FN_CAMP` (et `originaux`) ; mutation
   « camp rouge » écrit en dur dans `lancerEcho` : l'essai échoue.
@@ -2364,12 +2564,14 @@ faites ensuite, sans commit, finies dans la nuit du 17 au 18 décembre. Aucun `M
   `testerVaEtVientUltra()` 15/15 ; `testerGaleries()` 84/84 ; `testerGaleries('parties')` 14/15 et 14/15 (échec connu,
   Ultra Halden graine 11) ; `avecGraine(7, testerDefense)` 84/84 ; référence `30e17252` inchangée. Non rejouées :
   quatre camps graine 99 (`930417e8`) et la partie entière du § 17 (`316a3c25`).
-- **Écarts qui restent** (brouillard) : chez l'invité, la branche de `ordreSurFantome` n'a pas d'essai (l'instantané
+- **Écarts qui restent** (brouillard) [**les quatre écarts ci-dessous corrigés ou essayés le 18 décembre 2026**, phase C, points 1, 2, 10 et 11 ; la dernière phrase est fausse, voir sa marque] : chez l'invité, la branche de `ordreSurFantome` n'a pas d'essai (l'instantané
   n'est pas filtré par le brouillard : un bâtiment caché debout y est connu, la branche est donc vivante) ; ouvriers
   envoyés capturer une pompe : sur un souvenir, la fiche dit « En mouvement », sur une pompe cachée debout « Capture :
   en route vers la pompe » ; collecteurs sélectionnés avec un champ sous le clic : marque bleue de récolte sur un
   souvenir, verte sur un bâtiment debout ; l'ordre « chemin » des avions aux armes coupées n'est pas essayé (« aller »
-  l'est). Pour les unités armées, la fiche dit la même chose en route (« En mouvement », « En route »).
+  l'est). Pour les unités armées, la fiche dit la même chose en route (« En mouvement », « En route »). [**Faux, vu le 18
+  décembre 2026** : « Au combat » sur un bâtiment caché debout (cible posée), « En mouvement » sur un souvenir ; défaut
+  noté, non corrigé, phase C, point 3.]
 
 ### Reste à faire, phase A (17 décembre 2026, toujours `?v=70`, non publié)
 
@@ -2403,7 +2605,7 @@ puis phase A, les points sans décision (« Oui, phase A »). Le jeu hors ligne 
   critères des verdicts. 1re partie : graine 2 → 10. 2e (Ultra Halden) et 3e (Difficile Halden contre Difficile
   Karsk) : aucune graine ne convient ; Halden ne finit (Ultra) ou ne bâtit (Difficile) sa galerie dans aucune partie,
   Karsk ne tire que dans une. C’est le comportement de l’ordinateur, à décider avec le propriétaire : laissé en
-  échec. `testerDefense('parties')` (3 / 6) en dépend (batterie bâtie après une galerie hostile) : laissé aussi.
+  échec. `testerDefense('parties')` (3 / 6) en dépend (batterie bâtie après une galerie hostile) : laissé aussi. [**Échecs acceptés par le propriétaire le 18 décembre 2026**, phase C, décision C.]
 - **Laissés, sans effet pour le joueur** : place de la centrale de l’ordinateur près de l’eau (cinq essais) et
   interrupteur d’essai `sansModeles` sauvegardé (le changer modifierait l’ordinateur ou le format des sauvegardes) ;
   alerte « les deux causes » impossible en jeu (R1 : son essai existant est gardé) ; limites d’une sauvegarde modifiée
@@ -2414,7 +2616,7 @@ Vérifié (pages neuves `?v=72a` à `?v=72k`, serveur local sans cache) : `teste
 avant), défense 21 / 21, grande carte **19 / 19** (18 / 19 avant), brouillard 20 / 20, immeubles 17 / 17, règles 7 / 7,
 sauvegarde 13 / 13, confort 12 / 12 ; `testerSauvegarde` 33 / 33 à Port-Calmes, **34 / 34** sur la Couronne (32 / 34
 avant) ; collecteurs 14 / 14, deux cibles 18 / 18, satellites 29 / 29 ; `testerGaleries('parties')` **12 / 15** (10 / 15
-avant) ; Ultra 2 / 3 et défense 3 / 6 (échecs connus, à décider) ; escarmouche sans erreur ; duel décoché
+avant) ; Ultra 2 / 3 et défense 3 / 6 (échecs connus ; décidé le 18 décembre 2026 : Ultra 2 / 3 n’existe plus, défense 3 / 6 échec accepté par le propriétaire) ; escarmouche sans erreur ; duel décoché
 **`30e17252`**.
 
 ### Lot IA 7 : bâtiments d’IA en ligne (11 décembre 2026, `?v=69`, publié le 12 décembre 2026)
@@ -3058,7 +3260,7 @@ filtre (avion connu, vivant, du camp de l'aéroport, 3 au plus) dans `invite.cou
 oublié, gardes du vaisseau-mère de la Normale et d'Ultra, borne des 3 avions chez l'invité.)
 Essais : 12.11, codec 2 bis et en ligne 7 ter. Non mesuré : un black-out de 30 à 60 s sur un aéroport cloue toute
 l'aviation d'un camp (équilibrage à suivre). Défaut d'avant, non corrigé : la fiche de l'aéroport chez l'invité dit
-« Avions : 0 / 3 ».
+« Avions : 0 / 3 » [**corrigé le 18 décembre 2026**, phase C, point 7].
 **Limites** : un bâtiment à l’arrêt reste réparable. Fiche d’un
 centre de données arrêté parce que le laboratoire du camp subit un black-out : elle dit « électricité
 insuffisante » ; cela ne peut arriver qu’au joueur attaqué, donc pas avant le lot IA 6, **à corriger à ce

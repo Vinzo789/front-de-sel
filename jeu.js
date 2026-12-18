@@ -2365,6 +2365,7 @@ function souvenirDe(b){
   if(b.capture) s.capture = null;
   if(b.occupants) s.occupants = [];
   if(b.sat) s.sat = {stock:0, fab:0, fabT:0};   // un souvenir ne dit rien des satellites de l'adversaire
+  delete s.flotte;                              // ni des avions de son aéroport (invité, phase C)
   if(b.recherche) s.recherche = null;           // ni de sa recherche (lot IA 2)
   delete s.arret; delete s.retournee; delete s.protege;   // ni des attaques qu'il subissait (lot IA 3)
   delete s.gardeFou;                                      // ni de son garde-fou en cours (lot IA 4)
@@ -3700,6 +3701,13 @@ function aeroportPlein(b){ return avionsDe(b).length + b.file.filter(t => UNITES
 // Hélicoptères : HELICOS_PAR_AEROPORT au plus par aéroport, présents (u.heliport) + en file.
 const HELICOS_PAR_AEROPORT = 4;
 function helicosDe(b){ let n = 0; for(const u of ents) if(!u.mort && u.heliport === b) n++; return n; }
+// Fiche d'un aéroport : avions et hélicoptères rattachés. Chez l'invité, qui ne connaît ni u.base ni u.heliport : les
+// nombres comptés par l'hôte (b.flotte, phase C, 18 décembre 2026 ; avant, « Avions : 0 / 3 »). Un souvenir n'en garde
+// rien (souvenirDe), comme en solo où aucun avion ne lui est rattaché.
+function flotteAeroport(b){
+  if(roleMonde === 'invite') return b.flotte && !b.souvenir ? b.flotte : {avions:0, helicos:0};
+  return {avions:avionsDe(b).length, helicos:helicosDe(b)};
+}
 function helicosPlein(b){ return helicosDe(b) + b.file.filter(t => UNITES[t] && UNITES[t].forme === 'helico').length >= HELICOS_PAR_AEROPORT; }
 // Première place de stationnement libre de l'aéroport (0 à 2), ou -1.
 function placeLibre(b){
@@ -4029,6 +4037,11 @@ function majAvion(u, dt){
   // Point d'attente créé par les armes coupées (avionEnVol) : oublié dès la fin de l'arrêt, en vol comme au sol
   // (relecture Fable 5.2, 17 décembre 2026). Tout autre point d'attente le remplace et efface la marque.
   if(u.attente && u.attente.coupe && !armesCoupees(u)) u.attente = null;
+  // Ordre d'attaque sur une galerie refermée (phase C, 18 décembre 2026) : oublié à chaque pas, quelle que soit la phase.
+  // En vol, avionEnVol l'oubliait déjà ; au sol (aéroport à l'arrêt), au décollage ou à la pose, il restait jusqu'au
+  // vol suivant (0,6 s vu après la fin du chantier d'une galerie). Galeries seulement : sans elles, rien ne change.
+  if(u.ordre && u.ordre.type === 'attaquer' && u.ordre.cible && galerieFermee(u.ordre.cible)) u.ordre = null;
+  if(u.cible && galerieFermee(u.cible)){ u.cible = null; u.passe = null; }
   switch(u.phase){
     case 'sol': avionAuSol(u, dt); break;
     case 'sortie': case 'decollage': avionDecolle(u, dt); break;
@@ -5824,6 +5837,8 @@ function menaceMajeureIA(id, menaces, armee, bats){
 //   debut : s de jeu avant la première centrale ; epargne : crédits par s mis de côté pour la prochaine étape ;
 //   armee : ce qui bloque les achats (garde-fous exceptés), d'après le « Quand » du cahier : 'retard' (armée en retard,
 //   enRetardIA), 'menace' (ennemi armé près de la base), null (rien).
+//   (Phase C, 18 décembre 2026, décision « Commencer plus tôt » : debut plus tôt mesuré en miroir pour Difficile et
+//   Ultra ; G3 presque jamais atteint (crédits, puis 500 données pour G3), victoires en baisse : debut gardé à 300.)
 // =====================================================================
 const IA_MODELES = {
   facile:   {gen:0, centres:0, gardeFous:3, seuilGF:50, gfAvantG3:false, attaques:[], ecart:Infinity, plafond:0, plafondAssaut:0, redemarrer:10, productionSeule:true, couper:15, debut:Infinity, epargne:2, armee:null},
@@ -5892,7 +5907,8 @@ function etapeModelesIA(id, R){
 // Épargne progressive pour la prochaine étape (appelée par economieIA, réglage coché) : R.epargne crédits par s, au plus
 // le prix de l'étape et ce que les réserves couvrent au-delà de deja (collecteur, galerie, défense, projet lourd). Rend
 // la somme à garder. Rien n'est retenu (0 rendu, M.ep gardé, borné au prochain calcul) :
-//  - en retard (enRetardIA, comme l'épargne des bâtiments de Difficile), à tous les niveaux, sauf pour un garde-fou dû ;
+//  - en retard (enRetardIA, comme l'épargne des bâtiments de Difficile ; nos avions comptés depuis la phase C, voir
+//    armeeModelesIA), à tous les niveaux, sauf pour un garde-fou dû ;
 //  - quand l'étape attend autre chose que l'argent (relecture de Fable 5.2) : ses données, ou, pour un bâtiment, un
 //    chantier du camp en cours, aucun ouvrier libre, Ultra sous la menace (chantierModeleIA).
 // deja est gardé dans M.garde : modelesIA et les attaques n'achètent que sur les réserves au-delà (cahier, § 2.2 : la
@@ -5905,13 +5921,22 @@ function epargneModelesIA(C, bats, armee, deja){
   const R = reglagesModelesIA(id), M = etatModelesIA(id);
   const dt = M.epT == null ? 0 : Math.min(2, Math.max(0, temps - M.epT));
   M.epT = temps; M.garde = Math.max(0, deja || 0);
-  const Rr = releveRetardIA(id, armee, bats), retard = enRetardIA(Rr, LOT_IA.ratioEpargne);
+  const Rr = releveRetardIA(id, armeeModelesIA(id, armee), bats), retard = enRetardIA(Rr, LOT_IA.ratioEpargne);
   M.retard = R.armee === 'retard' ? retard : R.armee === 'menace' ? Rr.menace : false;   // (porte des achats, cahier § 2.1)
   const P = etapeModelesIA(id, R);
   if(!P || !(P.cout > 0)){ M.ep = 0; return 0; }
   if((retard && P.quoi !== 'gardeFou') || C.donnees < P.donnees || (P.quoi === 'batiment' && !chantierModeleIA(id, P.type))) return 0;
   M.ep = Math.min(P.cout, (M.ep || 0) + R.epargne*dt, Math.max(0, C.reserves - M.garde));
   return M.ep;
+}
+// Armée comptée face à l'armée adverse pour la porte « retard » des bâtiments d'IA (phase C, 18 décembre 2026) : l'armée
+// de economieIA (sans avions) plus nos avions. valeurCombat compte un avion pour la moitié de sa valeur, et
+// plusForteArmeeHostile compte ainsi les avions adverses : le même poids des deux côtés. Seulement ici : releveRetardIA,
+// enRetardIA et l'armée de economieIA servent aussi au jeu ordinaire (épargne de Difficile, galeries), inchangés.
+function armeeModelesIA(id, armee){
+  const L = armee.slice();
+  for(const u of ents) if(u.est === 'unite' && !u.mort && u.camp === id && u.def.avion && u.def.arme) L.push(u);
+  return L;
 }
 // Aucune dépense permise par economieIA (plus aucun collecteur, ni en service ni en file) : ni étape ni attaque de
 // modèle pour cette réflexion (toutes les réserves sont gardées ; l'épargne du lot reste où elle était). Les défenses
@@ -5951,8 +5976,13 @@ function construireModeleIA(id, type){
   if(!K) return false;
   const {o, bats, qg} = K;
   const centre = qg || bats[0];
-  const pos = (type === 'centrale' ? placeCentraleEauIA(centre) : null) || trouverEmplacement(type, centre);
-  return !!pos && ordreModeleIA(id, {type:'construire', bat:type, c:pos.c, r:pos.r, ouvrierIds:[o.id]});
+  // (Phase C, 18 décembre 2026 : un ordinateur aveugle ne prend qu'une place que son équipe voit, comme le joueur
+  // (emplacementVu, MOTIF_HORS_DE_VUE) ; avant, l'ordre pouvait être refusé et réessayé. emplacementVu vaut toujours
+  // vrai pour un ordinateur voyant ou sans brouillard : rien ne change alors.)
+  const vu = p => !!p && emplacementVu(id, type, p.c, p.r);
+  let pos = type === 'centrale' ? placeCentraleEauIA(centre) : null;
+  if(!vu(pos)) pos = trouverEmplacement(type, centre);
+  return vu(pos) && ordreModeleIA(id, {type:'construire', bat:type, c:pos.c, r:pos.r, ouvrierIds:[o.id]});
 }
 // Ce chantier peut-il commencer maintenant ? {o (ouvrier choisi), bats, qg}, ou null : un chantier du camp en cours,
 // aucun ouvrier libre (ou qui ne capture ni ne construit), Ultra sous la menace (batimentPermisUltra). Lecture seule.
@@ -6653,7 +6683,7 @@ const PLACE_GALERIE = {bord:3, degage:2, rayon:380, angle:1.05, distMin:120, dis
 //   apres : s de jeu avant lesquelles l'ordinateur ne commande aucun lourd (choix fait sans le propriétaire).
 //   legersAvant : tirs légers (ordinaires ou contre-tirs) du camp avant le premier lourd ou projet lourd (compteur par
 //               camp, jamais remis à zéro : une galerie détruite puis rebâtie après un léger peut ouvrir un projet lourd
-//               sans nouveau léger ; relecture Fable 5.2, à trancher par le propriétaire)
+//               sans nouveau léger ; relecture Fable 5.2 ; décision du propriétaire, 18 décembre 2026 : « Non, laisser tel quel »)
 //               (17 décembre 2026, décision du propriétaire « Régler » ; relevé Port-Calmes, DH-DK graines 1 à 20 : la
 //               galerie de Karsk Difficile, finie après 480 s, ouvrait aussitôt un projet lourd, aucun léger commandé, le
 //               lourd tiré vers 800 s et un seul tir léger en 20 parties). Compté dans la mémoire (legersTires).
@@ -9354,6 +9384,7 @@ function etatUnite(u){
       if(K && K.conteste) return 'Capture : contestée (ouvriers ennemis sur place)';
       return 'Capture' + (K && K.equipe === equipeDe(u.camp) ? ' : ' + Math.ceil(EXTRACTEUR.duree - K.t - 1e-9) + ' s' : '');
     }
+    if(u.ordre.type === 'aller' && u.ordre.capture === true) return 'Capture : en route vers la pompe';   // souvenir d'une pompe détruite (phase C)
     return 'En mouvement';
   }
   if(u.def.collecteur){
@@ -9704,7 +9735,7 @@ function rafraichirPanneau(){
       else if(e.def.arme) ecrireTexte(s, (e.cible ? 'Engage une cible' : 'En veille') + ' · portée ' + e.def.portee);
       else if(e.file.length) ecrireTexte(s, e.bloque ? (e.blocage === 'places' ? 'Production suspendue : aucune place libre' : 'Production suspendue : effectif maximal atteint')
         : 'Production : ' + UNITES[e.file[0]].nom + ' (' + Math.floor(e.prodT/UNITES[e.file[0]].temps*100) + ' %)');
-      else if(e.def.aeroport) ecrireTexte(s, 'Avions : ' + avionsDe(e).length + ' / ' + PLACES_AEROPORT.length + ' · hélicoptères : ' + helicosDe(e) + ' / ' + HELICOS_PAR_AEROPORT);
+      else if(e.def.aeroport){ const F = flotteAeroport(e); ecrireTexte(s, 'Avions : ' + F.avions + ' / ' + PLACES_AEROPORT.length + ' · hélicoptères : ' + F.helicos + ' / ' + HELICOS_PAR_AEROPORT); }
       else ecrireTexte(s, (e.def.neutre ? 'Installation civile' : 'Inactif') + (BATIMENTS[e.type].depot ? ' · reçoit les réserves' : ''));
     }
     const a = el('iaura');
@@ -10566,11 +10597,34 @@ function ordreDroit(x, y, cibleForcee){
 // Reste une différence que le joueur ne voit qu'en suivant ses unités : elles marchent au centre (« aller ») au lieu
 // de s'arrêter à portée pour tirer (« attaquer »). Les marques sont posées ici (executerOrdre, pas ordonner, qui
 // poserait les siennes).
+// (Phase C, 18 décembre 2026) Ouvriers envoyés capturer le souvenir d'une pompe détruite : leur ordre « aller » donné par
+// ordreSurFantome porte la marque capture (true). Tant que l'unité suit cet ordre-là, sa fiche dit « Capture : en route
+// vers la pompe », comme pour une pompe cachée encore debout (avant : « En mouvement »). Tout nouvel ordre la fait
+// disparaître (nouvel objet). (Relecture Fable du 18 décembre 2026 : d'abord une WeakMap du poste, perdue à la reprise
+// d'une sauvegarde, ce qui rendait « En mouvement » et retrahissait la destruction ; la marque est maintenant dans
+// l'ordre, sauvegardée avec lui et contrôlée par sauvegarde.js : true seulement, sur l'ordre « aller » d'un ouvrier.)
+// Jamais chez l'invité (son unité ne porte pas l'ordre de l'hôte) ; l'instantané n'envoie pas les ordres.
 function ordreSurFantome(x, y, f, attaque){
   const camp = campLocal(), p = pointOrdre(x, y), mes = selection.filter(e => e.camp === camp);
   if(!p) return;
   const marques = [], envoyer = o => { const r = executerOrdre(camp, o); if(!r.ok && r.genre) message(r.motif, r.genre); return r; };
   const vise = u => !!u.def.arme && peutCibler(u, f);
+  // (Phase C, relecture Fable du 18 décembre 2026) Souvenir FERMÉ d'une galerie détruite hors de vue, avec une unité armée
+  // (non ouvrière) dans la sélection : la réponse de validerOrdre pour une galerie mémorisée fermée encore debout (même
+  // condition, même avis, ordre sans cible vers le point cliqué, mêmes marques). Avant : aucun avis, et une marque rouge
+  // au centre (clic droit) ou aucune unité en marche (attaque-déplacement), ce qui trahissait la destruction. L'hôte ne
+  // reçoit qu'un déplacement sans cible : l'avis est dit ici (notifier sur ce poste ; chez l'invité, message, comme
+  // l'avis relayé par l'hôte pour la galerie debout, genre « info »).
+  if(galeriesActives() && estGalerie(f) && galerieFermee(f) && mes.some(e => e.est === 'unite' && e.def.arme && !e.def.ouvrier)){
+    const avis = 'Galerie fermée : intouchable. Vos unités l’attendront devant.';
+    const ids = idsDe(attaque ? mes.filter(e => e.est === 'unite' && !e.def.ouvrier && (e.def.arme || e.def.repare)) : mes);
+    const r = envoyer({type:attaque ? 'attaqueDeplacement' : 'droit', ids, x:p.x, y:p.y, cibleId:null});
+    if(!r.ok) return;
+    if(roleMonde === 'invite'){ message(avis, 'info'); marques.push(attaque ? {x:p.x, y:p.y, couleur:'#ff6b4a'} : {x:f.x, y:f.y, couleur:'#ff6b4a'}); }
+    else { notifier(camp, avis); for(const m of r.retour || []) marques.push(m); }
+    for(const m of marques) effet('ordre', {x:m.x, y:m.y, duree:0.5, couleur:m.couleur});
+    return;
+  }
   if(attaque){
     const att = mes.filter(e => e.est === 'unite' && !e.def.ouvrier && vise(e));
     if(!att.length || envoyer({type:'attaqueDeplacement', ids:idsDe(att), x:p.x, y:p.y, cibleId:null}).ok) marques.push({x:p.x, y:p.y, couleur:'#ff6b4a'});
@@ -10581,6 +10635,7 @@ function ordreSurFantome(x, y, f, attaque){
     const autres = unites.filter(u => !capteurs.includes(u)), att = autres.filter(vise), reste = autres.filter(u => !att.includes(u));
     const vers = capteurs.concat(att);
     if(vers.length && !envoyer({type:'droit', ids:idsDe(vers), x:f.x, y:f.y, cibleId:null}).ok) return;
+    if(roleMonde !== 'invite') for(const u of capteurs) if(u.ordre && u.ordre.type === 'aller') u.ordre.capture = true;   // fiche : « Capture : en route vers la pompe » (etatUnite)
     if(roleMonde === 'invite') marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});
     else {
       if(capteurs.length) marques.push({x:f.x, y:f.y, couleur:'#ffd27a'});
@@ -10753,8 +10808,16 @@ function validerOrdre(camp, o){
       // (au moins une unité armée) ; sans galerie, ne change rien.
       // (Brouillard : une galerie que l'équipe ne connaît pas ne déclenche pas ce message, qui la révélerait.)
       const vise = !galeriesActives() ? null : cibleOrdre(camp, o, c.cible !== undefined ? c.cible : entiteSous(o.x, o.y));
-      if(vise && galerieFermee(vise) && hostile(camp, vise.camp) && l.some(e => e.est === 'unite' && e.def.arme && !e.def.ouvrier))
-        return {entites:l, cible:null, avis:'Galerie fermée : intouchable. Vos unités l’attendront devant.'};
+      // (Phase C, 18 décembre 2026, brouillard « pas de trahison ») Une galerie connue mais non vue se juge sur son
+      // souvenir (vueOrdre) : l'avis suit ce que l'équipe en sait, jamais l'état réel. Souvenir fermé : l'avis, même si
+      // elle s'est rouverte. Souvenir ouvert mais galerie réellement fermée : l'attaque est impossible (refusée
+      // comme avant), mais sans l'avis qui la trahirait ; l'ordre est appliqué comme sur le souvenir d'un bâtiment
+      // détruit (souvenirOrdre : appliquerOrdreSurSouvenir). Sans brouillard, ou galerie vue : vueOrdre la rend telle quelle.
+      if(vise && estGalerie(vise) && hostile(camp, vise.camp) && l.some(e => e.est === 'unite' && e.def.arme && !e.def.ouvrier)){
+        const su = vueOrdre(camp, vise);
+        if(galerieFermee(su)) return {entites:l, cible:null, avis:'Galerie fermée : intouchable. Vos unités l’attendront devant.'};
+        if(galerieFermee(vise)) return {entites:l, cible:null, souvenirOrdre:su};
+      }
       return {entites:l, cible:c.cible};
     }
     case 'arret': {
@@ -10994,12 +11057,38 @@ function cibleOrdre(camp, o, cible){
   const c = cible === undefined ? entiteSous(o.x, o.y) : cible;
   return c && hostile(camp, c.camp) && !cibleConnue(camp, c) ? null : c;
 }
+// (Phase C, 18 décembre 2026) Ce que l'équipe du camp sait d'un bâtiment désigné : le bâtiment lui-même s'il est vu (ou
+// sans brouillard, ou pour un ordinateur voyant), sinon son souvenir s'il est en mémoire. Lecture seule.
+function vueOrdre(camp, e){
+  if(!brouillardActif() || !e || e.est !== 'batiment' || (camps[camp].ia && !ordinateurAveugle(camp))) return e;
+  const q = equipeDe(camp);
+  if(entiteVue(vueEquipe(q), e)) return e;
+  return souvenirDans(memoireVue[q], e.id) || e;
+}
+// (Phase C) Ordre « droit » ou « attaqueDeplacement » sur une galerie connue ouverte (souvenir s), réellement fermée :
+// le même retour que l'attaque d'une galerie ouverte cachée, sans l'attaque impossible. Comme ordreSurFantome : clic
+// droit, les unités armées qui pourraient la viser vont à son centre (« aller »), marque rouge au centre, les autres
+// suivent la règle ordinaire au point cliqué ; attaque-déplacement, seules les unités qui pourraient la viser
+// progressent vers le point cliqué, marque rouge au point.
+function appliquerOrdreSurSouvenir(camp, mes, o, s){
+  const unites = mes.filter(e => e.est === 'unite');
+  if(o.type === 'attaqueDeplacement'){
+    const att = unites.filter(u => !u.def.ouvrier && u.def.arme && peutCibler(u, s));
+    leverArretJoueur(att); ordonnerFormation(att, o.x, o.y, 'attaqueDeplacement');
+    return [{x:o.x, y:o.y, couleur:'#ff6b4a'}];
+  }
+  const att = unites.filter(u => u.def.arme && peutCibler(u, s)), reste = mes.filter(e => !att.includes(e));
+  ordonnerFormation(att, s.x, s.y, 'aller');
+  const retour = [{x:s.x, y:s.y, couleur:'#ff6b4a'}];
+  return reste.some(e => e.est === 'unite') ? retour.concat(appliquerOrdreDroit(camp, reste.filter(e => e.est === 'unite'), o.x, o.y, null)) : retour;
+}
 // Application d'un ordre déjà validé (v : données de validerOrdre).
 function appliquerOrdre(camp, o, v){
   const fait = (retour, plus) => Object.assign({ok:true}, retour ? {retour} : null, plus || null);
   if(v.avis) notifier(camp, v.avis);   // ordre accepté mais transformé (galerie adverse fermée) : on le dit
   if(v.entites) lacherDelegues(v.entites);   // lot IA 5 : un ordre du joueur reprend la main sur ses unités (rien sans délégué)
   if(v.entites && o.type !== 'attaqueDeplacement') leverArretJoueur(v.entites);   // tout ordre qui désigne l'unité lève son « Arrêt » (attaque-déplacement : plus bas, seulement celles qui reçoivent l'ordre)
+  if(v.souvenirOrdre) return fait(appliquerOrdreSurSouvenir(camp, v.entites, o, v.souvenirOrdre));   // (phase C : galerie connue ouverte, fermée)
   switch(o.type){
     // Brouillard de guerre (décembre 2026) : un ennemi que l'équipe ne voit pas et ne connaît pas ne peut pas être
     // désigné (clic sur la minicarte, ordre d'un invité) : l'ordre devient un déplacement vers le point. Décoché :
@@ -11130,6 +11219,15 @@ function appliquerOrdreDroit(camp, mes, x, y, cibleForcee){
     for(const u of att){ u.ordre = {type:'attaquer', cible}; u.cible = cible; u.chemin = null; }
     reste = unites.filter(u => !att.includes(u));
     retour.push({x:cible.x, y:cible.y, couleur:'#ff6b4a'});
+    // (Phase C, 18 décembre 2026, brouillard « pas de trahison ») Collecteurs avec un champ sous le clic : ils y récoltent,
+    // marque bleue, comme quand rien n'est désigné. Sur le souvenir d'un bâtiment détruit (ordreSurFantome, aucune cible),
+    // c'était déjà le cas ; sur un bâtiment hostile caché debout, ils allaient au point, marque verte : la différence
+    // trahissait la destruction.
+    if(n && collecteurs.length){
+      for(const u of collecteurs){ u.ordre = ordreRecolte(n); if(u.charge >= u.def.capacite) u.ordre.retour = true; u.chemin = null; }
+      reste = reste.filter(u => !u.def.collecteur);
+      retour.push({x:n.x, y:n.y, couleur:'#5fc3e4'});
+    }
   } else if(n && collecteurs.length){
     // Collecteurs sur un champ de minerai : ils y récoltent (les autres unités s'y rendent).
     for(const u of collecteurs){ u.ordre = ordreRecolte(n); if(u.charge >= u.def.capacite) u.ordre.retour = true; u.chemin = null; }
@@ -14405,6 +14503,10 @@ function fabriquerInstantane(){
       // dans les champs de la batterie (r.para : mêmes trois nombres, un bâtiment n'est jamais les deux), pour ne pas
       // toucher au format du codec ; batimentRecu le relit comme r.sat d'après le type du bâtiment.
       if(e.sat && !e.enCours){ const q = e.sat; r.para = {stock:q.stock, fab:q.fab, fabT:q.fabT}; }
+      // Aéroport terminé (phase C, 18 décembre 2026) : avions et hélicoptères rattachés, que l'invité ne peut pas compter
+      // (u.base et u.heliport ne voyagent pas ; sa fiche disait « Avions : 0 / 3 »). Mêmes champs de la batterie (stock :
+      // avions, fab : hélicoptères), comme le lanceur : format du codec inchangé ; batimentRecu le relit comme r.flotte.
+      if(e.def.aeroport && !e.enCours) r.para = {stock:avionsDe(e).length, fab:helicosDe(e), fabT:0};
       // Extracteur (26 novembre 2026, grande carte en ligne) : capture en cours (camp, s cumulées, contestée) et heure du
       // dernier versement (temps − revenuT, seulement s'il rapporte : propriétaire en jeu) ; extension du codec,
       // qExtracteur. Son propriétaire est le camp du bâtiment.
@@ -14728,7 +14830,16 @@ function batimentRecu(b){
   r.extr = extracteurRecu(b);
   r.imm = immeubleRecu(b);
   r.sat = satelliteRecu(b);
+  r.flotte = flotteRecue(b);
   return r;
+}
+// Avions et hélicoptères d'un aéroport reçus (phase C, 18 décembre 2026) : seulement pour un aéroport ; ils voyagent dans
+// les champs de la batterie (b.para, voir fabriquerInstantane) ; entiers de 0 aux places de l'aéroport (PLACES_AEROPORT,
+// HELICOS_PAR_AEROPORT), sinon 0 ; sans état (chantier) : null. Fonction pure.
+function flotteRecue(b){
+  const p = b.para, D = BATIMENTS[b.type];
+  if(!p || typeof p !== 'object' || !D || !D.aeroport) return null;
+  return {avions:entierEntre(p.stock, 0, PLACES_AEROPORT.length) ? p.stock : 0, helicos:entierEntre(p.fab, 0, HELICOS_PAR_AEROPORT) ? p.fab : 0};
 }
 // État d'un lanceur de satellites reçu (décembre 2026) : seulement pour un lanceur ; il voyage dans les champs de la
 // batterie (b.para, voir fabriquerInstantane) ; entiers de 0 au maximum, fabT fini borné ; sinon null. Fonction pure.
@@ -14923,6 +15034,8 @@ function majBatimentInvite(b, r){
   }
   // Lanceur de satellites (décembre 2026) : de même. Sans état (chantier) : aucun satellite.
   if(b.sat){ const p = b.sat, q = r.sat; p.stock = q ? q.stock : 0; p.fab = q ? q.fab : 0; p.fabT = q ? q.fabT : 0; }
+  // Aéroport (phase C, 18 décembre 2026) : avions et hélicoptères rattachés, comptés par l'hôte (fiche : flotteAeroport).
+  if(b.def.aeroport) b.flotte = r.flotte ? {avions:r.flotte.avions, helicos:r.flotte.helicos} : null;
   // Extracteur (26 novembre 2026) : capture en cours et revenu, tels que l'hôte les tient (anneau, fiche). Son
   // propriétaire est b.camp, recopié plus haut (modèle et minicarte suivent).
   if(b.def.extracteur){ const q = r.extr; b.capture = q && q.capture ? Object.assign({}, q.capture) : null; b.versementT = q ? q.versementT : null; }

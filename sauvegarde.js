@@ -325,7 +325,14 @@ const Sauvegarde = (() => {
       if(a === undefined || a === null) return;
       if(!obj(a) || !fini(a.x) || !fini(a.y) || !(a.coupe === undefined || (a.coupe === true && e.est === 'unite' && e.def.avion))) throw new Error('avion illisible');
     };
-    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); voirDelegue(e); voirAttente(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); voirDelegue(u); }); } }
+    // Marque « capture » d'un ordre (phase C, relecture Fable du 18 décembre 2026) : ouvrier envoyé capturer le souvenir
+    // d'une pompe détruite ; true seulement, sur l'ordre « aller » d'un ouvrier.
+    const voirCapture = e => {
+      const o = e.ordre;
+      if(!obj(o) || o.capture === undefined) return;
+      if(o.capture !== true || o.type !== 'aller' || e.est !== 'unite' || !e.def.ouvrier) throw new Error('ordre illisible');
+    };
+    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); voirDelegue(e); voirAttente(e); voirCapture(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); voirDelegue(u); }); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');
