@@ -2143,6 +2143,127 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
   `capture-attaque-ordinateur-*.jpg`]**
 - Relu par Fable 5.2 (question 12) ; corrections ci-dessus, relues une seconde fois (voir « Seconde relecture de Fable 5.2 »).
 
+### Trois choix du propriétaire (18 décembre 2026, `?v=70`, non publié)
+Réponse du propriétaire aux constats 1, 2 et 4 de la relecture ci-dessous : « Oui, les trois ». Aucun `Math.random`
+ajouté au jeu ; référence `30e17252` inchangée ; aucune attente existante retournée ni assouplie (trois mutations
+existantes visent le nouveau texte des mêmes lignes). Fichiers : `jeu.js`, `verif-missions-moteur.js`, `guide-du-jeu.html`
+et sa source, ces notes. `sauvegarde.js` : rien à changer, aucun champ nouveau (les ordres produits sont « aller » marqué
+`combat` ou `capture`, déjà sauvegardés et contrôlés).
+
+1. **Cible perdue hors de vue : « elles continuent jusqu'à l'endroit »** (constat 2) : **fait**. `continuerVersSouvenir`
+   (jeu.js) : une unité dont l'ordre « attaquer » (bâtiment détruit, galerie refermée) ou « capturer » (pompe détruite)
+   vient de perdre sa cible garde son chemin tant que son équipe a le souvenir et ne voit pas l'endroit (`souvenirPerdu`).
+   L'ordre devient celui donné sur un souvenir : « aller » au centre, en formation avec les unités du camp qui avaient le
+   même ordre, marque `combat` ou `capture`, même fiche que devant un bâtiment debout, ni message ni son. Appelée par
+   `majUnite`, `majOuvrier`, `avionAuSol`, `avionEnVol`, `majAvion`. Endroit vu (par un allié aussi), brouillard décoché ou
+   camp de l'ordinateur : l'ordre tombe, comme avant. Chez l'hôte, l'unité d'un invité est jugée sur la mémoire de SON
+   équipe.
+   - Avion : munitions vides, il garde l'ordre jusqu'au réarmement puis repart vers l'endroit ; aéroport à l'arrêt, il attend
+     comme devant un bâtiment debout (condition des armes coupées : l'« aller » marqué `combat` attend aussi). C'est aussi
+     vrai maintenant de l'ordre donné après coup sur un souvenir : il partait tout de suite, ce qui trahissait la perte.
+   - Ordre d'un invité parti avant que son poste sache la destruction : il était refusé (« Cible inconnue ou détruite. ») et
+     rien ne bougeait ; `validerOrdre` et `appliquerOrdreSurSouvenir` l'appliquent maintenant comme sur le souvenir
+     (pompe : ouvriers au centre, marque jaune ; bâtiments seuls : ralliement au point cliqué). Sans souvenir, l'endroit
+     vu, ou un numéro de cible qui n'est pas un entier : refusé comme avant.
+   - Pas de file d'ordres dans le jeu. « Arrêt » efface l'ordre comme avant ; un délégué ne prend pas l'unité en route.
+   - Suites assumées : l'unité va jusqu'au centre même après avoir vu l'endroit vide, et un avion y tourne au lieu de rentrer
+     (comme l'ordre donné sur un souvenir) ; une artillerie qui détruit un bâtiment au-delà de sa vue (roquette de
+     Karsk : portée 440, vue 400) avance jusqu'à l'endroit.
+2. **Pompe prise par l'adversaire hors de vue : « elles s'y déplacent simplement, tant que vous ne l'avez pas revue »**
+   (constat 4) : **fait**. `appliquerOrdreDroit` et l'attaque-déplacement d'`appliquerOrdre` lisent le camp que l'équipe
+   connaît (`vueOrdre`), `retourOrdreLocal` (marque chez l'invité) celui du souvenir (`pourCurseur`). Clic droit, minicarte
+   et attaque-déplacement : mêmes curseur, marques, ordres et fiches que sur une pompe restée neutre ; ouvriers : capture,
+   comme avant. Revue : attaque, marque rouge. **Immeubles** : même ligne, donc corrigés du même coup (un véhicule se
+   déplace vers un immeuble affiché vide).
+   - **Cas inverse** (souvenir hostile, pompe redevenue neutre ou à nous) : il ne dure pas, un bâtiment neutre ou à nous
+     est toujours vu (`entiteVue`) ; l'ordre y est un déplacement, rien n'est trahi. Essayé, rien à coder.
+3. **Difficile à plusieurs camps : « il se compare au camp qu'il attaque »** (constat 1) : **fait**. `epargneModelesIA`,
+   pour Difficile seulement : la porte compare son armée à celle de `armeeViseeIA`, le camp visé par ses vagues
+   (`etatsIA[id].campCible`, choisi par `choisirCampCible` à chaque vague et quand la cible tombe ; lu, jamais choisi ici,
+   donc aucun tirage). **Repli** : la plus forte armée hostile, comme avant, quand il ne vise encore personne (première
+   réflexion) ou que le camp visé est éliminé ou n'est plus hostile (jusqu'au choix suivant). Si une vague partie poursuit
+   encore l'ancien camp, c'est le nouveau qui compte. Épargne ordinaire (`releveRetardIA`), Normale, Ultra et galeries :
+   inchangées. **Duel** : strictement identique, six duels de 900 s au plus (Difficile contre Normale, Difficile et
+   Ultra, les deux factions) : mêmes empreintes avant et après (`882fc885`, `6999adb7`, `8b0949ad`, `d32c80ab`, `37567c4b`, `4a99d3cf`).
+
+**Mesures avant / après** (mêmes graines, mêmes listes, 1 300 s au plus, bâtiments d'IA et galeries cochés, chacun pour
+soi, tous les camps à l'ordinateur ; « en retard » : part des réflexions après 300 s où la porte des bâtiments d'IA est
+fermée, selon la règle de la colonne : avant, face à la plus forte armée ; après, face au camp visé. Cette baisse mesure
+donc d'abord le changement de règle, pas une armée devenue plus forte ; moyennes par camp Difficile) :
+
+| | 8 camps (Couronne) avant | après | 4 camps (Port-Calmes) avant | après |
+|---|---|---|---|---|
+| Parties / camps Difficile | 12 / 48 | 12 / 48 | 24 / 48 | 24 / 48 |
+| « En retard » | 90 % | 62 % | 82 % | 65 % |
+| Centrales (camps qui en ont) | 1 (1) | 26 (21) | 15 (14) | 43 (27) |
+| Laboratoires (camps) | 0 | 11 (11) | 4 (3) | 20 (18) |
+| Centres de données | 0 | 1 | 3 | 10 |
+| G1 / G2 / G3 atteintes (camps) | 0 / 0 / 0 | 6 / 1 / 0 | 2 / 2 / 0 | 13 / 5 / 1 |
+| Attaques de modèle | 0 | 3 | 8 | 37 |
+| Rang moyen | 4,46 | 4,46 | 2,56 | 2,63 |
+| Premiers / survivants | 5 / 17 | 4 / 16 | 7 / 13 | 7 / 12 |
+| Durée de vie moyenne (s) | 898 | 913 | 826 | 837 |
+| Valeur d'armée à la fin | 3 018 | 2 425 | 1 847 | 1 944 |
+| Erreurs ; réserves négatives | 0 ; 0 | 0 ; 0 | 0 ; 0 | 0 ; 0 |
+
+Parties mêlées : à huit camps, quatre Difficile, deux Normale, deux Ultra ; à quatre, deux Difficile. Huit camps : graines 1
+à 12 ; quatre camps : graines 1 à 24. « Avant » : code d'origine à huit camps ; à quatre, ancienne règle remise dans le
+nouveau code (mêmes empreintes que le code d'origine aux graines 1 à 12). **Match croisé** (huit Difficile, Couronne, douze
+parties, six graines : quatre camps à la nouvelle règle contre quatre à l'ancienne, places échangées entre les deux parties
+d'une graine ; les factions changent aussi entre les deux, ce n'est donc pas un miroir strict) : nouvelle / ancienne : rang moyen 4,44 / 4,56 ;
+premiers 8 / 4 ; survivants 27 / 28 ; valeur finale 5 026 / 5 120 ; durée de vie 1 055 / 1 056 s ; en retard 59 % / 83 % (chacun selon sa règle) ;
+centrales 35 / 7 ; laboratoires 12 / 2 ; attaques 37 / 0. **Difficile n'est pas nettement plus faible** : le rang et la
+survie ne bougent pas ; seule baisse, l'armée à la fin à huit camps en parties mêlées (− 20 %, non retrouvée au match croisé ni à
+quatre camps). Peu de parties : ces écarts de force ne sont pas tranchés par la mesure. À huit camps, Difficile reste « en
+retard » 62 % du temps et n'atteint G1 que dans 6 cas sur 48. Pour revenir en arrière : ôter la ligne `Rr.fort =
+armeeViseeIA(id)` d'`epargneModelesIA`.
+
+**Essais** : `testerBatimentsIA`, dix-sept verdicts de plus. Décision 1 : six cas joués par le vrai moteur (unités au sol,
+avions, ouvriers sur pompe ennemie et neutre, galerie refermée pour les deux), trois unités dont la cible tombe contre trois
+dont la cible reste debout ; témoins (endroit vu, brouillard décoché) ; cas particuliers (allié, ordinateur, délégué,
+munitions, armes coupées, ordre en retard) ; groupe mixte (unité au sol, avion qui réarme, avion sans munitions) ; galerie
+connue fermée, détruite, ordre en retard : même avis ; seize mutations. Décision 2 : vraie mémoire, pompe prise contre pompe neutre,
+immeuble, cas inverse ; deux mutations. Décision 3 : troisième camp forgé, repli, aucun tirage, Normale ; quatre mutations ;
+duel entier à empreinte égale. `testerBrouillard` : les ordres convertis (unité au sol, avion, ouvriers)
+sauvegardés et relus tels quels, une mutation. `testerBatimentsIAEnLigne` : un contrôle (décisions 1 et 2 pour un invité) et quatre mutations
+(Port-Calmes n'a pas de pompe : réelle chez l'hôte, forgée chez l'invité le temps du clic).
+
+**Relecture Fable** (même jour) : sept constats, tous vérifiés.
+1. Ordre fabriqué d'un invité (`cibleId` « constructor ») accepté par la nouvelle branche de `validerOrdre`, positions NaN chez
+   l'hôte, sauvegarde refusée : **corrigé**. Numéro entier exigé ; `souvenirDans` ne lit que les champs propres de la
+   mémoire. Essai (quatre cibles fabriquées, deux ordres) et deux mutations.
+2. Ordre en retard d'un invité, bâtiments seuls : refusé, ralliement inchangé, ce que le bâtiment debout ne faisait pas :
+   **corrigé** (ralliement au point cliqué). Essai et une mutation.
+3. Essai de la décision 3 : la clause « relevé ordinaire inchangé » passait une armée vide, elle ne pouvait pas échouer :
+   **corrigé** (vraie armée), avec une mutation limitée à Difficile.
+4. Mutation de sauvegarde « sans le disque » refusée aussi pour une autre raison (un ouvrier marqué `combat`) : **corrigé**.
+5. Immeuble : le guide et un libellé d'essai promettaient trop : **textes précisés** ; le défaut lui-même reste noté plus bas.
+6. et 7. Notes : définition d'« en retard », et réserve sur l'essai en ligne (rejoué depuis, sur le code final) : **fait**.
+
+Aucune correction ne touche la décision 3 dans `jeu.js` : les mesures ci-dessus n'ont pas été refaites.
+
+**Résultats** (code final, pages neuves) : `testerBatimentsIA` **589/589** (Port-Calmes), **588/588** (Gorges), **588/588**
+(Couronne), dix-sept verdicts de plus partout ; `testerBatimentsIAEnLigne` **75/75** (70 avant), seul ; référence `30e17252`.
+`testerSauvegarde` 36, 36 et 37 (Port-Calmes, Gorges, Couronne) ; `testerUltra` 3/3 et 4/4 (Gorges) ; `testerVaEtVientUltra`
+15/15 ; `testerGaleries()` 84/84 ; `testerGaleries('parties')` 14/15 à Port-Calmes et à Gorges (seul échec : Ultra Halden,
+graine 11, accepté) ; `avecGraine(7, testerDefense)` 84/84 ; `testerBrouillard` 63/63 (61 avant) ; `testerRelectureBrouillard`
+21/21 ; `testerConfort` 69/69 ; `testerBrouillardEnLigne` 20/20 ; `testerCollecteurs` 14/14 ; `testerSatellites` 29/29 ;
+à Couronne, `testerRegles` 28/28, `testerExtracteurs` 29/29, `testerImmeubles` 47/47.
+
+**Guide** : § 11 (unités déjà en route ; pompe que l'on croit neutre ; immeuble pris hors de vue) et § « Bâtiments d'IA » (« en retard sur
+celle du camp qu'il attaque »). Reconstruit, seules ces phrases changent.
+
+**Notés, non corrigés** :
+- Ordre « occuper » d'un fantassin en route vers un immeuble pris par l'adversaire hors de vue : il tombe, l'unité
+  s'arrête ; même famille, hors des trois choix (lu dans le code).
+- Infanterie, clic droit sur un immeuble affiché vide mais occupé hors de vue : elle va au point cliqué (marque verte) sans
+  l'ordre d'occuper que le curseur « entrée » promet : cette différence dit la prise. Avant, elle attaquait (rejoué à la
+  relecture). Ce n'est pas la même ligne : `appliquerOrdreDroit` lit le camp réel avant `ordonnerOccupation`.
+- Attaque d'un immeuble occupé que l'adversaire vide hors de vue : l'ordre tombe comme avant (`continuerVersSouvenir` ne
+  traite que le bâtiment détruit et la galerie refermée ; lu dans le code).
+- Tourelle d'une unité en route vers un souvenir : orientée vers l'avant, pas vers la cible (avant ce lot déjà).
+- Pas rejoués ici : `testerDefense('parties')`, les autres suites en ligne, le jeu à la souris.
+
 ### Relecture complète Fable 5.2 avant publication (18 décembre 2026, `?v=70`, non publié)
 Tout le lot non publié (`2208c31..35801dc`) relu comme un tout : dix constats. Aucun `Math.random` ajouté au jeu ;
 aucune attente existante assouplie (une resserrée, constat 5). Fichiers : `jeu.js`, `verif-missions-moteur.js`,
@@ -2156,11 +2277,13 @@ aucune attente existante assouplie (une resserrée, constat 5). Fichiers : `jeu.
    et 8 d'une autre répartition. Aucune centrale à la graine 17 ; une centrale vers 400 s aux graines 3 et 8, un
    laboratoire à 635 s à la graine 3. Trois graines seulement ; les deux autres Difficile étaient éliminés tôt ou faussés.
    Les mesures en miroir plus bas sont toutes des duels. Code relu ici, mesures non refaites.
+   **[tranché et fait le 18 décembre 2026 : « Trois choix du propriétaire » ci-dessus, point 3]**
 2. **Unité déjà en route, cible cachée détruite (ou galerie refermée) hors de vue** : **noté, rien changé** (choix du
    propriétaire). `majUnite` oublie l'ordre « attaquer » dès que la cible est morte ou n'est plus visable : l'unité
    s'arrête net, « En position », alors que le souvenir est toujours affiché. De même, lu dans le code : avions
    (`avionEnVol`), « capturer » (ouvrier, pompe détruite). Présent avant la v70 ; les phases B à D ne traitent que
    l'ordre donné après la destruction. Le corriger ferait marcher les unités jusqu'à un bâtiment disparu.
+   **[tranché et fait le 18 décembre 2026 : « Trois choix du propriétaire » ci-dessus, point 1]**
 3. **Souvenir d'une pompe restée neutre, capturée puis détruite hors de vue** : **corrigé**. Le curseur promettait la
    capture, le clic droit d'un ouvrier n'était qu'un déplacement (marque verte, « En mouvement »). `clicDroitVue` et
    `clicDroitMinicarte` l'envoient maintenant à `ordreSurFantome` quand la sélection compte un ouvrier
@@ -2172,6 +2295,7 @@ aucune attente existante assouplie (une resserrée, constat 5). Fichiers : `jeu.
    clic droit d'unités armées lit le camp réel (`appliquerOrdreDroit`) : attaque, marque rouge, « Au combat », alors que
    l'écran et le curseur la disent neutre. Le clic dit donc la capture. Présent avant la v70 (brouillard, v57) ; le
    corriger change ce que l'hôte accepte, et les unités n'attaqueraient plus une pompe dont le joueur ignore la prise.
+   **[tranché et fait le 18 décembre 2026 : « Trois choix du propriétaire » ci-dessus, point 2]**
 5. **Mutations en ligne : une exception comptait comme un échec attendu** : **corrigé**. `mut` exige maintenant que le
    contrôle rende `false` sous le code muté (`mutationVue`), comme les suites hors ligne. Essai de la règle elle-même
    (exception, mutation impossible, réponse vide, contrôle qui passe : refusés).
@@ -2197,7 +2321,8 @@ fois, aucune autre suite en cours (aucune des mutations ne tenait à une excepti
 `30e17252`. En plus, à Port-Calmes : `testerBrouillard` 61/61, `testerRelectureBrouillard` 21/21, `testerConfort` 69/69.
 Non rejoués : `testerDefense('parties')` (3/6 accepté), les autres suites en ligne, le jeu à la souris.
 
-**Questions pour le propriétaire** : constats 1, 2 et 4.
+**Questions pour le propriétaire** : constats 1, 2 et 4. **[réponse du 18 décembre 2026 : « Oui, les trois » ; fait,
+« Trois choix du propriétaire » ci-dessus]**
 
 ### Phase D (18 décembre 2026, toujours `?v=70`, non publié)
 Accord du propriétaire : « Oui, phase D ». Quatre points. Aucun `Math.random` ajouté au jeu ; référence `30e17252`

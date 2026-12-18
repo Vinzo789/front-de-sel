@@ -2392,7 +2392,8 @@ function majMemoire(V){
   return M;
 }
 // Souvenir d'un bâtiment dans la mémoire M (les marques « à nous » ne sont pas des souvenirs), ou null.
-function souvenirDans(M, id){ const s = M && M[id]; return s && !s.aNous ? s : null; }
+// (18 décembre 2026 : champ propre de la mémoire seulement ; « constructor », reçu du réseau, n'est pas un souvenir.)
+function souvenirDans(M, id){ const s = M && Object.prototype.hasOwnProperty.call(M, id) ? M[id] : null; return s && !s.aNous ? s : null; }
 // Équipes dont le moteur tient la mémoire : celles qui comptent un joueur humain (règle des ordres d'attaque) ou un
 // ordinateur qui joue dans le brouillard.
 function equipesSuivies(){
@@ -2418,6 +2419,32 @@ function cibleConnue(camp, e){
   const q = equipeDe(camp);
   if(entiteVue(vueEquipe(q), e)) return true;
   return e.est === 'batiment' && !!souvenirDans(memoireVue[q], e.id);
+}
+// (Trois choix du propriétaire, 18 décembre 2026, décision 1 : « elles continuent jusqu'à l'endroit ».) Souvenir encore
+// affiché d'un bâtiment (par son id) pour l'équipe d'un camp tenu par un joueur, brouillard actif : en mémoire, et son
+// emplacement n'est pas vu en ce moment (le disque de majMemoire, sans attendre sa prochaine mise à jour : un bâtiment
+// détruit sous les yeux de l'équipe ne compte pas). null sinon, et toujours pour un camp de l'ordinateur. Jugé sur la
+// mémoire de l'équipe du camp, jamais sur l'écran de ce poste : l'hôte s'en sert pour les unités d'un invité. Lecture seule.
+function souvenirPerdu(camp, id){
+  if(!brouillardActif() || !camps[camp] || camps[camp].ia) return null;
+  const q = equipeDe(camp), s = souvenirDans(memoireVue[q], id);
+  return s && !pointVu(vueEquipe(q), s.x, s.y, s.rayon || 0) ? s : null;
+}
+// Unité dont l'ordre (« attaquer » un bâtiment, « capturer » une pompe) vient de perdre sa cible : bâtiment détruit, ou
+// galerie refermée alors que l'équipe la croit ouverte. Hors de vue (souvenirPerdu), l'arrêt net trahirait la perte : l'ordre
+// devient le déplacement donné sur un souvenir (ordreSurFantome, appliquerOrdreSurSouvenir) : « aller » au centre, en
+// formation avec les unités du camp qui avaient le même ordre sur la même cible, marque combat ou capture (même fiche).
+// Vrai si l'ordre a été changé ; faux : l'appelant fait comme avant (l'ordre tombe). Aucun message, aucun tirage.
+function continuerVersSouvenir(u){
+  const o = u.ordre, capture = !!o && o.type === 'capturer', b = !o ? null : capture ? o.bat : o.type === 'attaquer' ? o.cible : null;
+  if(!b || b.est !== 'batiment' || !(b.mort || (!capture && galerieFermee(b)))) return false;
+  const s = souvenirPerdu(u.camp, b.id);
+  if(!s || galerieFermee(s)) return false;
+  const groupe = ents.filter(v => v.est === 'unite' && !v.mort && v.camp === u.camp && v.ordre && v.ordre.type === o.type && (capture ? v.ordre.bat : v.ordre.cible) === b);
+  ordonnerFormation(groupe, s.x, s.y, 'aller');
+  if(capture) for(const v of groupe) v.ordre.capture = true;
+  else marquerCombat(groupe, 'aller', s);
+  return true;
 }
 // Cet ordinateur joue-t-il dans le brouillard ? (interrupteur BROUILLARD.iaAveugle ; faux brouillard décoché)
 function ordinateurAveugle(id){
@@ -2725,7 +2752,7 @@ function majUnite(u, dt){
   if(D.collecteur){ majCollecteur(u, dt); return; }
   if(D.repare){ majReparateur(u, dt); return; }
 
-  const o = u.ordre;
+  let o = u.ordre;
   if(!D.arme){
     // Unité sans arme (convoi) : se déplace seulement.
     if(o && o.type === 'chemin') suivreChemin(u, dt);
@@ -2752,7 +2779,8 @@ function majUnite(u, dt){
   if(o && o.type === 'attaquer'){
     // Cible détruite, ou qui ne peut plus être visée (avion qui s'est posé ou qui a décollé,
     // appareil furtif hors de vue) : l'ordre est terminé.
-    if(o.cible.mort || !peutCibler(u, o.cible)){ u.ordre = null; u.cible = null; } else u.cible = o.cible;
+    // (18 décembre 2026 : bâtiment perdu hors de vue, l'unité continue vers son souvenir ; voir continuerVersSouvenir.)
+    if(o.cible.mort || !peutCibler(u, o.cible)){ if(continuerVersSouvenir(u)) o = u.ordre; else { u.ordre = null; u.cible = null; } } else u.cible = o.cible;
   } else if(o && o.type === 'aller'){
     u.cible = null;
   } else {
@@ -2938,7 +2966,8 @@ function majOuvrier(u, dt){
     // Extracteur (25 novembre 2026, lot 3) : l'ouvrier se place à côté ; la capture elle-même avance dans
     // majExtracteurs. L'ordre tombe si l'extracteur est détruit ou n'est plus capturable (devenu le sien, ou allié).
     const b = o.bat;
-    if(!b || b.mort || refusCapture(u.camp, b)){ u.ordre = null; u.chemin = null; return; }
+    // (18 décembre 2026 : pompe détruite hors de vue, l'ouvrier continue vers son souvenir ; voir continuerVersSouvenir.)
+    if(!b || b.mort || refusCapture(u.camp, b)){ if(!continuerVersSouvenir(u)){ u.ordre = null; u.chemin = null; } return; }
     const d = distBord(u, b);
     if(d > EXTRACTEUR.approche && !(o.arrive && d <= EXTRACTEUR.portee)){ allerVers(u, b.x, b.y, dt); return; }
     o.arrive = true; u.chemin = null; u.travaille = true;
@@ -3868,7 +3897,9 @@ function avionAuSol(u, dt){
     u.munitions = D.munitions; u.pretT = temps;
   }
   let o = u.ordre;
-  if(o && (o.type === 'rentrer' || (o.type === 'attaquer' && (o.cible.mort || !peutCibler(u, o.cible))))) u.ordre = o = null;
+  if(o && (o.type === 'rentrer' || (o.type === 'attaquer' && (o.cible.mort || !peutCibler(u, o.cible))))){
+    if(continuerVersSouvenir(u)) o = u.ordre; else u.ordre = o = null;   // (18 décembre 2026 : cible perdue hors de vue)
+  }
   const but = o ? (o.type === 'attaquer' ? o.cible : o.type === 'chemin' ? o.points[o.i] : o) : u.attente;
   if(!o && u.pv < u.pvMax*0.66) return;   // sans ordre, il ne repart qu'aux deux tiers de ses PV
   if(!but || !isFinite(but.x) || temps < (b.pisteT || 0)) return;
@@ -4006,14 +4037,17 @@ function avionEnVol(u, dt){
   // envoyé du sol sur une cible) ne rentrait plus après la mort de sa cible, tournait là où l'arrêt l'avait surpris, puis
   // redécollait seul vers ce point après chaque réarmement. Le retour (ordre « rentrer », munitions vides, moins de 35 %
   // des PV) passe avant. Aucun tirage.
-  if(armesCoupees(u) && !(o && (o.type === 'aller' || o.type === 'chemin'))){
+  // (18 décembre 2026 : l'« aller » marqué combat, vers le souvenir d'un bâtiment, attend de même la fin de l'arrêt, comme
+  // l'« attaquer » d'un bâtiment caché encore debout ; parti tout de suite, il trahissait la perte.)
+  if(armesCoupees(u) && !(o && ((o.type === 'aller' && o.combat !== true) || o.type === 'chemin'))){
     u.cible = null; u.passe = null; u.poursuiteT = 0;
-    if(o && o.type === 'attaquer' && (o.cible.mort || !peutCibler(u, o.cible))) u.ordre = o = null;
+    if(o && o.type === 'attaquer' && (o.cible.mort || !peutCibler(u, o.cible)) && !continuerVersSouvenir(u)) u.ordre = null;
     if(!u.attente) u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y)), coupe:true};
     attendre(u, dt);
     return;
   }
   // --- Ordres ---
+  if(o && o.type === 'attaquer' && (o.cible.mort || !peutCibler(u, o.cible)) && continuerVersSouvenir(u)) o = u.ordre;   // (18 décembre 2026)
   if(o && o.type === 'attaquer'){
     if(o.cible.mort || !peutCibler(u, o.cible)){ u.ordre = o = null; u.cible = null; u.passe = null; }
     else u.cible = o.cible;
@@ -4049,7 +4083,8 @@ function majAvion(u, dt){
   // Ordre d'attaque sur une galerie refermée (phase C, 18 décembre 2026) : oublié à chaque pas, quelle que soit la phase.
   // En vol, avionEnVol l'oubliait déjà ; au sol (aéroport à l'arrêt), au décollage ou à la pose, il restait jusqu'au
   // vol suivant (0,6 s vu après la fin du chantier d'une galerie). Galeries seulement : sans elles, rien ne change.
-  if(u.ordre && u.ordre.type === 'attaquer' && u.ordre.cible && galerieFermee(u.ordre.cible)) u.ordre = null;
+  // (18 décembre 2026 : refermée hors de vue alors que le joueur la croit ouverte, l'avion continue vers son souvenir.)
+  if(u.ordre && u.ordre.type === 'attaquer' && u.ordre.cible && galerieFermee(u.ordre.cible) && !continuerVersSouvenir(u)) u.ordre = null;
   if(u.cible && galerieFermee(u.cible)){ u.cible = null; u.passe = null; }
   switch(u.phase){
     case 'sol': avionAuSol(u, dt); break;
@@ -5917,7 +5952,7 @@ function etapeModelesIA(id, R){
 // le prix de l'étape et ce que les réserves couvrent au-delà de deja (collecteur, galerie, défense, projet lourd). Rend
 // la somme à garder. Rien n'est retenu (0 rendu, M.ep gardé, borné au prochain calcul) :
 //  - en retard (enRetardIA, comme l'épargne des bâtiments de Difficile ; nos avions comptés depuis la phase C, voir
-//    armeeModelesIA), à tous les niveaux, sauf pour un garde-fou dû ;
+//    armeeModelesIA ; Difficile face au seul camp qu'il attaque, armeeViseeIA), à tous les niveaux, sauf pour un garde-fou dû ;
 //  - quand l'étape attend autre chose que l'argent (relecture de Fable 5.2) : ses données, ou, pour un bâtiment, un
 //    chantier du camp en cours, aucun ouvrier libre, Ultra sous la menace (chantierModeleIA).
 // deja est gardé dans M.garde : modelesIA et les attaques n'achètent que sur les réserves au-delà (cahier, § 2.2 : la
@@ -5930,7 +5965,9 @@ function epargneModelesIA(C, bats, armee, deja){
   const R = reglagesModelesIA(id), M = etatModelesIA(id);
   const dt = M.epT == null ? 0 : Math.min(2, Math.max(0, temps - M.epT));
   M.epT = temps; M.garde = Math.max(0, deja || 0);
-  const Rr = releveRetardIA(id, armeeModelesIA(id, armee), bats), retard = enRetardIA(Rr, LOT_IA.ratioEpargne);
+  const Rr = releveRetardIA(id, armeeModelesIA(id, armee), bats);
+  if(R.armee === 'retard' && !Rr.menace) Rr.fort = armeeViseeIA(id);   // (Difficile : le camp qu'il attaque, 18 décembre 2026)
+  const retard = enRetardIA(Rr, LOT_IA.ratioEpargne);
   M.retard = R.armee === 'retard' ? retard : R.armee === 'menace' ? Rr.menace : false;   // (porte des achats, cahier § 2.1)
   const P = etapeModelesIA(id, R);
   if(!P || !(P.cout > 0)){ M.ep = 0; return 0; }
@@ -5946,6 +5983,18 @@ function armeeModelesIA(id, armee){
   const L = armee.slice();
   for(const u of ents) if(u.est === 'unite' && !u.mort && u.camp === id && u.def.avion && u.def.arme) L.push(u);
   return L;
+}
+// Armée adverse pour cette même porte, Difficile seulement (trois choix du propriétaire, 18 décembre 2026, décision 3 : « il
+// se compare au camp qu'il attaque ») : celle du camp visé par ses vagues (etatsIA[id].campCible, choisi par
+// choisirCampCible à chaque vague et quand la cible tombe ; lu ici, jamais choisi, donc aucun tirage). Repli, comme avant :
+// la plus forte armée hostile, quand il ne vise encore personne (sa première réflexion : economieIA passe avant le choix),
+// ou que le camp visé vient d'être éliminé ou n'est plus hostile (jusqu'au choix suivant, dans la même réflexion). En duel, le
+// camp visé est le seul adversaire : même valeur. Même calcul que plusForteArmeeHostile. Lecture seule.
+function armeeViseeIA(id){
+  const c = etatsIA[id] && etatsIA[id].campCible;
+  if(!c || !enVie(c) || !hostile(id, c)) return plusForteArmeeHostile(id);
+  let v = 0; for(const e of ents) if(e.est === 'unite' && !e.mort && e.camp === c) v += valeurCombat(e);
+  return v;
 }
 // Aucune dépense permise par economieIA (plus aucun collecteur, ni en service ni en file) : ni étape ni attaque de
 // modèle pour cette réflexion (toutes les réserves sont gardées ; l'épargne du lot reste où elle était). Les défenses
@@ -10836,7 +10885,19 @@ function validerOrdre(camp, o){
       const l = entitesDeLOrdre(camp, o.ids, t === 'attaqueDeplacement' ? 'unite' : null);
       if(typeof l === 'string') return non(l, 'entites');
       if(!dansCarte(o.x, o.y)) return non('Coordonnées hors de la carte.', 'coordonnees');
-      const c = cibleDe(); if(c.motif) return non(c.motif, 'cible');
+      const c = cibleDe();
+      if(c.motif){
+        // (Trois choix du propriétaire, 18 décembre 2026) Bâtiment détruit hors de vue, encore en mémoire de l'équipe : l'ordre
+        // d'un invité, parti avant que son poste sache le bâtiment disparu, était refusé sans un mot et ses unités ne
+        // bougeaient pas. Il est appliqué comme sur le souvenir (hors ligne et chez l'invité prévenu : ordreSurFantome).
+        // Le numéro vient du réseau : un entier, comme dans entiteParId. Bâtiments seuls : leur ralliement va au point cliqué,
+        // comme sur le bâtiment encore debout.
+        const s = estEntier(o.cibleId) ? souvenirPerdu(camp, o.cibleId) : null, arme = l.some(e => e.est === 'unite' && e.def.arme && !e.def.ouvrier);
+        if(!s) return non(c.motif, 'cible');
+        if(!l.some(e => e.est === 'unite')) return {entites:l, cible:null};
+        if(hostile(camp, s.camp)) return galerieFermee(s) && arme ? {entites:l, cible:null, avis:'Galerie fermée : intouchable. Vos unités l’attendront devant.'} : {entites:l, cible:null, souvenirOrdre:s};
+        return t === 'droit' && !refusCapture(camp, s) ? {entites:l, cible:null, souvenirOrdre:s} : {entites:l, cible:null};
+      }
       // Galerie de tir (novembre 2026) : on ne peut pas attaquer une galerie adverse fermée. L'ordre n'est pas
       // refusé (les unités resteraient sur place, alors que la parade est justement de l'attendre devant) :
       // il devient un déplacement, ou une attaque-déplacement, vers le point, sans cible, avec un mot au
@@ -11113,9 +11174,13 @@ function appliquerOrdreSurSouvenir(camp, mes, o, s){
     leverArretJoueur(att); ordonnerFormation(att, o.x, o.y, 'attaqueDeplacement'); marquerCombat(att, 'attaqueDeplacement', s);   // (phase D : fiche « Au combat »)
     return [{x:o.x, y:o.y, couleur:'#ff6b4a'}];
   }
-  const att = unites.filter(u => u.def.arme && peutCibler(u, s)), reste = mes.filter(e => !att.includes(e));
-  ordonnerFormation(att, s.x, s.y, 'aller'); marquerCombat(att, 'aller', s);   // (phase D : fiche « Au combat »)
-  const retour = [{x:s.x, y:s.y, couleur:'#ff6b4a'}];
+  // (18 décembre 2026 : pompe détruite hors de vue, ordre d'un invité ; ses ouvriers comme dans ordreSurFantome.)
+  const capteurs = estExtracteur(s) && !refusCapture(camp, s) ? unites.filter(u => u.def.ouvrier) : [];
+  const att = unites.filter(u => u.def.arme && !capteurs.includes(u) && peutCibler(u, s)), reste = mes.filter(e => !att.includes(e) && !capteurs.includes(e));
+  ordonnerFormation(capteurs.concat(att), s.x, s.y, 'aller'); marquerCombat(att, 'aller', s);   // (phase D : fiche « Au combat »)
+  for(const u of capteurs) u.ordre.capture = true;
+  const retour = capteurs.length ? [{x:s.x, y:s.y, couleur:'#ffd27a'}] : [];
+  if(hostile(camp, s.camp)) retour.push({x:s.x, y:s.y, couleur:'#ff6b4a'});
   return reste.some(e => e.est === 'unite') ? retour.concat(appliquerOrdreDroit(camp, reste.filter(e => e.est === 'unite'), o.x, o.y, null)) : retour;
 }
 // Application d'un ordre déjà validé (v : données de validerOrdre).
@@ -11134,7 +11199,8 @@ function appliquerOrdre(camp, o, v){
       const unites = v.entites.filter(e => !e.def.ouvrier && (e.def.arme || e.def.repare)), cible = cibleOrdre(camp, o, v.cible);
       // (17 décembre 2026 : l'« Arrêt » n'est levé que sur les unités qui reçoivent un ordre ; les ouvriers et unités sans
       // arme de la sélection, ou qui ne peuvent pas viser la cible, restent à l'arrêt.)
-      if(cible && hostile(camp, cible.camp)){ for(const u of unites) if(u.def.arme && peutCibler(u, cible)){ u.ordre = {type:'attaquer', cible}; u.cible = cible; delete u.arretJoueur; } }
+      // (Trois choix du propriétaire, 18 décembre 2026, décision 2 : le camp de la cible est celui que l'équipe connaît, vueOrdre.)
+      if(cible && hostile(camp, vueOrdre(camp, cible).camp)){ for(const u of unites) if(u.def.arme && peutCibler(u, cible)){ u.ordre = {type:'attaquer', cible}; u.cible = cible; delete u.arretJoueur; } }
       else { leverArretJoueur(unites); ordonnerFormation(unites, o.x, o.y, 'attaqueDeplacement'); }
       return fait([{x:o.x, y:o.y, couleur:'#ff6b4a'}]);
     }
@@ -11250,7 +11316,10 @@ function appliquerOrdreDroit(camp, mes, x, y, cibleForcee){
   // un mot) : on le dit, puis l'ordre suit son cours normal (déplacement).
   const motif = cible ? refusSoin(unites, cible) : null;
   if(motif) notifier(camp, motif);
-  if(cible && hostile(camp, cible.camp)){
+  // (Trois choix du propriétaire, 18 décembre 2026, décision 2) Camp de la cible : celui que l'équipe connaît (vueOrdre). Une
+  // pompe restée neutre dans sa mémoire, prise hors de vue par l'adversaire : simple déplacement, comme l'écran et le
+  // curseur le promettent ; avant, l'attaque et sa marque rouge disaient la prise. Même ligne pour un immeuble occupé hors de vue.
+  if(cible && hostile(camp, vueOrdre(camp, cible).camp)){
     const att = unites.filter(u => u.def.arme && peutCibler(u, cible));
     for(const u of att){ u.ordre = {type:'attaquer', cible}; u.cible = cible; u.chemin = null; }
     reste = unites.filter(u => !att.includes(u));
@@ -15482,7 +15551,7 @@ function retourOrdreLocal(o){
   const mes = (Array.isArray(o.ids) ? o.ids : []).map(ent).filter(Boolean);
   if(!mes.some(e => e.est === 'unite')) return m(o.x, o.y, '#7dff8a');
   const cible = o.cibleId === undefined ? entiteSous(o.x, o.y, connueLocale) : ent(o.cibleId);
-  if(cible && hostile(campLocal(), cible.camp) && connueLocale(cible)) return m(cible.x, cible.y, '#ff6b4a');   // (brouillard : jamais sur un ennemi inconnu)
+  if(cible && hostile(campLocal(), pourCurseur(cible).camp) && connueLocale(cible)) return m(cible.x, cible.y, '#ff6b4a');   // (brouillard : jamais sur un ennemi inconnu)
   const n = noeuds.find(k => k.reste > 0 && Math.hypot(k.x - o.x, k.y - o.y) < k.rayon + 10);
   if(n && mes.some(e => e.def.collecteur)) return m(n.x, n.y, '#5fc3e4');
   return m(o.x, o.y, '#7dff8a');

@@ -9405,6 +9405,23 @@ function testerBrouillard(){
       const photoAv = photoEtat();
       const r1 = abime('"souvenir":true', '"souvenir":false');
       verdict('fichier abîmé (souvenir qui n’en est pas un) : refusé sans rien changer', typeof r1 === 'string' && /illisible/.test(r1) && photoEtat() === photoAv, r1); }
+    // (Trois choix du propriétaire, 18 décembre 2026) Ordres nés d'une cible perdue hors de vue (continuerVersSouvenir : unité
+    // au sol, avion, deux ouvriers sans arme) : sauvegardés, acceptés par le contrôle de sauvegarde.js, relus tels quels.
+    { const ctrl = () => { optionBrouillard = true; lancer(duel, true); figer(); const qJ = qgDe('J'), qI = qgDe('I'), r = {};
+        const place = type => { for(let d = 4; d < 18; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(type, qI.c + dc, qI.r + dr, false)){ const b = creerBatiment(type, 'I', qI.c + dc, qI.r + dr, true); if(!ents.includes(b)) ents.push(b); return b; } return null; };
+        const cas = place('caserne'), pom = place('extracteur'), M = memoireVue.A || (memoireVue.A = {}); for(const b of [cas, pom]) M[b.id] = souvenirDe(b);
+        const un = f => { const t = Object.keys(UNITES).find(f), u = creerUnite(t, 'J', qJ.x + 60, qJ.y + 90); if(!ents.includes(u)) ents.push(u); return u; };
+        const sol = un(k => UNITES[k].arme && UNITES[k].sol && !UNITES[k].avion && !UNITES[k].aerien && !UNITES[k].ouvrier), av = un(k => UNITES[k].avion && UNITES[k].arme && UNITES[k].sol), ouv = un(k => UNITES[k].ouvrier && !UNITES[k].arme), ouvA = un(k => UNITES[k].ouvrier);
+        av.phase = 'vol'; av.auSol = false; av.alt = ALT_CROISIERE;
+        for(const u of [sol, av, ouvA]) u.ordre = {type:'attaquer', cible:cas}; ouv.ordre = {type:'capturer', bat:pom};
+        for(const b of [cas, pom]){ b.mort = true; ents.splice(ents.indexOf(b), 1); }
+        r.conv = [continuerVersSouvenir(sol), continuerVersSouvenir(ouv)].join(); const lire = () => [sol, av, ouv, ouvA].map(u => { const v = entiteParId(u.id); return v && v.ordre ? JSON.stringify(v.ordre) : 'aucun'; }).join(' | ');
+        r.avant = lire(); try { Sauvegarde.restaurer(JSON.parse(JSON.stringify(Sauvegarde.capturer('souvenir')))); enJeu = true; r.apres = lire(); r.neuf = entiteParId(sol.id) !== sol; } catch(e){ r.refus = e.message; }
+        ctrl.r = r; return r.conv === 'true,true' && !r.refus && r.neuf === true && r.avant === r.apres && (r.avant.match(/"combat":true/g) || []).length === 2 && (r.avant.match(/"capture":true/g) || []).length === 1 && !/aucun/.test(r.avant); };
+      const a = ctrl(); verdict('sauvegarde (trois choix) : unité au sol, avion et ouvriers dont la cible vient d’être perdue hors de vue : leurs ordres (marques combat et capture) sont acceptés et relus tels quels', a === true, ctrl.r);
+      const o = window.continuerVersSouvenir; let m = 'non lancé';
+      try { window.continuerVersSouvenir = fonctionModifiee('continuerVersSouvenir', [["else marquerCombat(groupe, 'aller', s);", 'else for(const v of groupe) if(v.def.arme && !v.def.ouvrier) v.ordre.combat = true;']]); m = ctrl(); } catch(e){ m = 'erreur : ' + e.message; } finally { window.continuerVersSouvenir = o; }
+      verdict('sauvegarde (trois choix), mutation « marque combat sans le disque du souvenir » : sauvegarde refusée, le contrôle échoue', m === false && /illisible/.test(ctrl.r.refus || ''), [m, ctrl.r]); }
     { // Reprise complète à hasard fixé, ordinateurs AVEUGLES (leur mémoire est donc tenue et relue) : même suite de partie.
       BROUILLARD.iaAveugle = true; optionBrouillard = true;
       const R = essaiRepriseSauvegarde({nom:'duel dans le brouillard, ordinateurs aveugles', graine:11, t1:200, t2:330,
@@ -10164,6 +10181,52 @@ async function testerBatimentsIAEnLigne(cle){
         && R.ffA.avis === 1 && R.ffA.o === 'attaqueDeplacement 10 -8 -' && R.ofA.avis === 0 && R.ofA.o === 'attaqueDeplacement 10 -8 combat'; };
     verdict('en ligne (phase D, point 3) : ordre de l’invité sur une galerie de l’hôte hors de vue, jugé chez l’hôte sur la mémoire de l’équipe de l’invité : souvenir fermé, avis « Galerie fermée : intouchable » relayé (que la galerie soit fermée ou rouverte), l’unité va au point ; souvenir ouvert, galerie refermée : aucun avis, l’unité va au centre (marque combat) ; ouverte des deux côtés : attaque ; attaque-déplacement de même ; sans brouillard, galerie fermée : l’avis relayé',
       (await ctrlGalerieHote()) === true, ctrlGalerieHote.r);
+    // (Trois choix du propriétaire, 18 décembre 2026) Décisions 1 et 2 pour un invité : l'hôte juge sur la mémoire de l'équipe
+    // de l'invité, vraie mémoire tenue par l'hôte (majMemoire), bâtiments réels posés chez l'hôte près du QG de J, hors de vue
+    // de I (exigé). Cible détruite en route : l'unité continue vers son souvenir (« aller », marque combat), l'invité ne lit
+    // rien ; la même sous les yeux d'une unité de I : l'ordre tombe. Pompe vue neutre puis prise par J hors de vue : l'ordre de
+    // l'invité est un déplacement ; chez l'invité, marque verte au point (retourOrdreLocal), comme sur une pompe neutre.
+    const ctrlTroisChoix = async () => { await new Promise(ok => setTimeout(ok, 3000));
+      const arm = ents.find(e => e.camp === 'I' && e.est === 'unite' && !e.mort && e.def.arme && e.def.sol && !e.def.ouvrier && !e.def.aerien && !e.def.avion);
+      if(!arm) return (ctrlTroisChoix.r = {arm:false}, false);
+      const b0 = brouillardEnLigne, oM = window.message, oE = window.effet, oSel = selection, dits = [], marques = [], R = {}, poses = []; brouillardEnLigne = true;
+      window.message = function(x){ dits.push(String(x)); return oM.apply(this, arguments); };
+      window.effet = function(g, o){ if(g === 'ordre' && roleMonde === 'invite') marques.push(o); return oE.apply(this, arguments); };
+      const depart = dansH(() => { const u = entiteParId(arm.id); return u ? {x:u.x, y:u.y} : null; });
+      const libererU = () => dansH(() => { const u = entiteParId(arm.id); if(u){ u.x = depart.x; u.y = depart.y; u.ordre = null; u.cible = null; u.chemin = null; } });
+      const poser = (type, camp) => dansH(() => { const q = ents.find(e => e.camp === 'J' && e.type === 'qg');
+        for(let d = 3; d < 18; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(type, q.c + dc, q.r + dr, false)){
+          const g = creerBatiment(type, camp, q.c + dc, q.r + dr, true); if(!ents.includes(g)) ents.push(g); const M = memoireVue[equipeDe('I')] || (memoireVue[equipeDe('I')] = {}); M[g.id] = souvenirDe(g); poses.push(g.id); return g.id; }
+        return null; });
+      const lire = (id, x, y) => dansH(() => { const u = entiteParId(arm.id), o = u && u.ordre; return !u ? 'unité perdue' : !o ? 'aucun' : o.type === 'attaquer' ? 'attaquer ' + (o.cible && o.cible.id === id) : [o.type, Math.round(o.x - x), Math.round(o.y - y), o.combat === true ? 'combat' : '-'].join(' '); });
+      const pos = id => dansH(() => { const g = entiteParId(id); return {x:g.x, y:g.y, r:g.rayon, vu:pointVu(vueEquipe(equipeDe('I')), g.x, g.y, g.rayon)}; });
+      const donner = async (id, P) => { libererU(); const r = executerOrdre('I', {type:'droit', ids:[arm.id], x:P.x + 10, y:P.y - 8, cibleId:id}); await attendre(() => dansH(() => { const u = entiteParId(arm.id); return !!u && !!u.ordre; }), 3); return r.ok; };
+      try {
+        const c1 = poser('caserne', 'J'), P1 = pos(c1); R.vu1 = P1.vu; R.envoi1 = await donner(c1, P1); R.avant1 = lire(c1, P1.x, P1.y); dits.length = 0;
+        dansH(() => tuer(entiteParId(c1), null)); await attendre(() => lire(c1, P1.x, P1.y) !== R.avant1, 3); R.apres1 = lire(c1, P1.x, P1.y); R.dits = dits.slice(); R.encore = dansH(() => !!souvenirDans(memoireVue[equipeDe('I')], c1));
+        const c2 = poser('caserne', 'J'), P2 = pos(c2); await donner(c2, P2); R.avant2 = lire(c2, P2.x, P2.y);
+        dansH(() => { const e = creerUnite('operateur', 'I', P2.x + 50, P2.y); if(!ents.includes(e)) ents.push(e); e.pvMax = e.pv = 1e6; poses.push(e.id); tuer(entiteParId(c2), null); }); await attendre(() => lire(c2, P2.x, P2.y) === 'aucun', 3); R.apres2 = lire(c2, P2.x, P2.y);
+        dansH(() => { const i = ents.findIndex(e => e.id === poses[poses.length - 1]); if(i >= 0){ ents[i].mort = true; ents.splice(i, 1); } });
+        // Pompe réelle chez l'hôte, neutre dans la mémoire de l'équipe de I, puis prise par J. Port-Calmes n'ayant pas de
+        // pompe, l'invité refuse celle qu'il reçoit (batimentRecu) : la même (id, place) est forgée chez lui, de J, avec le
+        // souvenir neutre, le temps du clic ; l'ordre envoyé porte son vrai numéro.
+        const p = poser('extracteur', 'N'), P3 = pos(p); dansH(() => { entiteParId(p).camp = 'J'; });
+        R.hote = dansH(() => { const g = entiteParId(p); return [g.camp, entiteVue(vueEquipe(equipeDe('I')), g), vueOrdre('I', g).camp].join(' '); });
+        const G = Object.assign({}, ents.find(e => e.est === 'batiment' && !e.mort && !e.enCours), {id:p, type:'extracteur', def:BATIMENTS.extracteur, camp:'J', x:P3.x, y:P3.y, rayon:P3.r, capture:null, mort:false, enCours:false});
+        calculerVueLocale(); const Mi = memoireVue[equipeDe('I')]; Mi[p] = Object.assign(souvenirDe(G), {camp:'N'}); invite.index.set(p, G);
+        libererU(); selectionner([arm]); marques.length = 0;
+        try { calculerVueLocale(); R.chezInvite = [vueLocale(G), pourCurseur(G).camp].join(' '); ordreDroit(P3.x + 10, P3.y - 8, G); } finally { invite.index.delete(p); delete Mi[p]; }
+        await attendre(() => dansH(() => { const u = entiteParId(arm.id); return !!u && !!u.ordre; }), 3); R.ordre3 = lire(p, P3.x, P3.y); R.marques = marques.map(k => [k.couleur, Math.round(k.x - P3.x), Math.round(k.y - P3.y)].join(' ')).join(' | ');
+      } catch(x){ R.err = x.message; }
+      finally { window.message = oM; window.effet = oE; brouillardEnLigne = b0; selectionner(oSel.filter(k => !k.mort)); libererU(); vueLocaleCourante = null;
+        dansH(() => { for(const id of poses){ const i = ents.findIndex(e => e.id === id); if(i >= 0){ ents[i].mort = true; ents.splice(i, 1); } for(const q in memoireVue) delete memoireVue[q][id]; } });
+        await attendre(() => !!iI(ids.labJ) && !!iI(ids.casJ), 5); }
+      ctrlTroisChoix.r = R;
+      if(R.err) throw new Error(R.err);
+      return R.vu1 === false && R.envoi1 === true && R.avant1 === 'attaquer true' && R.apres1 === 'aller 0 0 combat' && R.encore === true && R.dits.length === 0 && R.avant2 === 'attaquer true' && R.apres2 === 'aucun'
+        && R.hote === 'J false N' && R.chezInvite === 'false N' && R.ordre3 === 'aller 10 -8 -' && R.marques === '#7dff8a 10 -8'; };
+    verdict('en ligne (trois choix, décisions 1 et 2) : unité de l’invité en route vers un bâtiment de l’hôte détruit hors de vue : elle continue vers le souvenir de SON équipe, sans message ; détruit sous les yeux d’une de ses unités, l’ordre tombe ; pompe vue neutre puis prise hors de vue : l’ordre de l’invité n’est qu’un déplacement, marque verte',
+      (await ctrlTroisChoix()) === true, ctrlTroisChoix.r);
     // 11. Mutations : chaque contrôle sait échouer.
     // (Relecture complète Fable 5.2, 18 décembre 2026 : le contrôle doit rendre false sous le code muté, comme dans les suites
     // hors ligne ; avant, une exception du contrôle, qui ne prouve rien, comptait comme un échec attendu.)
@@ -10211,6 +10274,10 @@ async function testerBatimentsIAEnLigne(cle){
     // (Phase D, point 3) Chez l'hôte, ordre de l'invité jugé sur l'état réel, ou avis jamais relayé à l'invité, ou mémoire d'une autre équipe
     // que celle de l'invité (celle du poste de l'hôte). En dernier : le brouillard coché le temps du contrôle.
     await mut('galerie de l’ordre d’un invité jugée sur l’état réel chez l’hôte', 'vueOrdre', [['return souvenirDans(memoireVue[q], e.id) || e;', 'return e;']], ctrlGalerieHote);
+    await mut('souvenir d’une cible perdue lu dans la mémoire de l’équipe de l’hôte', 'souvenirPerdu', [['const q = equipeDe(camp),', 'const q = equipeDe(campLocal()),']], ctrlTroisChoix);
+    await mut('arrêt net d’une unité de l’invité sur une cible détruite hors de vue', 'majUnite', [['if(continuerVersSouvenir(u)) o = u.ordre; else { u.ordre = null; u.cible = null; }', '{ u.ordre = null; u.cible = null; }']], ctrlTroisChoix);
+    await mut('pompe prise hors de vue : camp réel lu chez l’hôte pour l’ordre de l’invité', 'appliquerOrdreDroit', [['hostile(camp, vueOrdre(camp, cible).camp)', 'hostile(camp, cible.camp)']], ctrlTroisChoix);
+    await mut('pompe prise hors de vue : camp réel lu par la marque de l’invité', 'retourOrdreLocal', [['pourCurseur(cible).camp', 'cible.camp']], ctrlTroisChoix);
     await mut('avis de l’hôte non relayé à l’invité', 'appliquerOrdre', [['if(v.avis) notifier(camp, v.avis);', 'if(v.avis && roleMonde !== \'hote\') notifier(camp, v.avis);']], ctrlGalerieHote);
     await mut('galerie jugée sur la mémoire de l’équipe de l’hôte', 'vueOrdre', [['const q = equipeDe(camp);', 'const q = equipeDe(campLocal());']], ctrlGalerieHote);
     // 12. Sauvegarde par l'hôte, tout le monde quitte, reprise (le paramètre calcul=1 retiré : la case vient de la sauvegarde).
@@ -11617,6 +11684,163 @@ function testerBatimentsIA(){
                   verdict('brouillard (relecture Fable 5.2), mutations : clic droit, attaque-déplacement, minicarte sans le souvenir ; repli au sol ôté ; garde « selection » ôtée (souvenir sélectionnable) ; visée qui répond « hors de vue » d’emblée : chaque fois le contrôle échoue',
                     !memeM(mD) && !mD.erreur && !memeM(mA) && !mA.erreur && !memeM(mN) && !mN.erreur && !memeM(mS) && !mS.erreur && estFantome(gS) && !memeL(L1),
                     {mD:mD.erreur || mD.droit, mA:mA.erreur || mA.attaque, mN:mN.erreur || mN.mini, mS:mS.erreur || mS.solDroit, gS:gS && gS.id, L1});
+                  // (Trois choix du propriétaire, 18 décembre 2026) Décisions 1 et 2, essayées par le vrai moteur (miseAJour).
+                  { const oter = e => { if(!e) return; e.mort = true; const i = ents.indexOf(e); if(i >= 0) ents.splice(i, 1); delete Mq[e.id]; };
+                    const oN = window.notifier, typeSol = Object.keys(UNITES).find(k => UNITES[k].arme && UNITES[k].sol && !UNITES[k].avion && !UNITES[k].aerien && !UNITES[k].ouvrier && UNITES[k].forme !== 'infanterie' && !UNITES[k].porteeMin);
+                    const pompe = camp => { const c = caseLibre('extracteur', 'I'), b = creerBatiment('extracteur', camp, c[0], c[1], true); if(!ents.includes(b)) ents.push(b); return b; };
+                    const fiche = (u, b) => { const o = u.ordre; return !o ? 'aucun ; ' + etatUnite(u) : [o.type, o.combat === true ? 'combat' : o.capture === true ? 'capture' : '-', o.type === 'aller' ? (Math.hypot(o.x - b.x, o.y - b.y) < 70 ? 'souvenir' : 'ailleurs') : '-', etatUnite(u)].join(' ; '); };
+                    // Trois unités en route vers le bâtiment a, trois vers b (même genre) ; a est perdu (perdre), b reste debout.
+                    // voir : un éclaireur est sur place au moment de la perte. Rend les fiches avant et après, et ce que le joueur a lu.
+                    const enRoute = (creer, type, perdre, opts) => { opts = opts || {}; const a = creer(), b = creer(), dits = [], r = {}, ecl0 = {x:ecl.x, y:ecl.y};
+                      const U = [0, 1, 2, 3, 4, 5].map(i => unite(type, 'J', lJ.x + 30 + 20*(i % 3), lJ.y + 60 + 24*Math.floor(i/3), true));
+                      try { if(opts.ouvert){ a.gal.t0 = temps; b.gal.t0 = temps; } Mq[a.id] = souvenirDe(a); Mq[b.id] = souvenirDe(b); calculerVueLocale(); r.cache = [a, b].every(e => !pointVuLocal(e.x, e.y, e.rayon));
+                        window.notifier = (c, x, g) => { if(c === 'J' || c === 'tous') dits.push(String(typeof x === 'function' ? x('J') : x)); return oN(c, x, g); };
+                        if(opts.avion) for(const u of U){ u.phase = 'vol'; u.auSol = false; u.alt = ALT_CROISIERE; u.munitions = u.def.munitions; u.base = null; }
+                        for(const [c, L] of [[a, U.slice(0, 3)], [b, U.slice(3)]]) executerOrdre('J', {type:'droit', ids:L.map(u => u.id), x:c.x + 10, y:c.y - 8, cibleId:c.id});
+                        avancer(0.1); calculerVueLocale(); r.avant = U.map((u, i) => fiche(u, i < 3 ? a : b));
+                        if(opts.voir){ ecl.x = a.x + 60; ecl.y = a.y; calculerVueLocale(); }
+                        dits.length = 0; if(opts.sans) optionBrouillard = false;
+                        perdre(a); if(opts.ouvert) b.gal.t0 = temps;
+                        avancer(0.1); calculerVueLocale(); r.apres = U.map((u, i) => fiche(u, i < 3 ? a : b)); r.fantome = !!souvenirDans(Mq, a.id);
+                        r.distincts = new Set(U.slice(0, 3).map(u => u.ordre && u.ordre.x + ' ' + u.ordre.y)).size;
+                        const p = U.map(u => [u.x, u.y]); avancer(1); r.bouge = U.map((u, i) => Math.hypot(u.x - p[i][0], u.y - p[i][1]) > 5);
+                        r.dits = dits.slice();
+                        // Le joueur revoit l'endroit : comportement ordinaire (souvenir effacé, fiche du déplacement).
+                        if(!opts.voir && !opts.sans){ ecl.x = a.x + 60; ecl.y = a.y; calculerVueLocale(); r.vu = etatUnite(U[0]); ecl.x = ecl0.x; ecl.y = ecl0.y; calculerVueLocale(); }
+                        // « Arrêt » ensuite : l'ordre tombe et ne revient pas.
+                        executerOrdre('J', {type:'arret', ids:[U[1].id]}); avancer(0.2); r.arret = U[1].ordre ? U[1].ordre.type : 'aucun'; }
+                      catch(e){ r.err = e.message; }
+                      finally { optionBrouillard = true; window.notifier = oN; ecl.x = ecl0.x; ecl.y = ecl0.y; for(const e of U.concat([a, b])) oter(e); calculerVueLocale(); }
+                      return r; };
+                    const typeAv = Object.keys(UNITES).find(k => UNITES[k].avion && UNITES[k].arme && UNITES[k].sol), tg = FACTIONS[camps.I.faction].galerie;
+                    const cas1 = {
+                      sol:() => enRoute(() => pose('caserne', 'I'), typeSol, b => tuer(b, null)),
+                      avion:() => enRoute(() => pose('caserne', 'I'), typeAv, b => tuer(b, null), {avion:true}),
+                      ouvrier:() => enRoute(() => pompe('I'), typeOuv, b => tuer(b, null)),
+                      ouvrierN:() => enRoute(() => pompe('N'), typeOuv, b => tuer(b, null)),
+                      galerie:() => { const og = optionGaleries; optionGaleries = true; try { return enRoute(() => pose(tg, 'I'), typeSol, b => { b.gal.t0 = null; }, {ouvert:true}); } finally { optionGaleries = og; } },
+                      galerieAvion:() => { const og = optionGaleries; optionGaleries = true; try { return enRoute(() => pose(tg, 'I'), typeAv, b => { b.gal.t0 = null; }, {ouvert:true, avion:true}); } finally { optionGaleries = og; } } };
+                    const attendu = {sol:['combat', 'Au combat', 'En mouvement'], avion:['combat', 'Passe d’attaque', 'En route'], ouvrier:['capture', 'Capture : en route vers la pompe', 'Capture : en route vers la pompe'],
+                      ouvrierN:['capture', 'Capture : en route vers la pompe', 'Capture : en route vers la pompe'], galerie:['combat', 'Au combat', 'En mouvement'], galerieAvion:['combat', 'Passe d’attaque', 'En route']};
+                    const ok1x = (k, r) => { const [m, f, vu] = attendu[k], o = m === 'capture' ? 'capturer' : 'attaquer'; return !r.err && r.cache === true && r.avant.every(x => x === o + ' ; - ; - ; ' + f)
+                      && r.apres.slice(0, 3).every(x => x === 'aller ; ' + m + ' ; souvenir ; ' + f) && r.apres.slice(3).every(x => x === o + ' ; - ; - ; ' + f)
+                      && r.fantome === true && r.distincts === 3 && r.bouge.every(Boolean) && r.dits.length === 0 && r.vu === vu && r.arret === 'aucun'; };
+                    const E1 = {}; for(const k of Object.keys(cas1)) E1[k] = cas1[k]();
+                    verdict('brouillard (trois choix, décision 1) : cible perdue hors de vue (unités au sol et avions sur un bâtiment détruit, ouvriers sur une pompe ennemie ou neutre détruite, galerie refermée) : les unités en route continuent vers son souvenir, en formation, même fiche que celles dont la cible est encore debout, aucun message ; l’endroit revu, fiche ordinaire ; « Arrêt » les arrête',
+                      Object.keys(cas1).every(k => ok1x(k, E1[k])), E1);
+                    // Témoins : perte vue (éclaireur sur place), brouillard décoché : l'ordre tombe, comme avant.
+                    const temoins = () => ({vu:enRoute(() => pose('caserne', 'I'), typeSol, b => tuer(b, null), {voir:true}), vuO:enRoute(() => pompe('I'), typeOuv, b => tuer(b, null), {voir:true}), sans:enRoute(() => pose('caserne', 'I'), typeSol, b => tuer(b, null), {sans:true})});
+                    const okT = r => !r.vu.err && !r.vuO.err && !r.sans.err && r.vu.apres.slice(0, 3).every(x => x === 'aucun ; En position') && r.vu.bouge.slice(0, 3).every(x => !x) && r.vuO.apres.slice(0, 3).every(x => x === 'aucun ; Disponible') && r.sans.apres.slice(0, 3).every(x => x === 'aucun ; En position');
+                    const T1x = temoins();
+                    verdict('brouillard (trois choix, décision 1), témoins : bâtiment détruit sous les yeux de l’équipe, ou brouillard décoché : l’unité s’arrête et l’ouvrier est disponible, comme avant', okT(T1x), T1x);
+                    const mut1 = (nom, rempl, f) => { const o = window[nom]; try { window[nom] = fonctionModifiee(nom, rempl); return f(); } catch(e){ return {err:'mutation : ' + e.message}; } finally { window[nom] = o; } };
+                    const M1 = {
+                      sol:mut1('majUnite', [['if(continuerVersSouvenir(u)) o = u.ordre; else { u.ordre = null; u.cible = null; }', '{ u.ordre = null; u.cible = null; }']], cas1.sol),
+                      avion:mut1('avionEnVol', [['(o.cible.mort || !peutCibler(u, o.cible)) && continuerVersSouvenir(u)) o = u.ordre;', 'false) o = u.ordre;']], cas1.avion),
+                      ouvrier:mut1('majOuvrier', [['if(!continuerVersSouvenir(u)){ u.ordre = null; u.chemin = null; } return;', 'u.ordre = null; u.chemin = null; return;']], cas1.ouvrier),
+                      ouvrierN:mut1('continuerVersSouvenir', [['if(capture) for(const v of groupe) v.ordre.capture = true;', 'if(capture) void 0;']], cas1.ouvrierN),
+                      galerie:mut1('continuerVersSouvenir', [['b.mort || (!capture && galerieFermee(b))', 'b.mort']], cas1.galerie),
+                      galerieAvion:mut1('majAvion', [[' && !continuerVersSouvenir(u)) u.ordre = null;', ') u.ordre = null;']], cas1.galerieAvion)};
+                    verdict('brouillard (trois choix, décision 1), mutations (arrêt net rétabli pour les unités au sol, les avions, les ouvriers, les avions sur une galerie ; marque « capture » oubliée ; galerie refermée ignorée) : chaque fois le contrôle échoue',
+                      Object.keys(M1).every(k => !M1[k].err && !ok1x(k, M1[k])), M1);
+                    const M2 = {vu:mut1('souvenirPerdu', [['s && !pointVu(vueEquipe(q), s.x, s.y, s.rayon || 0) ? s : null', 's']], temoins), sans:mut1('souvenirPerdu', [['!brouillardActif() || ', '']], temoins)};
+                    verdict('brouillard (trois choix, décision 1), mutations « endroit vu ignoré » et « brouillard décoché ignoré » : le témoin échoue', [M2.vu, M2.sans].every(m => !m.err && !m.vu.err && !m.sans.err && !okT(m)), M2);
+                    // Cas particuliers, sans avancer la partie : camp allié qui voit l'endroit, camp tenu par l'ordinateur, délégué,
+                    // avion posé sans munitions, armes coupées ; ordre (d'un invité) sur un bâtiment déjà détruit.
+                    const divers = () => { const a = pose('caserne', 'I'), b = pose('caserne', 'I'), p = pompe('N'), aer = pose('aeroport', 'J'), r = {}, K0 = camps.K;
+                      const u = unite(typeSol, 'J', lJ.x + 40, lJ.y + 60, true), o1 = unite(typeOuv, 'J', lJ.x + 60, lJ.y + 60, true), av = stationnerAvion(unite(typeAv, 'J', aer.x, aer.y, true), aer, 0); let vk = null;
+                      try { for(const e of [a, b, p]) Mq[e.id] = souvenirDe(e); calculerVueLocale(); p.camp = 'I'; for(const e of [a, p]){ e.mort = true; ents.splice(ents.indexOf(e), 1); }
+                        const essai = () => { u.ordre = {type:'attaquer', cible:a}; u.cible = a; return continuerVersSouvenir(u); };
+                        camps.K = Object.assign({}, camps.J, {id:'K', ia:true}); vk = unite(typeSol, 'K', a.x + 60, a.y, true); r.allie = essai(); oter(vk); vk = null; if(K0) camps.K = K0; else delete camps.K;
+                        camps.J.ia = true; r.ordinateur = essai(); camps.J.ia = false;
+                        r.seul = essai(); r.libre = librePourDelegue(u); u.ordre = null; r.sansOrdre = librePourDelegue(u);
+                        // Avion posé, munitions vides : l'ordre est gardé jusqu'au réarmement, puis devient le déplacement.
+                        av.ordre = {type:'attaquer', cible:a}; av.munitions = 0; av.rearmeT = 5; avancer(0.1); r.vide = fiche(av, a); av.rearmeT = 0.04; avancer(0.15); r.plein = fiche(av, a).split(' ; ').slice(0, 3).join(' ; ') + ' ; ' + av.phase;
+                        // En vol, aéroport à l'arrêt : il attend sur place dans les deux cas (souvenir, caserne debout).
+                        const coupe = c => { aer.arret = {reste:30, par:'J', incident:true}; av.phase = 'vol'; av.auSol = false; av.alt = ALT_CROISIERE; av.munitions = av.def.munitions; av.attente = null; av.x = lJ.x; av.y = lJ.y; av.ordre = {type:'attaquer', cible:c}; av.cible = c; avancer(1);
+                          const x = [etatUnite(av), !!(av.attente && av.attente.coupe), av.ordre && av.ordre.type].join(' ; '); avancer(3); delete aer.arret; const w = av.attente; return [x, !!w && Math.hypot(w.x - lJ.x, w.y - lJ.y) < 100 && Math.hypot(w.x - av.x, w.y - av.y) < 500]; };
+                        r.coupe = [coupe(a), coupe(b)];
+                        // Ordre parti avant que le joueur sache : jugé comme sur le souvenir ; sans souvenir, ou endroit vu : refusé comme avant.
+                        const tard = (c, type, L) => { for(const v of [u, o1]){ v.ordre = null; v.cible = null; } const x = executerOrdre('J', {type, ids:L.map(v => v.id), x:c.x + 10, y:c.y - 8, cibleId:c.id});
+                          return [x.ok, (x.retour || []).map(k => [k.couleur, Math.round(k.x - c.x), Math.round(k.y - c.y)].join(' ')).join(' | '), x.motif || '-'].concat(L.map(v => fiche(v, c))).join(' / '); };
+                        r.tard = [tard(a, 'droit', [u, o1]), tard(b, 'droit', [u, o1]), tard(a, 'attaqueDeplacement', [u]), tard(p, 'droit', [u, o1]), tard(p, 'attaqueDeplacement', [u])];
+                        const s = Mq[a.id]; delete Mq[a.id]; r.tardSans = tard(a, 'droit', [u]); Mq[a.id] = s;
+                        // (Relecture Fable) Cible fabriquée, reçue du réseau : seul un numéro entier désigne un souvenir. Refusée, aucun ordre posé.
+                        r.forge = ['constructor', 'toString', '__proto__', String(a.id)].flatMap(k => ['droit', 'attaqueDeplacement'].map(type => { u.ordre = null; av.ordre = null; const m = ordreDepuisReseau({o:CODES_ORDRES[type], ids:[u.id, av.id], x:a.x + 10, y:a.y - 8, cibleId:k});
+                          const x = executerOrdre('J', m); return [m.type === type && m.cibleId === k, x.ok, !u.ordre && !av.ordre].join(' '); }));
+                        r.propre = ['constructor', 'toString', 'hasOwnProperty'].map(k => souvenirPerdu('J', k) === null).join(' ');
+                        // Bâtiments seuls : ralliement au point cliqué, que la cible soit détruite ou debout.
+                        r.rally = [a, b].map(c => { aer.rally = null; const x = executerOrdre('J', {type:'droit', ids:[aer.id], x:c.x + 10, y:c.y - 8, cibleId:c.id}); return [x.ok, (x.retour || []).map(k => k.couleur).join(), aer.rally ? Math.round(aer.rally.x - c.x) + ' ' + Math.round(aer.rally.y - c.y) : 'aucun'].join(' ; '); }); }
+                      catch(e){ r.err = e.message; }
+                      finally { camps.J.ia = false; if(K0) camps.K = K0; else delete camps.K; for(const e of [vk, u, o1, av, aer, a, b, p]) oter(e); calculerVueLocale(); }
+                      return r; };
+                    const okD = r => !r.err && r.allie === false && r.ordinateur === false && r.seul === true && r.libre === false && r.sansOrdre === true
+                      && r.vide === 'attaquer ; - ; - ; Réarmement (5 s)' && /^aller ; combat ; souvenir ; (sol|sortie)$/.test(r.plein)
+                      && r.coupe[0][0] === 'Armes coupées : aéroport à l’arrêt ; true ; aller' && r.coupe[1][0] === 'Armes coupées : aéroport à l’arrêt ; true ; attaquer' && r.coupe.every(x => x[1])
+                      && r.tard[0] === 'true / #ff6b4a 0 0 | #7dff8a 10 -8 / - / aller ; combat ; souvenir ; Au combat / aller ; - ; souvenir ; En mouvement' && r.tard[1] === 'true / #ff6b4a 0 0 | #7dff8a 10 -8 / - / attaquer ; - ; - ; Au combat / aller ; - ; souvenir ; En mouvement'
+                      && r.tard[2] === 'true / #ff6b4a 10 -8 / - / attaqueDeplacement ; combat ; - ; Au combat' && r.tard[3] === 'true / #ffd27a 0 0 | #7dff8a 10 -8 / - / aller ; - ; souvenir ; En mouvement / aller ; capture ; souvenir ; Capture : en route vers la pompe'
+                      && r.tard[4] === 'true / #ff6b4a 10 -8 / - / attaqueDeplacement ; - ; - ; Progression offensive' && r.tardSans === 'false /  / Cible inconnue ou détruite. / aucun ; En position'
+                      && r.forge.length === 8 && r.forge.every(x => x === 'true false true') && r.propre === 'true true true' && r.rally.every(x => x === 'true ; #7dff8a ; 10 -8');
+                    const D1x = divers();
+                    verdict('brouillard (trois choix, décision 1), cas particuliers : un allié voit l’endroit, ou camp tenu par l’ordinateur : pas de poursuite ; aucun délégué ne prend l’unité ; avion posé sans munitions : réarmé, il repart vers le souvenir ; armes coupées : il attend, comme devant un bâtiment debout ; ordre donné avant de savoir : comme sur le souvenir, refusé sans souvenir ; cible fabriquée (« constructor », numéro en texte) : refusée ; bâtiments seuls : ralliement au point, comme sur un bâtiment debout', okD(D1x), D1x);
+                    const M3 = {allie:mut1('souvenirPerdu', [['pointVu(vueEquipe(q), s.x', "pointVu({sources:sourcesVue(q).filter(k => !ents.some(e => e.camp === 'K' && e.x === k.x && e.y === k.y)), zones:[]}, s.x"]], divers), ordinateur:mut1('souvenirPerdu', [[' || camps[camp].ia', '']], divers),
+                      sol:mut1('avionAuSol', [['if(continuerVersSouvenir(u)) o = u.ordre; else u.ordre = o = null;', 'u.ordre = o = null;']], divers), coupe:mut1('avionEnVol', [["(o.type === 'aller' && o.combat !== true)", "o.type === 'aller'"]], divers),
+                      tard:mut1('validerOrdre', [['if(!s) return non(', 'return non(']], divers),
+                      numero:mut1('validerOrdre', [['estEntier(o.cibleId) ? souvenirPerdu(camp, o.cibleId) : null', 'souvenirPerdu(camp, o.cibleId)']], divers), propre:mut1('souvenirDans', [['Object.prototype.hasOwnProperty.call(M, id) ? M[id] : null', 'M[id]']], divers),
+                      rally:mut1('validerOrdre', [["if(!l.some(e => e.est === 'unite')) return {entites:l, cible:null};", "if(!l.some(e => e.est === 'unite')) return non(c.motif, 'cible');"]], divers), capteurs:mut1('appliquerOrdreSurSouvenir', [['for(const u of capteurs) u.ordre.capture = true;', '']], divers)};
+                    verdict('brouillard (trois choix, décision 1), mutations (allié ignoré, ordinateur compris, avion posé qui oublie, armes coupées ignorées, ordre en retard refusé, numéro en texte accepté, champ hérité pris pour un souvenir, ralliement refusé, ouvrier sans marque) : chaque fois le contrôle échoue',
+                      Object.values(M3).every(m => !m.err && !okD(m)), M3);
+                    // Groupe mixte (relecture) : une unité au sol, un avion posé qui réarme, un avion en vol sans munitions, même ordre.
+                    // L'unité au sol, la première servie, convertit tout le groupe ; chaque avion doit rester comme celui dont la
+                    // cible est debout (fiche, phase, place), et repartir pareil une fois réarmé. Et galerie connue fermée, détruite
+                    // hors de vue : l'ordre d'un invité en retard reçoit l'avis et les marques de la galerie debout.
+                    const mixte = () => { const og = optionGaleries, r = {}, oter2 = []; optionGaleries = true;
+                      // (Bâtiment posé hors de vue : ceux que l'éclaireur verrait restent en place, pour que le suivant aille plus loin.)
+                      const loin = type => { let e = null; for(let i = 0; i < 20; i++){ e = pose(type, 'I'); oter2.push(e); if(!pointVu(vueEquipe(q), e.x, e.y, e.rayon + 5)) return e; } return e; };
+                      const a = loin('caserne'), b = loin('caserne'), g1 = loin(tg), g2 = loin(tg), aers = [pose('aeroport', 'J'), pose('aeroport', 'J')], dits = [];
+                      const eq = [a, b].map((c, k) => { const s = unite(typeSol, 'J', lJ.x + 40 + 30*k, lJ.y + 60, true), p1 = stationnerAvion(unite(typeAv, 'J', aers[k].x, aers[k].y, true), aers[k], 0), p2 = stationnerAvion(unite(typeAv, 'J', aers[k].x, aers[k].y, true), aers[k], 1);
+                        p1.munitions = 0; p1.rearmeT = 2; p2.munitions = 0; p2.phase = 'vol'; p2.auSol = false; p2.alt = ALT_CROISIERE; p2.y = aers[k].y - 300; oter2.push(s, p1, p2); return [s, p1, p2]; });
+                      try { for(const e of [a, b, g1, g2]) Mq[e.id] = souvenirDe(e); calculerVueLocale();
+                        eq.forEach((L, k) => { for(const u of L) u.ordre = {type:'attaquer', cible:[a, b][k]}; }); avancer(0.1); tuer(a, null);
+                        const vu = L => L.slice(1).map(u => [etatUnite(u), u.phase, u.munitions].join(' ; ')); r.conv = continuerVersSouvenir(eq[0][0]); calculerVueLocale(); r.cachees = [a, b, g1, g2].every(e => !pointVuLocal(e.x, e.y, e.rayon)); r.types = eq[0].map(u => u.ordre && u.ordre.type + ' ' + (u.ordre.combat === true)).join(' | ');
+                        r.suite = [0.1, 0.9, 1.2].map(dt => { avancer(dt); calculerVueLocale(); return eq.map(vu).map(x => x.join(' | ')); });
+                        r.parti = eq.map(L => L[1].phase);
+                        window.notifier = (c, x, g) => { if(c === 'J') dits.push(String(typeof x === 'function' ? x('J') : x)); return oN(c, x, g); };
+                        tuer(g1, null); const u = eq[1][0]; r.galerie = [g1, g2].flatMap(g => ['droit', 'attaqueDeplacement'].map(type => { u.ordre = null; u.cible = null; dits.length = 0; const x = executerOrdre('J', {type, ids:[u.id], x:g.x + 10, y:g.y - 8, cibleId:g.id});
+                          return [x.ok, (x.retour || []).map(k => [k.couleur, Math.round(k.x - g.x), Math.round(k.y - g.y)].join(' ')).join(' | '), dits.filter(d => /Galerie fermée/.test(d)).length, u.ordre ? u.ordre.type + ' ' + Math.round(u.ordre.x - g.x) + ' ' + Math.round(u.ordre.y - g.y) : '-', etatUnite(u)].join(' ; '); })); }
+                      catch(e){ r.err = e.message; }
+                      finally { window.notifier = oN; optionGaleries = og; for(const e of oter2.concat(aers)) oter(e); calculerVueLocale(); }
+                      return r; };
+                    const okM = r => !r.err && r.cachees === true && r.types === 'aller true | aller true | aller true' && r.suite.every(x => x[0] === x[1]) && /^Réarmement \(2 s\) ; sol ; 0 \| /.test(r.suite[0][0]) && r.parti[0] === r.parti[1] && r.parti[0] !== 'sol'
+                      && r.galerie[0] === r.galerie[2] && r.galerie[1] === r.galerie[3] && /^true ; #\w+ 10 -8 ; 1 ; /.test(r.galerie[0]) && /^true ; #\w+ 10 -8 ; 1 ; /.test(r.galerie[1]);
+                    const G1x = mixte();
+                    verdict('brouillard (trois choix, décision 1), groupe mixte : l’unité au sol convertit l’ordre de tout le groupe ; l’avion qui réarme et l’avion sans munitions restent comme ceux dont la cible est debout, puis repartent pareil ; galerie connue fermée détruite hors de vue : ordre en retard, même avis et mêmes marques que debout', okM(G1x), G1x);
+                    const M5 = {groupe:mut1('continuerVersSouvenir', [["ordonnerFormation(groupe, s.x, s.y, 'aller');", "ordonnerFormation(groupe, s.x, s.y, 'aller'); for(const v of groupe) if(v.def.avion && v.phase === 'sol'){ v.munitions = v.def.munitions; }"]], mixte),
+                      avis:mut1('validerOrdre', [['return galerieFermee(s) && arme ? {', 'return false ? {']], mixte)};
+                    verdict('brouillard (trois choix, décision 1), mutations (avion qui réarme envoyé aussitôt ; avis de la galerie oublié) : chaque fois le contrôle échoue', Object.values(M5).every(m => !m.err && !okM(m)), M5);
+                    // Décision 2. Pompe vue neutre, prise par l'adversaire hors de vue (vraie mémoire : majMemoire), contre une pompe
+                    // neutre debout : curseur, clic droit, minicarte, attaque-déplacement ; sélections mixte et armée seule. Revue :
+                    // attaque (marque rouge). Immeuble : même ligne. Cas inverse : souvenir hostile d'une pompe redevenue neutre, ou à nous.
+                    const prise = () => { const a = pompe('N'), b = pompe('N'), r = {}, ims = [], ecl0 = {x:ecl.x, y:ecl.y}, char = unite(typeSol, 'J', lJ.x + 70, lJ.y + 60, true);
+                      const seul = (u, c, f) => { for(const v of [arme, ouv, aa, char]){ v.ordre = null; v.cible = null; v.chemin = null; } marques.length = 0; vus.length = 0; selectionner([u]); const q = {x:c.x + 10, y:c.y - 8}; R3D.pick = () => c.id; window.versMonde = () => q;
+                        try { calculerVueLocale(); mode = null; const cur = cleCurseur(c); f(q); return [cur, marques.map(k => [k.couleur, Math.round(k.x - c.x), Math.round(k.y - c.y)].join(' ')).join(' | '), vus.join(' / '), u.ordre ? u.ordre.type : '-', etatUnite(u)].join(' ; '); } finally { R3D.pick = oP; window.versMonde = oVM; } };
+                      try { calculerVueLocale(); a.camp = 'I'; calculerVueLocale(); r.cachee = !vueLocale(a); r.souvenir = Mq[a.id] && Mq[a.id].camp; mode = null; selectionner([ouv]); r.cur = cleCurseur(a) + ' ' + cleCurseur(b);
+                        for(const [k, f] of [['droit', droit], ['mini', mini], ['attaque', attaque]]){ r[k] = [a, b].map(q => { const c = clic(q, f); return [c.m, c.dits, c.arme, c.ouv, c.aa, c.fa, etatUnite(ouv)].join(' ; '); }); r[k + 'Seul'] = [a, b].map(q => seul(char, q, f)); }
+                        ecl.x = a.x + 60; ecl.y = a.y; calculerVueLocale(); r.revue = seul(char, a, droit); ecl.x = ecl0.x; ecl.y = ecl0.y; calculerVueLocale(); r.connue = seul(char, a, droit);
+                        a.camp = 'N'; r.neutre = seul(char, a, droit); a.camp = 'I'; ecl.x = a.x + 60; ecl.y = a.y; calculerVueLocale(); ecl.x = ecl0.x; ecl.y = ecl0.y; calculerVueLocale(); a.camp = 'J'; r.nous = seul(char, a, droit); a.camp = 'I';
+                        { const Q = qgDe('I'), V = vueEquipe(q); for(let d = 4; d < 20 && ims.length < 2; d++) for(let dc = -d; dc <= d && ims.length < 2; dc++) for(let dr = -d; dr <= d && ims.length < 2; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide('immeuble', Q.c + dc, Q.r + dr, false)){ const m = creerBatiment('immeuble', 'N', Q.c + dc, Q.r + dr, true); if(!ents.includes(m)) ents.push(m); if(pointVu(V, m.x, m.y, m.rayon + 5)) oter(m); else ims.push(m); } }
+                        calculerVueLocale(); ims[0].camp = 'I'; calculerVueLocale(); r.imm = ims.map(m => seul(char, m, droit)); }
+                      catch(e){ r.err = e.message; }
+                      finally { ecl.x = ecl0.x; ecl.y = ecl0.y; for(const e of [a, b, char].concat(ims)) oter(e); calculerVueLocale(); }
+                      return r; };
+                    const okP = r => !r.err && r.cachee === true && r.souvenir === 'N' && r.cur === 'capture capture' && ['droit', 'mini', 'attaque', 'droitSeul', 'miniSeul', 'attaqueSeul'].every(k => r[k][0] === r[k][1])
+                      && r.droit[0].startsWith('#ffd27a 0 0 | #7dff8a 10 -8 ;  ; aller ') && r.droitSeul[0] === 'pointe ; #7dff8a 10 -8 ;  ; aller ; En mouvement' && r.attaqueSeul[0] === 'pointe ; #ff6b4a 10 -8 ;  ; attaqueDeplacement ; Progression offensive'
+                      && r.revue === 'attaque ; #ff6b4a 0 0 ;  ; attaquer ; Au combat' && r.connue === r.revue && r.neutre === r.droitSeul[0] && r.nous === r.droitSeul[0] && r.imm[0] === r.imm[1] && r.imm[0] === r.droitSeul[0];
+                    const P1 = prise();
+                    verdict('brouillard (trois choix, décision 2) : pompe vue neutre puis prise par l’adversaire hors de vue : curseur, marques, ordres et fiches d’une pompe restée neutre (clic droit, minicarte, attaque-déplacement ; sélection mixte, véhicule seul) ; revue : attaque ; souvenir hostile d’une pompe redevenue neutre ou à nous : simple déplacement ; immeuble occupé hors de vue, véhicule : déplacement, comme vers un immeuble vide', okP(P1), P1);
+                    const M4 = {droit:mut1('appliquerOrdreDroit', [['hostile(camp, vueOrdre(camp, cible).camp)', 'hostile(camp, cible.camp)']], prise), attaque:mut1('appliquerOrdre', [['hostile(camp, vueOrdre(camp, cible).camp)', 'hostile(camp, cible.camp)']], prise)};
+                    verdict('brouillard (trois choix, décision 2), mutations « camp réel lu » (clic droit ; attaque-déplacement) : chaque fois le contrôle échoue, et là où il faut',
+                      !M4.droit.err && !okP(M4.droit) && M4.droit.droitSeul[0] !== M4.droit.droitSeul[1] && M4.droit.attaqueSeul[0] === M4.droit.attaqueSeul[1] && !M4.attaque.err && !okP(M4.attaque) && M4.attaque.attaqueSeul[0] !== M4.attaque.attaqueSeul[1] && M4.attaque.droitSeul[0] === M4.attaque.droitSeul[1], M4); }
                 } finally { window.effet = oEff; window.versMonde = oVM; for(const u of [ouv, aa]){ u.mort = true; ents.splice(ents.indexOf(u), 1); } }
               } finally { entiteSousEcran = oE; message = oM; R3D.pick = oP; mode = oMode; selectionner(oSel); delete Mq[vieux.id]; delete Mq[cache.id]; vueLocaleCourante = null; } }
           } finally { optionBrouillard = false; } }
@@ -11974,13 +12198,13 @@ function testerBatimentsIA(){
           // (Relecture Fable 5.2, 17 décembre 2026)
           mut11('avion prêt qui décolle malgré l’arrêt (seuls réparation et réarmement gelés)', 'avionAuSol', [['  if(b.arret) return;\n', '  if(b.arret && (u.pv < u.pvMax || u.munitions < D.munitions)) return;\n']], ctrlPretGele);
           mut11('point d’attente des armes coupées jamais oublié', 'majAvion', [['if(u.attente && u.attente.coupe && !armesCoupees(u)) u.attente = null;', '']], ctrlPointCoupe);
-          mut11('« aller » qui ne sort pas des armes coupées', 'avionEnVol', [["if(armesCoupees(u) && !(o && (o.type === 'aller' || o.type === 'chemin'))){", 'if(armesCoupees(u)){']], ctrlAllerCoupe);
+          mut11('« aller » qui ne sort pas des armes coupées', 'avionEnVol', [["if(armesCoupees(u) && !(o && ((o.type === 'aller' && o.combat !== true) || o.type === 'chemin'))){", 'if(armesCoupees(u)){']], ctrlAllerCoupe);
           mut11('point d’attente déjà suivi écrasé par celui des armes coupées', 'avionEnVol', [["if(!u.attente) u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y)), coupe:true};", "u.attente = {x:Math.max(0, Math.min(LARG, u.x)), y:Math.max(0, Math.min(HAUT, u.y)), coupe:true};"]], ctrlAllerCoupe);
           mut11('vaisseau-mère : la Normale lance un avion désarmé', 'majIACampVoyant', [[' && !armesCoupees(u))\n', ')\n']], ctrlVaisseauCoupe);
           mut11('vaisseau-mère : Ultra lance un avion désarmé', 'majUltra', [[' && !armesCoupees(u)) u.ordre', ') u.ordre']], ctrlVaisseauCoupe);
           // (Phase C, 18 décembre 2026)
-          mut11('« chemin » qui ne sort pas des armes coupées', 'avionEnVol', [["if(armesCoupees(u) && !(o && (o.type === 'aller' || o.type === 'chemin'))){", "if(armesCoupees(u) && !(o && o.type === 'aller')){"]], ctrlCheminCoupe);
-          mut11('ordre sur une galerie refermée gardé hors du vol', 'majAvion', [["if(u.ordre && u.ordre.type === 'attaquer' && u.ordre.cible && galerieFermee(u.ordre.cible)) u.ordre = null;", '']], ctrlGalerieAvion);
+          mut11('« chemin » qui ne sort pas des armes coupées', 'avionEnVol', [["if(armesCoupees(u) && !(o && ((o.type === 'aller' && o.combat !== true) || o.type === 'chemin'))){", "if(armesCoupees(u) && !(o && o.type === 'aller')){"]], ctrlCheminCoupe);
+          mut11('ordre sur une galerie refermée gardé hors du vol', 'majAvion', [["if(u.ordre && u.ordre.type === 'attaquer' && u.ordre.cible && galerieFermee(u.ordre.cible) && !continuerVersSouvenir(u)) u.ordre = null;", '']], ctrlGalerieAvion);
           mut11('cible sur une galerie refermée gardée hors du vol (relecture Fable)', 'majAvion', [['if(u.cible && galerieFermee(u.cible)){ u.cible = null; u.passe = null; }', '']], ctrlGalerieAvion);
           { let p = null; try { const M = sauvegardeModifiee([["if(o.capture !== true || o.type !== 'aller' || e.est !== 'unite' || !e.def.ouvrier) throw", 'if(false) throw']]); p = ctrlSauvegardeCapture(M); } catch(x){ p = 'erreur : ' + x.message; }
             verdict('mutation « marque « capture » d’un ordre non contrôlée » (copie de sauvegarde.js modifiée) : le contrôle échoue, témoin intact', p === false && ctrlSauvegardeCapture() === true, {p}); }
@@ -13075,7 +13299,7 @@ function testerBatimentsIA(){
     // une partie entière de 900 s réglage coché (l'inverse de la section 9), jouée deux fois (déterminisme).
     { const a17 = {opt:optionCalcul, brou:optionBrouillard, mr:modeReseau, aveugle:BROUILLARD.iaAveugle, prodC:window.productionCentrale, notifier:window.notifier,
         executerOrdre:window.executerOrdre, modelesIA:window.modelesIA, reglagesModelesIA:window.reglagesModelesIA, etapeModelesIA:window.etapeModelesIA,
-        defensesModelesIA:window.defensesModelesIA, attaquesModelesIA:window.attaquesModelesIA, majIACamp:window.majIACamp, majDerive:window.majDerive, epargneModelesIA:window.epargneModelesIA, conclureAlliance:window.conclureAlliance, economieIA:window.economieIA, reservesModelesIA:window.reservesModelesIA, modelesBloquesIA:window.modelesBloquesIA, rangRedemarrageIA:window.rangRedemarrageIA, construireModeleIA:window.construireModeleIA, armeeModelesIA:window.armeeModelesIA};
+        defensesModelesIA:window.defensesModelesIA, attaquesModelesIA:window.attaquesModelesIA, majIACamp:window.majIACamp, majDerive:window.majDerive, epargneModelesIA:window.epargneModelesIA, conclureAlliance:window.conclureAlliance, economieIA:window.economieIA, reservesModelesIA:window.reservesModelesIA, modelesBloquesIA:window.modelesBloquesIA, rangRedemarrageIA:window.rangRedemarrageIA, construireModeleIA:window.construireModeleIA, armeeModelesIA:window.armeeModelesIA, armeeViseeIA:window.armeeViseeIA, releveRetardIA:window.releveRetardIA};
       const typeCol = Object.keys(UNITES).find(t => UNITES[t].collecteur), typeOuv = Object.keys(UNITES).find(t => UNITES[t].ouvrier && !UNITES[t].arme);
       const ordres = [], dits = [];
       window.executerOrdre = function(camp, o){ const r = a17.executerOrdre.apply(this, arguments);
@@ -13266,6 +13490,40 @@ function testerBatimentsIA(){
           return fort > 0 && v < seuil && 2*v >= seuil && M.retard === true && de('rechercherModele').length === 0; };
         verdict('phase C (relecture Fable) : avions de Difficile dont la moitié de la valeur reste sous l’armée adverse, la pleine valeur au-dessus : toujours en retard, aucune recherche (poids : la moitié)', ctrlAvionsMoitie() === true, ctrlAvionsMoitie.r);
         mut17('avions de l’ordinateur comptés à pleine valeur', 'armeeModelesIA', [['L.push(u);', 'L.push(u, u);']], ctrlAvionsMoitie);
+        // (Trois choix du propriétaire, 18 décembre 2026, décision 3) Porte de l'armée de Difficile : face au camp qu'il attaque
+        // (campCible), pas à la plus forte des armées hostiles. Troisième camp K forgé dans ce duel, avec une armée énorme ; les
+        // avions de I valent l'armée de J. Vise J : pas en retard ; vise K, aucun camp, un camp éliminé ou allié : en retard
+        // (repli : la plus forte). Aucun tirage. Normale (épargne) et releveRetardIA : toujours la plus forte.
+        const ctrlVise = () => { const r = {}, rnd = Math.random; scene('difficile', 1); const q = qgDe('I'), qJ = qgDe('J'), E = etatIA('I'), typeAv = Object.keys(UNITES).find(t => UNITES[t].avion && UNITES[t].arme);
+          const bI = () => ents.filter(e => e.est === 'batiment' && e.camp === 'I' && !e.mort); let tirages = 0;
+          camps.K = Object.assign({}, camps.J, {id:'K', equipe:'C', ia:true, elimine:false});
+          try { const fJ = plusForteArmeeHostile('I'); let v = 0, n = 0;
+            while(v < fJ && n < 60){ const a = creerUnite(typeAv, 'I', q.x - 200 + 25*(n % 8), q.y - 220 - 25*Math.floor(n/8)); if(!ents.includes(a)) ents.push(a); v += valeurCombat(a); n++; }
+            let k = 0; while(k < 80 && plusForteArmeeHostile('I') < 3*fJ){ const b = creerUnite(typeUnite, 'K', qJ.x + 10*(k % 9), qJ.y + 80 + 10*Math.floor(k/9)); if(!ents.includes(b)) ents.push(b); k++; }
+            Math.random = () => { tirages++; return rnd(); };
+            const lire = cible => { E.campCible = cible; epargneModelesIA(camps.I, bI(), [], 0); return etatModelesIA('I').retard; };
+            r.J = lire('J'); r.K = lire('K'); r.aucun = lire(null); camps.J.elimine = true; r.elimine = lire('J'); camps.J.elimine = false;
+            const eq = camps.J.equipe; camps.J.equipe = camps.I.equipe; r.allie = lire('J'); camps.J.equipe = eq;
+            // (Relecture Fable) Relevé ordinaire avec la même armée, en visant J : en retard (face à K), quand la porte des bâtiments d'IA dit non.
+            E.campCible = 'J'; r.ordinaire = enRetardIA(releveRetardIA('I', armeeModelesIA('I', []), bI()), LOT_IA.ratioEpargne);
+            // Normale : sa porte d'épargne reste face à la plus forte armée (rien d'épargné, même en visant J). Difficile épargne.
+            camps.I.donnees = 5000; const ep = niv => { E.niveau = niv; E.campCible = 'J'; delete E.modeles; epargneModelesIA(camps.I, bI(), [], 0); temps += 1; epargneModelesIA(camps.I, bI(), [], 0); return etatModelesIA('I').ep > 0; };
+            r.epD = ep('difficile'); r.epN = ep('normal'); r.fort = [Math.round(fJ), Math.round(v), Math.round(plusForteArmeeHostile('I'))]; r.tirages = tirages; }
+          finally { Math.random = rnd; delete camps.K; for(const e of ents.filter(e => e.camp === 'K')) ents.splice(ents.indexOf(e), 1); }
+          ctrlVise.r = r;
+          return r.J === false && r.K === true && r.aucun === true && r.elimine === true && r.allie === true && r.ordinaire === true && r.epD === true && r.epN === false && r.tirages === 0; };
+        verdict('trois choix, décision 3 : Difficile compare son armée à celle du camp qu’il attaque ; repli sur la plus forte armée hostile sans camp visé, ou s’il est éliminé ou plus hostile ; aucun tirage ; Normale et releveRetardIA (jeu ordinaire) inchangés', ctrlVise() === true, ctrlVise.r);
+        mut17('armée de Difficile comparée à la plus forte de toutes', 'epargneModelesIA', [["if(R.armee === 'retard' && !Rr.menace) Rr.fort = armeeViseeIA(id);", '']], ctrlVise);
+        mut17('règle du camp visé glissée dans le relevé ordinaire, Difficile seulement', 'releveRetardIA', [['fort:menace ? 0 : plusForteArmeeHostile(id)', "fort:menace ? 0 : etatIA(id).niveau === 'difficile' ? armeeViseeIA(id) : plusForteArmeeHostile(id)"]], ctrlVise);
+        mut17('camp visé éliminé ou allié gardé', 'armeeViseeIA', [['if(!c || !enVie(c) || !hostile(id, c)) return', 'if(!c) return']], ctrlVise);
+        mut17('règle du camp visé étendue à tous les niveaux', 'epargneModelesIA', [["if(R.armee === 'retard' && !Rr.menace)", 'if(!Rr.menace)']], ctrlVise);
+        // En duel, le camp visé est le seul adversaire : partie entière identique à celle d'avant (empreinte), réglage coché.
+        const duelVise = ancien => { const o = window.armeeViseeIA; if(ancien) window.armeeViseeIA = plusForteArmeeHostile;
+          try { return avecGraine(91, () => { partieOrdinateurs([{id:'J', faction:'halden', equipe:'A', niveau:'difficile'}, {id:'I', faction:'karsk', equipe:'B', niveau:'difficile'}], 480); return empreinteEtat().empreinte + ' ' + campsEnJeu().map(id => (etatsIA[id].modeles || {}).ep > 0).join(' '); }); }
+          finally { window.armeeViseeIA = o; } };
+        const ctrlDuelVise = () => { const a = duelVise(false), b = duelVise(true); ctrlDuelVise.r = [a, b]; return a === b && /true/.test(a); };
+        verdict('trois choix, décision 3 : en duel (Difficile contre Difficile, 480 s, réglage coché), partie identique à la règle d’avant (empreinte et épargne)', ctrlDuelVise() === true, ctrlDuelVise.r);
+        mut17('armée du camp visé comptée triple (duel)', 'armeeViseeIA', [['  return v;', '  return 3*v;']], ctrlDuelVise);
         // (Phase C, point 9) Ordinateur aveugle : il ne pose une centrale qu'à une place que son équipe voit ; une place
         // cachée, aucun ordre (avant : ordre refusé « On ne bâtit pas dans le brouillard », puis réessayé). Le même,
         // voyant, la pose.
