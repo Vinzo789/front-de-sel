@@ -2148,8 +2148,10 @@ Décisions du propriétaire du 18 décembre 2026 (A, B, C), petits défauts 1 à
 - **A. Galerie rebâtie (compteur `legersTires` par camp, jamais remis à zéro)** : « Non, laisser tel quel ». Aucun code
   changé ; le commentaire de `LOURD_IA.legersAvant` (jeu.js) et les deux mentions « à trancher par le propriétaire »
   de la phase B (sections « Galeries de l'ordinateur réglées » et « Relecture ») disent la décision.
-- **B. Missiles G3 de l'ordinateur : « Commencer plus tôt »** : **décision non appliquée, en attente de la réponse du
-  propriétaire** (la mesure ne le justifie pas ; aucun essai de nouveau début ajouté) ; `debut`
+- **B. Missiles G3 de l'ordinateur : « Commencer plus tôt »** : **décision non appliquée** (la mesure ne le justifie pas ; aucun essai de nouveau début ajouté).
+  **Tranché par le propriétaire le 18 décembre 2026, après explication des choix (laisser, G3 moins cher, porte de
+  l'armée assouplie, bonus de données de l'ordinateur) : « On laisse ainsi »** ; le G3 reste rare, à revoir après une
+  vraie partie à la souris ; `debut`
   reste 300 s pour Normale, Difficile et Ultra (prix et porte de l'armée inchangés, comme demandé).
   Mesure en miroir (protocole de la phase B : Halden J contre Karsk I, 900 s, Difficile et Ultra, graines 1 à 10,
   modèles pour J puis pour I, 40 parties par ligne ; `debut` posé sur Difficile et Ultra le temps de la partie ;
