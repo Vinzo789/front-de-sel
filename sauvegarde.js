@@ -332,7 +332,19 @@ const Sauvegarde = (() => {
       if(!obj(o) || o.capture === undefined) return;
       if(o.capture !== true || o.type !== 'aller' || e.est !== 'unite' || !e.def.ouvrier) throw new Error('ordre illisible');
     };
-    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); voirDelegue(e); voirAttente(e); voirCapture(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); voirDelegue(u); }); } }
+    // Marque « combat » d'un ordre (phase D, 18 décembre 2026) : unité armée envoyée sur le souvenir d'un bâtiment hostile
+    // (fiche « Au combat ») ; true seulement, sur l'ordre « aller » ou « attaqueDeplacement » d'une unité armée qui n'est
+    // pas un ouvrier. (Relecture Fable du 18 décembre 2026) Avec elle, le disque du souvenir visé : centre cx, cy dans la
+    // carte, rayon cr de 0 au rayon du plus grand bâtiment ; ces trois champs jamais sans la marque.
+    const rayonMax = Math.max(...Object.getOwnPropertyNames(BATIMENTS).map(k => BATIMENTS[k].taille || 0))*TUILE/2;   // non énumérables compris
+    const voirCombat = e => {
+      const o = e.ordre;
+      if(!obj(o)) return;
+      if(o.combat === undefined){ if(o.cx !== undefined || o.cy !== undefined || o.cr !== undefined) throw new Error('ordre illisible'); return; }
+      if(o.combat !== true || (o.type !== 'aller' && o.type !== 'attaqueDeplacement') || e.est !== 'unite' || !e.def.arme || e.def.ouvrier) throw new Error('ordre illisible');
+      if(!fini(o.cx) || !fini(o.cy) || !fini(o.cr) || o.cx < 0 || o.cy < 0 || o.cx > LARG || o.cy > HAUT || o.cr < 0 || o.cr > rayonMax) throw new Error('ordre illisible');
+    };
+    for(const e of r.ents){ voirEnt(e); voirSat(e); voirRecherche(e); voirEffets(e); voirGardeFou(e); voirDelegue(e); voirAttente(e); voirCapture(e); voirCombat(e); if(e.occupants){ if(!tab(e.occupants)) throw new Error('immeuble illisible'); e.occupants.forEach(u => { voirEnt(u); voirEffets(u); voirGardeFou(u); voirDelegue(u); }); } }
     for(const id of Object.keys(r.camps)){
       const C = r.camps[id];
       if(!obj(C) || C.id !== id || typeof C.reserves !== 'number' || !obj(C.recharges)) throw new Error('camp illisible');

@@ -9369,6 +9369,10 @@ function etatAvion(u){
   if(u.munitions <= 0) return u.base ? 'Retour à l’aéroport' : 'Sans munitions : aucun aéroport libre';
   if(coupe) return 'Armes coupées : aéroport à l’arrêt';
   if(u.cible) return 'Passe d’attaque';
+  // (Phase D, 18 décembre 2026) Avion envoyé sur le souvenir d'un bâtiment hostile (ordre marqué combat) : la fiche d'un
+  // avion qui attaque le bâtiment caché encore debout, tant que le point visé n'est pas vu (voir etatUnite).
+  // (Relecture Fable du 18 décembre 2026) Jugé sur le disque du souvenir visé (cx, cy, cr), pas sur le point de l'ordre.
+  if(u.ordre && u.ordre.combat === true && !pointVuLocal(u.ordre.cx, u.ordre.cy, u.ordre.cr)) return 'Passe d’attaque';
   if(u.ordre) return u.ordre.type === 'rentrer' ? 'Retour à l’aéroport' : u.ordre.type === 'attaqueDeplacement' ? 'Patrouille offensive' : 'En route';
   return 'En attente (cercle)';
 }
@@ -9402,6 +9406,13 @@ function etatUnite(u){
     return u.ordre ? 'En mouvement' : 'Disponible : soigne seul les alliés proches';
   }
   if(u.cible) return 'Au combat';
+  // (Phase D, 18 décembre 2026, brouillard « pas de trahison ») Ordre marqué combat (ordreSurFantome,
+  // appliquerOrdreSurSouvenir) : « Au combat », comme l'unité qui attaque un bâtiment caché encore debout, tant que le
+  // joueur ne voit pas le point visé ; vu, il voit lui-même qu'il n'y a rien à combattre. (Relecture Fable du 18 décembre
+  // 2026 : « vu » se juge sur le disque du souvenir visé, centre cx, cy et rayon cr gardés dans l'ordre, le critère de
+  // majMemoire et d'entiteVue ; avant, sur le point de l'ordre, décalé par la formation : une unité du rang avant
+  // redevenait « En mouvement » alors que le fantôme était encore affiché.)
+  if(u.ordre && u.ordre.combat === true && !pointVuLocal(u.ordre.cx, u.ordre.cy, u.ordre.cr)) return 'Au combat';
   if(u.ordre) return u.ordre.type === 'attaqueDeplacement' ? 'Progression offensive' : 'En mouvement';
   return 'En position';
 }
@@ -10604,6 +10615,15 @@ function ordreDroit(x, y, cibleForcee){
 // d'une sauvegarde, ce qui rendait « En mouvement » et retrahissait la destruction ; la marque est maintenant dans
 // l'ordre, sauvegardée avec lui et contrôlée par sauvegarde.js : true seulement, sur l'ordre « aller » d'un ouvrier.)
 // Jamais chez l'invité (son unité ne porte pas l'ordre de l'hôte) ; l'instantané n'envoie pas les ordres.
+// (Phase D, 18 décembre 2026) De même, les unités armées envoyées sur le souvenir (au centre, « aller », ou en
+// attaque-déplacement) portent la marque combat (true) : leur fiche dit « Au combat », comme celle d'une unité qui
+// attaque un bâtiment caché encore debout (avant : « En mouvement » ou « Progression offensive »). Sauvegardée avec
+// l'ordre, contrôlée par sauvegarde.js ; tout nouvel ordre l'efface (nouvel objet). (Relecture Fable du 18 décembre
+// 2026) Avec la marque, le disque du souvenir visé s : centre cx, cy et rayon cr (la fiche se juge dessus, etatUnite).
+function marquerCombat(unites, type, s){
+  for(const u of unites) if(u.est === 'unite' && u.def.arme && !u.def.ouvrier && u.ordre && u.ordre.type === type)
+    Object.assign(u.ordre, {combat:true, cx:s.x, cy:s.y, cr:s.rayon || 0});
+}
 function ordreSurFantome(x, y, f, attaque){
   const camp = campLocal(), p = pointOrdre(x, y), mes = selection.filter(e => e.camp === camp);
   if(!p) return;
@@ -10627,7 +10647,10 @@ function ordreSurFantome(x, y, f, attaque){
   }
   if(attaque){
     const att = mes.filter(e => e.est === 'unite' && !e.def.ouvrier && vise(e));
-    if(!att.length || envoyer({type:'attaqueDeplacement', ids:idsDe(att), x:p.x, y:p.y, cibleId:null}).ok) marques.push({x:p.x, y:p.y, couleur:'#ff6b4a'});
+    if(!att.length || envoyer({type:'attaqueDeplacement', ids:idsDe(att), x:p.x, y:p.y, cibleId:null}).ok){
+      marques.push({x:p.x, y:p.y, couleur:'#ff6b4a'});
+      if(roleMonde !== 'invite') marquerCombat(att, 'attaqueDeplacement', f);   // fiche « Au combat » (phase D)
+    }
   } else {
     const unites = mes.filter(e => e.est === 'unite');
     if(!unites.length) return ordreDroit(x, y, null);   // bâtiments seuls : point de ralliement, comme sur le bâtiment debout
@@ -10636,6 +10659,7 @@ function ordreSurFantome(x, y, f, attaque){
     const vers = capteurs.concat(att);
     if(vers.length && !envoyer({type:'droit', ids:idsDe(vers), x:f.x, y:f.y, cibleId:null}).ok) return;
     if(roleMonde !== 'invite') for(const u of capteurs) if(u.ordre && u.ordre.type === 'aller') u.ordre.capture = true;   // fiche : « Capture : en route vers la pompe » (etatUnite)
+    if(roleMonde !== 'invite') marquerCombat(att, 'aller', f);   // fiche « Au combat » (phase D)
     if(roleMonde === 'invite') marques.push({x:f.x, y:f.y, couleur:'#ff6b4a'});
     else {
       if(capteurs.length) marques.push({x:f.x, y:f.y, couleur:'#ffd27a'});
@@ -11074,11 +11098,11 @@ function appliquerOrdreSurSouvenir(camp, mes, o, s){
   const unites = mes.filter(e => e.est === 'unite');
   if(o.type === 'attaqueDeplacement'){
     const att = unites.filter(u => !u.def.ouvrier && u.def.arme && peutCibler(u, s));
-    leverArretJoueur(att); ordonnerFormation(att, o.x, o.y, 'attaqueDeplacement');
+    leverArretJoueur(att); ordonnerFormation(att, o.x, o.y, 'attaqueDeplacement'); marquerCombat(att, 'attaqueDeplacement', s);   // (phase D : fiche « Au combat »)
     return [{x:o.x, y:o.y, couleur:'#ff6b4a'}];
   }
   const att = unites.filter(u => u.def.arme && peutCibler(u, s)), reste = mes.filter(e => !att.includes(e));
-  ordonnerFormation(att, s.x, s.y, 'aller');
+  ordonnerFormation(att, s.x, s.y, 'aller'); marquerCombat(att, 'aller', s);   // (phase D : fiche « Au combat »)
   const retour = [{x:s.x, y:s.y, couleur:'#ff6b4a'}];
   return reste.some(e => e.est === 'unite') ? retour.concat(appliquerOrdreDroit(camp, reste.filter(e => e.est === 'unite'), o.x, o.y, null)) : retour;
 }

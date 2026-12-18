@@ -2140,6 +2140,136 @@ Mesures en miroir rejouées (même série de 90 parties, `?v=71f`, compte fait p
   textes sont ceux des lots IA 3 et 4, vérifiés par les essais.
 - Relu par Fable 5.2 (question 12) ; corrections ci-dessus, relues une seconde fois (voir « Seconde relecture de Fable 5.2 »).
 
+### Phase D (18 décembre 2026, toujours `?v=70`, non publié)
+Accord du propriétaire : « Oui, phase D ». Quatre points. Aucun `Math.random` ajouté au jeu ; référence `30e17252`
+inchangée ; aucune attente existante assouplie (une resserrée, point 4 a). Fichiers : `jeu.js`, `sauvegarde.js`,
+`verif-missions-moteur.js`, ces notes. Guide : rien de ce qu'il décrit ne change, pas refait.
+
+1. **Brouillard, fiche des unités armées (« pas de trahison »)** : **corrigé**. Avant : « Au combat » quand l'unité
+   attaque un bâtiment caché debout, « En mouvement » (clic droit) ou « Progression offensive » (attaque-déplacement)
+   quand elle va au souvenir d'un bâtiment détruit. Maintenant, les unités armées non ouvrières envoyées sur le souvenir
+   portent la marque `combat:true` dans leur ordre (`marquerCombat`, jeu.js) : `ordreSurFantome` (clic droit : ordre
+   « aller » au centre ; attaque-déplacement : ordre « attaqueDeplacement », marque posée seulement si l'ordre est
+   accepté ; jamais chez l'invité) et `appliquerOrdreSurSouvenir` (galerie connue ouverte, refermée : les deux genres,
+   chez l'hôte, donc aussi pour l'ordre d'un invité). `etatUnite` lit la marque : « Au combat » tant que le point visé
+   n'est pas vu du joueur (`pointVuLocal` ; relecture Fable : sur le disque du souvenir visé, voir plus bas) ; `etatAvion` de même (« Passe d'attaque », la fiche d'un avion qui attaque le
+   bâtiment debout : l'avion avait la même différence, « En route »). Tout nouvel ordre efface la marque (nouvel objet).
+   Sauvegarde : marque sauvegardée avec l'ordre, contrôlée par `sauvegarde.js` (`voirCombat`, « ordre illisible » : true
+   seulement, sur « aller » ou « attaqueDeplacement », unité armée non ouvrière). En ligne : l'instantané n'envoie ni les
+   ordres ni les cibles ; chez l'invité, la fiche dit donc « En position » dans les deux cas (lu dans le code, non
+   essayé ; rien à changer).
+   **À l'arrivée** (ce qui reste, rien de nouveau trahi) : dès que le point visé est vu (l'unité approche), la fiche
+   redit « En mouvement » / « Progression offensive » ; le joueur voit alors lui-même l'endroit (bâtiment debout et
+   attaqué, ou rien). L'unité arrivée au centre s'arrête (« En position »). Restent : l'unité marche jusqu'au centre au
+   lieu de s'arrêter à portée (visible en la suivant, déjà noté en phase B) ; un point vu puis
+   reperdu redonne « Au combat » (voulu, essayé) ; une marque dans l'ordre gardé par un délégué (`delegue.ordre`) n'est
+   pas contrôlée par sauvegarde.js (comme `capture`).
+   Essais (`testerBatimentsIA`, brouillard) : fiche « Au combat » sur le souvenir comme sur le bâtiment caché debout
+   (clic droit, attaque-déplacement, minicarte, repli au sol) ; point vu (éclaireur sur place, souvenir remis ensuite) :
+   « En mouvement » ; point reperdu : « Au combat » ; déplacement ordinaire vers un point caché : « En mouvement ». Quatre
+   mutations (« fiche oubliée », « marque non posée par ordreSurFantome », « point vu ignoré », « marque lue sur tout
+   ordre »). Avion armé : « Passe d'attaque » dans les deux cas, « En route » sans marque ou point vu ; mutation « fiche
+   de l'avion oubliée » (essayé sur la fiche et sur `marquerCombat`, l'ordre posé à la main : pas par le clic droit
+   d'un avion sélectionné). Galerie connue ouverte, refermée (`appliquerOrdreSurSouvenir`) : « Au combat » comme sur la
+   galerie ouverte, clic droit et attaque-déplacement ; mutation « marque non posée ». Sauvegarde (12.11) : deux ordres
+   marqués relus avec leur marque, quatre valeurs forgées refusées ; mutation « marque non contrôlée » (copie de
+   sauvegarde.js).
+2. **`testerGaleries()` instable** : **cause trouvée, essai rendu déterministe** (le jeu n'avait pas de défaut). Ce
+   n'est ni le temps réel, ni `requestAnimationFrame`, ni l'ordre des onglets, ni un état laissé : appelé sans graine
+   (`testerGaleries()`, contrairement à l'appel documenté `avecGraine(7, …)`), l'essai dépend de `Math.random`.
+   - Verdict « lourd … fermeture » (celui de la phase C) : l'Aiguille de J est à 179 px de son QG, que vise le lourd du
+     Terrier de I (rayon 160, dispersion 30 px tirée au hasard) ; quand l'impact tombe du côté de la galerie, elle est
+     détruite avant sa fermeture (`fermeture.J` null). Reproduit en changeant la graine de l'essai (1 à 100) : échec pour
+     34, 74, 82, 91 et 95, chaque fois avec la galerie de J détruite.
+   - **Hors liste, même cause, même suite** : « fermée : Frappe de précision et Marteau sans effet » échouait aussi
+     (« marteauVoisin 0 » : les 16 obus du Marteau tombent au hasard dans 220 px et aucun n'atteignait le collecteur
+     témoin). Rendu déterministe de même (à juger : c'est un second verdict, non listé).
+   - Mesure avant (code de départ, une page, 100 appels de suite) : **13 sur 100** en échec (lourd 6, Marteau 7).
+     Après (graines fixées pour ces deux passages seulement : `avecGraine(GRAINE_LOURD_TIR)` autour de la scène 2 de
+     `essaisLourd`, `avecGraine(GRAINE_MARTEAU)` autour des 8 s de la Frappe et du Marteau ; 4242 toutes deux) :
+     **0 sur 100** (84/84 à chaque fois, page neuve, seule), 0 sur 50 (58 s) dont le début pendant un `testerUltra` de 16 s
+     lancé dans un autre onglet (page qui avait déjà joué `testerUltra`), 0 sur 7 sur deux autres pages neuves ;
+     `avecGraine(7, () => testerGaleries())` 84/84. Attentes inchangées ; les contrôles savent toujours échouer (graines 1
+     à 100) : les cinq graines ci-dessus pour le lourd ; 11, 14, 40, 79, 91 et 97 pour le Marteau. Le détail du verdict lourd dit maintenant l'état des deux galeries (`galerieJ`, `galerieI`).
+3. **Avis « Galerie fermée : intouchable » relayé par l'hôte pour l'ordre d'un invité** : **essai en ligne ajouté**
+   (`testerBatimentsIAEnLigne`, `ctrlGalerieHote`), aucun défaut trouvé. Galerie de J réelle posée chez l'hôte, hors
+   de vue de I (exigé), souvenir forgé dans la mémoire de l'équipe de I, brouillard et galeries cochés le temps du
+   contrôle ; ordres envoyés par l'invité (`executerOrdre` → hôte) : souvenir fermé, galerie fermée ou rouverte :
+   l'avis arrive chez l'invité (une fois), l'unité va au point ; souvenir ouvert, galerie refermée : aucun avis, l'unité
+   va au centre avec la marque combat ; ouverte des deux côtés : « attaquer » ; attaque-déplacement : avis (souvenir
+   fermé), rien et marque combat (souvenir ouvert) ; témoin sans brouillard, galerie fermée : avis. L'unité est ramenée
+   à sa place après chaque cas. Le souvenir est forgé : l'essai prouve que l'hôte juge sur la mémoire de l'équipe de
+   l'invité (`vueOrdre`), pas que cette mémoire est tenue par lui (`equipesSuivies`, non essayé ici). Contrôle à fenêtres
+   de temps réel (1,5 s et 3 s) : 67/67, une fois, page seule (aucun autre onglet chargé). Trois mutations : « état réel lu » (`vueOrdre`), « avis non relayé »
+   (`appliquerOrdre`), « mémoire de l'équipe de l'hôte » (`equipeDe(campLocal())` dans `vueOrdre`).
+4. **Quatre petits défauts du lot IA 4** (section « Laissé tel quel, à décider », annotée ; la consigne disait par
+   erreur « lot IA 3 ») :
+   a. Protection de 90 s après l'attaque qui porte la jauge à 100 : **déjà réglée** par la décision du 11 décembre 2026
+      (point 5, proposition B : `majAttaques` retire la protection d'une attaque coupée par l'incident de l'attaquant).
+      Vérifiée : l'essai « une attaque qui porte la dérive à 100 part quand même » **resserré** (aucune protection
+      exigée) ; mutation « protection laissée après l'incident ». Le prix payé reste (choix 5 du lot IA 4 : la proposition B
+      ne touche que la protection).
+   b. Panne de courant pendant un incident : **déjà réglée** (décision du 11 décembre 2026, point 10 : annoncée à la fin de
+      l'incident ; essai existant, 40,5 s réelles). Rien changé.
+   c. Pompe ou immeuble capturé après l'incident : **validé tel quel** (point 11, 11 décembre 2026). Rien changé.
+   d. Infobulle du modèle : **déjà corrigée** au lot IA 6 (question 10, `laboArretIncident` : « laboratoire à l'arrêt :
+      black-out » sous un black-out ennemi pendant un incident ; essai existant). Rien changé.
+
+**Résultats** : voir « Résultats finaux » à la fin de la relecture Fable ci-dessous (tout rejoué après la relecture).
+
+**Empreintes** : aucune ne change (les marques ne touchent que la fiche, la sauvegarde et l'interface ; les graines
+ne touchent que l'essai) : référence `30e17252` ; Ultra Port-Calmes `3b68fe30`, `a377c2e0`, `952d925b`, Gorges
+`d5c61fc6`, `23cfb54b`, `c0fd397f`, `3e91e5f`.
+
+**Écarts à la consigne, à confirmer par le propriétaire** (renommé à la relecture Fable ; avant : « Défauts notés, non
+corrigés », titre faux puisque le premier a été changé) :
+1. verdict « fermée : Frappe de précision et Marteau » de `testerGaleries()` rendu déterministe avec le verdict lourd
+   (même cause, `Math.random`) : essai seulement, aucune attente changée ;
+2. fiche des avions : `etatAvion` dit « Passe d'attaque » pour un avion envoyé sur un souvenir, comme sur le bâtiment
+   caché debout (jeu.js, texte visible ; même défaut que les unités au sol, mais les avions n'étaient pas nommés dans la
+   consigne).
+Aucun autre défaut noté hors liste.
+
+#### Relecture Fable (18 décembre 2026)
+Cinq constats, tous vérifiés dans le code avant d'agir.
+1. **Fiche jugée sur le point de formation de l'unité, pas sur le souvenir** (mineur, confirmé) : **corrigé**. Le point
+   de l'ordre porte le décalage de formation (34 px, jusqu'à 48 px en coin pour 9 unités) ; le souvenir n'est effacé
+   (`majMemoire`) et un bâtiment debout n'est vu (`entiteVue`) que sur le disque centre + rayon. Une unité du rang
+   avant, sur le souvenir d'une tourelle (rayon 20), redevenait « En mouvement » alors que le fantôme était encore
+   affiché. Maintenant `marquerCombat(unites, type, s)` garde dans l'ordre le disque du souvenir visé (`cx`, `cy`,
+   `cr` = `s.rayon`) ; `etatUnite` et `etatAvion` testent `!pointVuLocal(cx, cy, cr)`, le critère de `majMemoire`.
+   `sauvegarde.js` (`voirCombat`) : avec la marque, `cx`, `cy` finis dans la carte et `cr` de 0 au rayon du plus grand
+   bâtiment (pompe et immeuble compris) ; ces champs sans la marque : refusés (« ordre illisible »). Essais
+   (`testerBatimentsIA`) : 9 unités armées en clic droit et en attaque-déplacement sur le souvenir d'une tourelle et sur
+   une tourelle cachée debout, éclaireur posé pour voir le point de l'unité la plus décalée sans voir le disque (les deux
+   conditions vérifiées) : « Au combat » pour les 9 des deux côtés ; un avion au même point : « Passe d'attaque » ;
+   mutations « fiche jugée sur le point de l'unité » (au sol, avion). Galerie connue ouverte, refermée : la marque garde
+   le centre et le rayon de la galerie ; mutation « point cliqué gardé ». Sauvegarde : disque relu ; sept fichiers
+   forgés refusés (disque absent, illisible, hors de la carte des deux côtés, rayon négatif ou trop grand, disque sans
+   marque) ; mutation « disque non contrôlé » (copie de sauvegarde.js). Les essais existants à une seule unité gardent
+   leurs attentes (chaînes des mutations mises à jour). À la reprise du travail, cet essai échouait (418/420 à
+   Port-Calmes) par sa propre scène : l'éclaireur posé près d'une tourelle faisait oublier les souvenirs voisins
+   (`majMemoire`). Corrigé dans l'essai : l'éclaireur rentre et les souvenirs de départ sont remis avant chaque cas.
+2. **Point 4 attribué au lot IA 3** (mineur, confirmé) : **corrigé** (« lot IA 4 », avec la mention de l'erreur de la
+   consigne).
+3. **« choix 5 de la décision »** (mineur, confirmé) : **corrigé** dans la liste annotée du lot IA 4 et au point 4 a :
+   le prix payé est le choix 5 du lot IA 4 ; la décision du 11 décembre (point 5, proposition B) n'a retiré que la
+   protection.
+4. **« pages sur 100 » dans les commentaires de `testerGaleries`** (mineur, confirmé) : **corrigé** (« appels sur 100,
+   une page, appels de suite ») ; mesure refaite sur le code de départ, chiffres remplacés ici et dans les commentaires
+   (lourd 6, Marteau 7).
+5. **Écarts hors liste mal rangés** (mineur, confirmé) : **corrigé** : paragraphe renommé « Écarts à la consigne, à
+   confirmer par le propriétaire », les deux écarts listés (Marteau, fiche des avions), « aucun autre défaut noté hors
+   liste ». La fiche des avions est gardée (la retirer rendrait la trahison).
+
+**Résultats finaux** (pages neuves, code de la relecture ; seuls les commentaires de `testerGaleries` ont changé en
+cours de route) : `testerBatimentsIA` **570/570** (Port-Calmes), **569/569** (Gorges), **569/569** (Couronne), contre
+559, 558 et 558 avant la phase D ; `testerBatimentsIAEnLigne` **67/67** (63 avant : le contrôle du point 3 et ses trois
+mutations) ; `testerSauvegarde` 36, 36 et 37 ; `testerUltra` 3/3 et 4/4, mêmes sept empreintes ; `testerVaEtVientUltra`
+15/15 ; `testerGaleries()` 84/84 (voir le point 2) ; `testerGaleries('parties')` 14/15 et 14/15 (même échec accepté, Ultra Halden graine 11) ;
+`avecGraine(7, testerDefense)` 84/84 ; référence `30e17252`. Non rejoués : `testerDefense('parties')` (3/6 accepté) et
+la partie entière du § 17 (`b290e782`).
+
 ### Phase C (18 décembre 2026, toujours `?v=70`, non publié)
 Décisions du propriétaire du 18 décembre 2026 (A, B, C), petits défauts 1 à 9 et essais manquants 10 et 11. Aucun
 `Math.random` ajouté ; référence `30e17252` inchangée ; aucune attente existante assouplie ni retournée.
@@ -2221,7 +2351,8 @@ Décisions du propriétaire du 18 décembre 2026 (A, B, C), petits défauts 1 à
    attaque-déplacement, réponses des deux souvenirs fermés exigées égales ; galerie fermée détruite contre galerie
    fermée debout, clic droit, attaque-déplacement et minicarte) ; mutations « état réel lu », « attaque-déplacement
    traitée comme un clic droit », « souvenir fermé ignoré ». Hors ligne seulement : l'hôte tient la mémoire de chaque équipe humaine (`equipesSuivies`), l'ordre d'un invité y est donc lu
-   de même, mais aucun essai en ligne. **Limite (défaut d'avant, hors liste, non corrigé)** : la fiche de l'unité armée
+   de même, mais aucun essai en ligne (**essai ajouté en phase D**). **Limite (défaut d'avant, hors liste, non corrigé ;
+   corrigée en phase D, point 1)** : la fiche de l'unité armée
    dit « Au combat » quand elle attaque un bâtiment caché debout (cible posée), « En mouvement » quand elle va au centre
    d'un souvenir (ici, ou dans `ordreSurFantome`) : la différence peut trahir la destruction ou la fermeture.
 4. **Chantier du laboratoire de l'ordinateur** : **pas un défaut**. Mesuré de la pose à la fin : 35 à 53 s
@@ -2278,6 +2409,8 @@ Décisions du propriétaire du 18 décembre 2026 (A, B, C), petits défauts 1 à
 - Guide : rien de ce qu'il décrit n'a changé (début à 5 minutes, « collecteurs sur un champ : récolter »), pas refait.
 - **Défauts notés, non corrigés** (hors liste) : la fiche « Au combat » / « En mouvement » des unités armées (point 3).
   Ajouté à la relecture Fable : `testerGaleries()` instable (une fois 83/84 sur cinq pages, voir « Résultats finaux »).
+  **Les deux corrigés en phase D (18 décembre 2026)** : fiche « Au combat » (point 1) ; `testerGaleries()` rendu
+  déterministe (point 2, cause : `Math.random`).
 
 #### Relecture Fable (18 décembre 2026)
 Quinze constats, tous vérifiés dans le code avant d'agir. (1 et 10 portent le même défaut.)
@@ -2313,7 +2446,7 @@ Quinze constats, tous vérifiés dans le code avant d'agir. (1 et 10 portent le 
 9. **Point 5 : poids borné par le bas seulement** : **essai ajouté** (moitié de la valeur sous le seuil, pleine valeur
    au-dessus : toujours en retard) ; mutation « comptés à pleine valeur » (`L.push(u, u)`).
 10. (important, même mécanisme que 1) **Point 3 marqué « corrigé » sans réserve** : corrigé par le 1 ; annotation de la
-   phase B complétée (reste la fiche « Au combat » / « En mouvement », notée).
+   phase B complétée (reste la fiche « Au combat » / « En mouvement », notée ; corrigée en phase D, point 1).
 11. **Note d'origine du point 9 non marquée** : **marquée** « corrigé le 18 décembre 2026 » (phase A).
 12. **Durée du chantier : deux chiffres** : annotation de la phase B alignée sur le point 4 (35 à 53 s, écarts 57, 81, 173 s).
 13. **« Écarts qui restent » : « tous corrigés »** : bandeau ramené aux quatre écarts, dernière phrase marquée fausse.
@@ -2329,12 +2462,15 @@ Quinze constats, tous vérifiés dans le code avant d'agir. (1 et 10 portent le 
 fermeture (19,5 s) », fermeture de la galerie de J non vue en 20,5 s (`fermeture.J` null, I à 19,51 s) ; les quatre
 autres (dont trois lancées seules, rien d'autre en cours) 84/84. **Défaut hors liste, noté, non cherché ni corrigé** :
 essai instable (cause inconnue ; d'autres suites tournaient dans d'autres onglets lors de l'échec, sans que ce soit
-prouvé comme cause) ; `testerGaleries('parties')` 14/15 et
+prouvé comme cause) [**cause trouvée et corrigée le 18 décembre 2026, phase D, point 2** : `Math.random`, pas les
+autres onglets] ; `testerGaleries('parties')` 14/15 et
 14/15 (échec accepté) ; `avecGraine(7, testerDefense)` 84/84 ; référence `30e17252`. Aucune empreinte ne change : la
 relecture ne touche que l'interface (`ordreSurFantome`, `etatUnite`), la sauvegarde et les essais. Partie entière du
 § 17 (`b290e782`) non rejouée. Rien de ce que décrit le guide ne change : pas refait.
 Restent ouverts : la décision B (en attente du propriétaire) ; le point 3 côté hôte en ligne (ordre d'un invité sur une
 galerie mémorisée lu par la mémoire de l'hôte) n'a pas d'essai en ligne, seule la branche locale de l'invité en a un ; la fiche « Au combat » / « En mouvement » des unités armées.
+(Phase D, 18 décembre 2026 : la décision B a été tranchée « On laisse ainsi » ; essai en ligne du point 3 côté hôte
+ajouté ; fiche « Au combat » corrigée.)
 
 ### Reste à faire, phase B (17 décembre 2026, toujours `?v=70`, non publié)
 
@@ -2518,7 +2654,7 @@ faites ensuite, sans commit, finies dans la nuit du 17 au 18 décembre. Aucun `M
   corrigé** : l'avis « Galerie fermée : intouchable » de `validerOrdre` lit toujours l'état réel d'une galerie
   mémorisée non vue (fuite d'avant la phase B ; la corriger touche la validation de l'hôte, laissée) [**corrigé le 18
   décembre 2026**, phase C, point 3, galerie détruite comprise depuis la relecture Fable du même jour ; reste la fiche
-  « Au combat » / « En mouvement », notée].
+  « Au combat » / « En mouvement », notée ; **corrigée le 18 décembre 2026, phase D, point 1**].
 - **Aéroport à l'arrêt, point d'attente créé sur place** (important) : jamais retiré, l'avion sans point d'attente ne
   rentrait plus après la mort de sa cible et redécollait seul après chaque réarmement. Corrigé : le point créé porte
   `coupe:true` et `majAvion` l'oublie dès la fin de l'arrêt (en vol comme au sol) ; tout autre point d'attente le
@@ -2573,7 +2709,7 @@ faites ensuite, sans commit, finies dans la nuit du 17 au 18 décembre. Aucun `M
   souvenir, verte sur un bâtiment debout ; l'ordre « chemin » des avions aux armes coupées n'est pas essayé (« aller »
   l'est). Pour les unités armées, la fiche dit la même chose en route (« En mouvement », « En route »). [**Faux, vu le 18
   décembre 2026** : « Au combat » sur un bâtiment caché debout (cible posée), « En mouvement » sur un souvenir ; défaut
-  noté, non corrigé, phase C, point 3.]
+  noté, non corrigé, phase C, point 3 ; **corrigé le 18 décembre 2026, phase D, point 1**.]
 
 ### Reste à faire, phase A (17 décembre 2026, toujours `?v=70`, non publié)
 
@@ -3046,10 +3182,17 @@ Couronne de Varenne et sur les Gorges de Varsèche ; duel réglage décoché **`
 
 **Laissé tel quel, à décider (surtout au lot IA 6, quand l’ordinateur aura un laboratoire)** :
 - Une attaque qui porte la jauge à 100 est payée, coupée un vingtième de seconde plus tard, et **sa cible gagne 90 s
-  de protection** (conséquence du choix 5, non écrite jusqu’ici).
-- Une vraie panne de courant survenue pendant un incident n’est jamais annoncée.
+  de protection** (conséquence du choix 5, non écrite jusqu’ici). **Réglé par la décision du 11 décembre 2026 (point 5,
+  proposition B) ; vérifié le 18 décembre 2026 (phase D, point 4 a)** : plus de protection, essai resserré et mutation ;
+  le prix payé reste (choix 5 du lot IA 4 ; la décision du 11 décembre, point 5 proposition B, n'a retiré
+  que la protection).
+- Une vraie panne de courant survenue pendant un incident n’est jamais annoncée. **Réglé par la décision du 11 décembre
+  2026 (point 10 : annoncée à la fin de l’incident) ; vérifié le 18 décembre 2026 (phase D, point 4 b)**.
 - Une pompe ou un immeuble arrêté par l’incident puis capturé reçoit la protection de 90 s du changement de camp.
-- Infobulle du modèle : « incident du modèle » même si le laboratoire est en fait sous un black-out ennemi.
+  **Validé tel quel par le propriétaire le 11 décembre 2026 (point 11) ; rien changé (phase D, point 4 c, 18 décembre
+  2026)**.
+- Infobulle du modèle : « incident du modèle » même si le laboratoire est en fait sous un black-out ennemi. **Corrigé au
+  lot IA 6 (question 10, `laboArretIncident`) ; vérifié le 18 décembre 2026 (phase D, point 4 d)**.
 - Essais faibles relevés : « rien pour l’ordinateur » ne prouve rien (l’ordinateur y est en G1) ; la fin de
   l’incident est forcée à 0,04 s, jamais 40 s réelles ; quelques scènes atteignent 100 sans tirages fixés (stables, car
   elles ne comptent que des nombres).

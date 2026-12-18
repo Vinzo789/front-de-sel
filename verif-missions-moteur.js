@@ -3170,6 +3170,8 @@ function testerGaleries(quoi, numero){
   const r1 = v => Math.round(v*10)/10, r2 = v => Math.round(v*100)/100;
   const qg = id => ents.find(e => e.camp === id && e.type === 'qg' && !e.mort);
   const typeGal = id => faction(id).galerie;
+  // (Phase D, 18 décembre 2026) Graines des deux contrôles qui dépendaient de Math.random (voir leurs commentaires).
+  const GRAINE_LOURD_TIR = 4242, GRAINE_MARTEAU = 4242;
   // Scène : partie neuve à trois camps (J Halden et K Halden alliés, équipe A ; I Karsk, équipe B), ordinateurs
   // arrêtés, seuls les QG restent (tableRase), réserves larges (au-dessus de 400 : pas de revenu de secours).
   const scene = () => {
@@ -3451,8 +3453,11 @@ function testerGaleries(quoi, numero){
       // de chaque galerie prouve que l'explosion a bien eu lieu.
       const tI = unite('collecteur', 'I', gI.x, gI.y + gI.rayon + 14); tI.gare = true;
       const tJ = unite('collecteur', 'J', gJ.x, gJ.y + gJ.rayon + 14); tJ.gare = true;
+      // (Phase D, 18 décembre 2026) Tirages fixés (GRAINE_MARTEAU) : les 16 obus du Marteau tombent au hasard dans 220 px ;
+      // sans graine, aucun n'atteignait parfois le collecteur témoin (« marteauVoisin 0 » : 7 appels sur 100, une page, appels
+      // de suite ; graines 11, 14, 40, 79, 91 et 97 sur les graines 1 à 100).
       const okF = activerPouvoir('J', 'frappe', gI.x, gI.y, true), okM = activerPouvoir('I', 'marteau', gJ.x, gJ.y, true);
-      pas(8);
+      avecGraine(GRAINE_MARTEAU, () => pas(8));
       V('fermée : Frappe de précision et Marteau sans effet sur elle (le voisin, lui, est touché)', okF && okM && gI.pv === pvI && gJ.pv === pvJ
         && subi(tI) > 0 && subi(tJ) > 0 && subi(gI) === 0 && subi(gJ) === 0, {frappeVoisin:r1(subi(tI)), marteauVoisin:r1(subi(tJ)), pvGaleries:[gJ.pv, gI.pv]});
       V('fermée : infliger et explosionZone directs sans effet', (() => { const u = unite('conscrit', 'I', gJ.x + 200, gJ.y); infliger(gJ, 500, u); explosionZone(gJ.x, gJ.y, 80, 500, 'roquette', u); u.mort = true; return gJ.pv === pvJ; })(),
@@ -3650,7 +3655,12 @@ function testerGaleries(quoi, numero){
         [A.cout, A.temps, A.degats, A.rayon, A.dispersion, A.vol].join() === '900,240,2500,130,0,8' && [T.cout, T.temps, T.degats, T.rayon, T.dispersion, T.vol].join() === '800,220,2500,160,30,8', {A, T});
     }
     // 2. Tir, deux camps en même temps, pas irréguliers : un seul lanceur, vol de 8 s, dégâts et rayon.
-    scene();
+    // (Phase D, 18 décembre 2026) Tirages au hasard fixés (avecGraine, GRAINE_LOURD_TIR) : l'Aiguille de J est à 179 px de
+    // son QG, que vise le lourd du Terrier (rayon 160, dispersion 30 px tirée au hasard) ; parfois
+    // (graines 34, 74, 82, 91 et 95 sur les graines 1 à 100), l'impact tombait assez près pour la détruire avant sa
+    // fermeture : « fermeture.J null » (une page sur cinq en échec en phase C ; mesuré ensuite sans graine : 6 appels sur
+    // 100, une page, appels de suite). Cause : Math.random, pas le temps réel ni les autres onglets.
+    avecGraine(GRAINE_LOURD_TIR, () => { scene();
     {
       const gJ = poserGalerie('J'), gI = poserGalerie('I'), qJ = qg('J'), qI = qg('I');
       gJ.gal.lourd = 1; gI.gal.lourd = 1;
@@ -3679,7 +3689,7 @@ function testerGaleries(quoi, numero){
       const mJ = missiles('J'), mI = missiles('I'), iJ = impacts('J'), iI = impacts('I');
       V('lourd : tir accepté, un seul lanceur même pour Karsk (galN 1, n 1), galLourd vrai tout le cycle puis faux à la fermeture (19,5 s)',
         rJ.ok && rI.ok && debut.join() === '1,true,0,1,true,0,1' && suivi.J && suivi.I && dansPas(fermeture.J, 19.5) && dansPas(fermeture.I, 19.5) && !gJ.gal.cycleLourd && !gI.gal.cycleLourd,
-        {debut, suivi, fermeture});
+        {debut, suivi, fermeture, galerieJ:gJ.mort ? 'détruite' : Math.round(gJ.pv), galerieI:gI.mort ? 'détruite' : Math.round(gI.pv)});
       V('lourd à pas irréguliers : un missile par galerie (lourd:true, galerie:1, durée 8, depuis la galerie), départ à 10,5 s, impact 8 s plus tard ; marqueur et explosion au rayon du lourd',
         mJ.length === 1 && mI.length === 1 && [mJ[0], mI[0]].every(e => e.p.lourd === true && e.p.galerie === 1 && e.p.duree === 8 && dansPas(e.t - t0, 10.5))
         && mJ[0].p.x0 === gJ.x && mI[0].p.y0 === gI.y && iJ.length === 1 && iI.length === 1 && dansPas(iJ[0].t - mJ[0].t, 8) && dansPas(iI[0].t - mI[0].t, 8)
@@ -3693,7 +3703,7 @@ function testerGaleries(quoi, numero){
         && subi(tI, parGalerie) > 0 && subi(tJ, parGalerie) > 0 && iJ.concat(iI).every(z => z.auteur.galerie === true && z.auteur.est === 'galerie'),
         {qgI:r1(dI), qgJ:r1(dJ), temoins:[r1(subi(tI, parGalerie)), r1(subi(tJ, parGalerie))]});
       V('lourd : Aiguille au point visé, Terrier dans les 30 px', iJ[0].x === qI.x && iJ[0].y === qI.y && dist !== null && dist <= 30.001, {dispersionTerrier:dist === null ? null : r1(dist)});
-    }
+    } });
     // Dispersion du Terrier sur 40 tirs à graine fixe : jamais au-delà de 30 px, et pas toujours au centre.
     {
       scene();
@@ -10074,6 +10084,65 @@ async function testerBatimentsIAEnLigne(cle){
         && R.Fd.dit === 1 && R.Fa.dit === 1 && R.Fd.e === 'null' && R.Fa.e === 'null' && !/6500[45]/.test(R.Fd.e + R.Fa.e); };
     verdict('invité (phase C, relecture Fable) : souvenir fermé d’une galerie détruite, clic droit et attaque-déplacement : avis « Galerie fermée » dit par le poste, mêmes marques que sur une galerie fermée debout, ordre envoyé sans cible',
       (await ctrlGalerieInvite()) === true, ctrlGalerieInvite.r);
+    // (Phase D, 18 décembre 2026, point 3) Ordre d'un invité sur une galerie de l'hôte que son équipe ne voit pas : l'hôte le
+    // juge sur la mémoire de l'équipe de l'invité (vueOrdre ; equipesSuivies), et l'avis « Galerie fermée : intouchable »
+    // arrive chez l'invité par la voie des messages par camp. Galerie de J réelle, finie, posée chez l'hôte près du QG de
+    // J (hors de vue de I, exigé) ; souvenir forgé dans la mémoire de l'équipe de I. Quatre cas en clic droit [souvenir,
+    // réel] : fermé/fermé et fermé/ouvert : l'avis (une fois), l'unité va au point (« aller ») ; ouvert/fermé : ni avis ni
+    // attaque, l'unité va au centre de la galerie (« aller », marque combat) ; ouvert/ouvert : « attaquer », pas d'avis.
+    // Attaque-déplacement : fermé/fermé, l'avis ; ouvert/fermé, rien, l'unité progresse (marque combat). Brouillard et
+    // galeries cochés le temps du contrôle (brouillardEnLigne, galeriesEnLigne).
+    const ctrlGalerieHote = async () => { await new Promise(ok => setTimeout(ok, 1500));
+      const arm = ents.find(e => e.camp === 'I' && e.est === 'unite' && !e.mort && e.def.arme && e.def.sol && !e.def.ouvrier && !e.def.aerien && !e.def.avion);
+      if(!arm) return (ctrlGalerieHote.r = {arm:false}, false);
+      const b0 = brouillardEnLigne, gl0 = galeriesEnLigne, oM = window.message, dits = [];
+      brouillardEnLigne = true; galeriesEnLigne = true;
+      window.message = function(t){ dits.push(String(t)); return oM.apply(this, arguments); };
+      // (L'unité est ramenée à sa place après chaque cas : sans cela, d'un appel à l'autre (mutations), elle marchait
+      // jusqu'à la base de J et y mourait.)
+      let gid = null; const R = {}, depart = dansH(() => { const u = entiteParId(arm.id); return u ? {x:u.x, y:u.y} : null; });
+      if(!depart) return (ctrlGalerieHote.r = {depart:null}, false);
+      const ramener = () => dansH(() => { const u = entiteParId(arm.id); if(u){ u.x = depart.x; u.y = depart.y; u.ordre = null; u.cible = null; u.chemin = null; } });
+      try {
+        gid = dansH(() => { const tg = FACTIONS[camps.J.faction].galerie, q = ents.find(e => e.camp === 'J' && e.type === 'qg');
+          for(let d = 3; d < 18; d++) for(let dc = -d; dc <= d; dc++) for(let dr = -d; dr <= d; dr++) if(Math.max(Math.abs(dc), Math.abs(dr)) === d && emplacementValide(tg, q.c + dc, q.r + dr, false)){
+            const g = creerBatiment(tg, 'J', q.c + dc, q.r + dr, true); if(!ents.includes(g)) ents.push(g); g.gal.t0 = null; return g.id; }
+          return null; });
+        if(gid === null) return (ctrlGalerieHote.r = {gid}, false);
+        const un = async (cle, souvenirOuvert, reelOuvert, type, sansBrouillard) => {
+          brouillardEnLigne = !sansBrouillard;
+          const g0 = dansH(() => { const g = entiteParId(gid), q = equipeDe('I'), u = entiteParId(arm.id);
+            g.gal.t0 = souvenirOuvert ? temps : null; (memoireVue[q] || (memoireVue[q] = {}))[gid] = souvenirDe(g); g.gal.t0 = reelOuvert ? temps : null;
+            u.ordre = null; u.cible = null; u.chemin = null;
+            return {x:g.x, y:g.y, vu:entiteVue(vueEquipe(q), g)}; });
+          dits.length = 0;
+          const r = executerOrdre('I', {type, ids:[arm.id], x:g0.x + 10, y:g0.y - 8, cibleId:gid});
+          const recu = await attendre(() => dansH(() => { const u = entiteParId(arm.id); return !!u && !!u.ordre; }), 3);
+          await attendre(() => dits.some(t => /Galerie fermée/.test(t)), 1.5);
+          const o = dansH(() => { const u = entiteParId(arm.id), o = u ? u.ordre : null; const g = entiteParId(gid); g.gal.t0 = null; delete memoireVue[equipeDe('I')][gid];
+            const x = o ? (o.cible ? [o.type, 'cible'] : [o.type, Math.round(o.x - g.x), Math.round(o.y - g.y), o.combat === true ? 'combat' : '-']) : ['-'];
+            return (u ? '' : 'unité perdue ') + x.join(' '); });
+          ramener();
+          brouillardEnLigne = true;
+          R[cle] = {envoi:r.ok, recu, vu:sansBrouillard ? false : g0.vu, avis:dits.filter(t => /Galerie fermée : intouchable/.test(t)).length, o}; };
+        await un('ff', false, false, 'droit'); await un('fo', false, true, 'droit'); await un('of', true, false, 'droit'); await un('oo', true, true, 'droit');
+        await un('ffA', false, false, 'attaqueDeplacement'); await un('ofA', true, false, 'attaqueDeplacement');
+        // Témoin sans brouillard : galerie réelle fermée, l'avis relayé (souvenir sans objet : vueOrdre rend la galerie).
+        await un('nb', true, false, 'droit', true);
+      } finally {
+        window.message = oM; brouillardEnLigne = b0; galeriesEnLigne = gl0;
+        if(gid !== null) dansH(() => { const g = entiteParId(gid); if(g){ g.mort = true; const i = ents.indexOf(g); if(i >= 0) ents.splice(i, 1); } for(const q in memoireVue) delete memoireVue[q][gid]; });
+        // L'invité retrouve les bâtiments de l'hôte (brouillard décoché) avant les contrôles suivants.
+        await attendre(() => !!iI(ids.labJ) && !!iI(ids.casJ), 5);
+      }
+      ctrlGalerieHote.r = R;
+      const L = Object.values(R);
+      return L.length === 7 && R.nb.avis === 1 && R.nb.o === 'aller 10 -8 -' && L.every(c => c.envoi && c.recu && c.vu === false)
+        && R.ff.avis === 1 && R.ff.o === 'aller 10 -8 -' && R.fo.avis === 1 && R.fo.o === 'aller 10 -8 -'
+        && R.of.avis === 0 && R.of.o === 'aller 0 0 combat' && R.oo.avis === 0 && R.oo.o === 'attaquer cible'
+        && R.ffA.avis === 1 && R.ffA.o === 'attaqueDeplacement 10 -8 -' && R.ofA.avis === 0 && R.ofA.o === 'attaqueDeplacement 10 -8 combat'; };
+    verdict('en ligne (phase D, point 3) : ordre de l’invité sur une galerie de l’hôte hors de vue, jugé chez l’hôte sur la mémoire de l’équipe de l’invité : souvenir fermé, avis « Galerie fermée : intouchable » relayé (que la galerie soit fermée ou rouverte), l’unité va au point ; souvenir ouvert, galerie refermée : aucun avis, l’unité va au centre (marque combat) ; ouverte des deux côtés : attaque ; attaque-déplacement de même ; sans brouillard, galerie fermée : l’avis relayé',
+      (await ctrlGalerieHote()) === true, ctrlGalerieHote.r);
     // 11. Mutations : chaque contrôle sait échouer.
     const mut = async (nom, nomFn, rempl, ctrl) => {
       const orig = window[nomFn]; let avant = false, pendant = 'non lancé', apres = false;
@@ -10111,6 +10180,11 @@ async function testerBatimentsIAEnLigne(cle){
     await mut('plus de borne aux avions désarmés par aéroport chez l’invité (relecture Fable 5.2)', 'appliquerIAInvite', [['.slice(0, PLACES_AEROPORT.length)', '']], ctrlCoupesForgees);
     await mut('camp inconnu accepté dans la section', 'appliquerIAInvite', [['const campOk = c => CAMPS_JOUEURS.includes(c) && aCle(camps, c)', 'const campOk = c => aCle(camps, c)']],
       () => { appliquerIAInvite({camps:[{camp:'N', donnees:5}], bats:[]}); const ok = !('donnees' in camps.N); delete camps.N.donnees; return ok; });
+    // (Phase D, point 3) Chez l'hôte, ordre de l'invité jugé sur l'état réel, ou avis jamais relayé à l'invité, ou mémoire d'une autre équipe
+    // que celle de l'invité (celle du poste de l'hôte). En dernier : le brouillard coché le temps du contrôle.
+    await mut('galerie de l’ordre d’un invité jugée sur l’état réel chez l’hôte', 'vueOrdre', [['return souvenirDans(memoireVue[q], e.id) || e;', 'return e;']], ctrlGalerieHote);
+    await mut('avis de l’hôte non relayé à l’invité', 'appliquerOrdre', [['if(v.avis) notifier(camp, v.avis);', 'if(v.avis && roleMonde !== \'hote\') notifier(camp, v.avis);']], ctrlGalerieHote);
+    await mut('galerie jugée sur la mémoire de l’équipe de l’hôte', 'vueOrdre', [['const q = equipeDe(camp);', 'const q = equipeDe(campLocal());']], ctrlGalerieHote);
     // 12. Sauvegarde par l'hôte, tout le monde quitte, reprise (le paramètre calcul=1 retiré : la case vient de la sauvegarde).
     const sv = JSON.parse(JSON.stringify(dansH(() => Sauvegarde.capturer('bâtiments d’IA en ligne'))));
     const T1 = sv.meta.temps, labH = dansH(() => { const l = entiteParId(ids.lab); return {gf:niveauGardeFous('I'), gen:generationAcquise('I'), lab:!!l}; });
@@ -11283,7 +11357,7 @@ function testerBatimentsIA(){
                   try { f(p); } finally { R3D.pick = oP; window.versMonde = oVM; }
                   const o = arme.ordre, ox = o ? (o.cible ? o.cible.x : o.x) : null, oy = o ? (o.cible ? o.cible.y : o.y) : null;
                   return {m:marques.map(k => [k.couleur, Math.round(k.x - b.x), Math.round(k.y - b.y)].join(' ')).join(' | '), dits:vus.join(' / '),
-                    arme:o ? o.type + ' ' + Math.round(ox - b.x) + ' ' + Math.round(oy - b.y) : '-', ouv:ouv.ordre ? ouv.ordre.type : '-', aa:aa.ordre ? aa.ordre.type : '-'}; };
+                    arme:o ? o.type + ' ' + Math.round(ox - b.x) + ' ' + Math.round(oy - b.y) : '-', ouv:ouv.ordre ? ouv.ordre.type : '-', aa:aa.ordre ? aa.ordre.type : '-', fa:etatUnite(arme)}; };
                 const droit = p => clicDroitVue(0, 0, p.x, p.y), attaque = p => clicAttaqueVue(0, 0, p.x, p.y), mini = p => clicDroitMinicarte(p.x, p.y);
                 const comparer = () => { const F = fantome(), r = {};
                   for(const [k, f, pk] of [['droit', droit], ['attaque', attaque], ['mini', mini], ['solDroit', droit, false]]) r[k] = {F:clic(F, f, pk), C:clic(cache, f, pk)};
@@ -11297,6 +11371,86 @@ function testerBatimentsIA(){
                   verdict('brouillard (relecture Fable 5.2) : clic droit, attaque-déplacement, minicarte et clic droit par le repli au sol sur le souvenir d’un bâtiment détruit : mêmes marques (couleur et point) qu’un bâtiment caché encore debout, aucun refus ; l’unité armée va au centre (« aller ») au lieu d’« attaquer » ; le repli au sol rend le souvenir au clic, jamais à la sélection',
                     memeM(R0) && R0.droit.C.m === '#ff6b4a 0 0 | #7dff8a 10 -8' && R0.attaque.C.m === '#ff6b4a 10 -8' && R0.droit.C.arme === 'attaquer 0 0' && R0.droit.F.arme === 'aller 0 0' && R0.attaque.C.aa === '-' && R0.droit.C.aa === 'aller'
                     && R0.droit.F.ouv === 'aller' && R0.attaque.F.arme === 'attaqueDeplacement 10 -8' && estFantome(solC) && solC.id === vieux.id && !estFantome(solS), {R0, solC:solC && solC.id, solS:solS && solS.id});
+                  // (Phase D, 18 décembre 2026, point 1) Fiche de l'unité armée : « Au combat » sur le souvenir comme sur le bâtiment
+                  // caché debout (clic droit, attaque-déplacement, minicarte, repli au sol) ; point visé vu (un éclaireur sur place) :
+                  // « En mouvement » ; un déplacement ordinaire ensuite (marque effacée) : « En mouvement ».
+                  const fiches = () => { const r = comparer(), F = fantome(); clic(F, droit);
+                    // (Le point vu fait oublier le souvenir à majMemoire : il est remis ensuite.)
+                    const sv0 = Mq[vieux.id], ecl0 = {x:ecl.x, y:ecl.y}; ecl.x = vieux.x + 20; ecl.y = vieux.y + 20; calculerVueLocale(); const vu = etatUnite(arme) + ' / ' + (arme.ordre && arme.ordre.type);
+                    ecl.x = ecl0.x; ecl.y = ecl0.y; Mq[vieux.id] = sv0; calculerVueLocale(); const cache2 = etatUnite(arme);
+                    // Déplacement ordinaire vers un point que le joueur ne voit pas (sans cible) : seule la marque distinguerait.
+                    const loin = {x:vieux.x, y:vieux.y - 160}; selectionner([arme]); ordreDroit(loin.x, loin.y, null); const apres = etatUnite(arme) + ' / ' + (arme.ordre && arme.ordre.type), loinVu = pointVuLocal(loin.x, loin.y);
+                    return {f:Object.keys(r).map(k => k + ' ' + r[k].F.fa + ' | ' + r[k].C.fa), vu, cache2, apres, loinVu, souvenir:!!fantome()}; };
+                  const okF = r => r.f.length === 4 && r.f.every(t => / Au combat \| Au combat$/.test(t)) && r.vu === 'En mouvement / aller' && r.cache2 === 'Au combat' && r.apres === 'En mouvement / aller' && r.loinVu === false && r.souvenir === true;
+                  const RF = fiches();
+                  verdict('brouillard (phase D, point 1) : fiche de l’unité armée envoyée sur le souvenir d’un bâtiment détruit : « Au combat », comme sur un bâtiment caché debout (clic droit, attaque-déplacement, minicarte, repli au sol) ; point visé vu : « En mouvement » ; un déplacement ordinaire ensuite : « En mouvement »', okF(RF), RF);
+                  const mutF = (nom, rempl) => { const o = window[nom]; try { window[nom] = fonctionModifiee(nom, rempl); return fiches(); } catch(e){ return {err:e.message, f:[]}; } finally { window[nom] = o; } };
+                  const mF1 = mutF('etatUnite', [["if(u.ordre && u.ordre.combat === true && !pointVuLocal(u.ordre.cx, u.ordre.cy, u.ordre.cr)) return 'Au combat';", '']]);
+                  const mF2 = mutF('ordreSurFantome', [["if(roleMonde !== 'invite') marquerCombat(att, 'attaqueDeplacement', f);", ''], ["if(roleMonde !== 'invite') marquerCombat(att, 'aller', f);", '']]);
+                  const mF3 = mutF('etatUnite', [['u.ordre.combat === true && !pointVuLocal(u.ordre.cx, u.ordre.cy, u.ordre.cr)', 'u.ordre.combat === true']]);
+                  const mF4 = mutF('etatUnite', [['u.ordre && u.ordre.combat === true && ', 'u.ordre && ']]);
+                  verdict('brouillard (phase D, point 1), mutations « fiche oubliée », « marque non posée par ordreSurFantome », « point vu ignoré », « marque lue sur tout ordre » : chaque fois le contrôle échoue',
+                    [mF1, mF2, mF3, mF4].every(m => !m.err && !okF(m)), {mF1, mF2, mF3, mF4});
+                  // (Relecture Fable du 18 décembre 2026) Groupe de 9 unités armées sur le souvenir d'une tourelle (taille 1, rayon
+                  // 20) et sur une tourelle cachée debout : la fiche se juge sur le disque du souvenir (cx, cy, cr), pas sur le point de
+                  // l'unité, décalé par la formation (jusqu'à 48 px). L'éclaireur est posé pour voir le point de l'unité du rang avant la
+                  // plus décalée sans voir le disque (le fantôme reste affiché) : « Au combat » pour les 9, comme sur la tourelle
+                  // debout. Clic droit et attaque-déplacement, au centre ; plus un avion (« Passe d'attaque ») au même point.
+                  const groupe = () => { const T1 = pose('tourelle', 'I'), T2 = pose('tourelle', 'I'); Mq[T1.id] = souvenirDe(T1); Mq[T2.id] = souvenirDe(T2);
+                    T1.mort = true; ents.splice(ents.indexOf(T1), 1);
+                    const G9 = []; for(let i = 0; i < 9; i++) G9.push(unite('operateur', 'J', lJ.x + 40 + (i%3)*24, lJ.y + 30 + Math.floor(i/3)*24, true));
+                    const tA = Object.keys(UNITES).find(t => UNITES[t].avion && UNITES[t].arme), av = unite(tA, 'J', lJ.x - 80, lJ.y + 80, true);
+                    const ecl0 = {x:ecl.x, y:ecl.y}, Rv = BROUILLARD.vueUnite, R = {}, sv = Object.assign({}, Mq);
+                    // (L'éclaireur, posé près d'un bâtiment, peut voir les souvenirs voisins et les faire oublier à majMemoire : il
+                    // rentre, puis tous les souvenirs de départ sont remis, avant chaque cas et à la fin.)
+                    const rentrer = () => { ecl.x = ecl0.x; ecl.y = ecl0.y; Object.assign(Mq, sv); calculerVueLocale(); };
+                    const placer = (b, o) => { const L = Math.hypot(o.x, o.y); ecl.x = b.x + o.x/L*(L + Rv - 5); ecl.y = b.y + o.y/L*(L + Rv - 5); calculerVueLocale(); };
+                    try {
+                      for(const [k, f] of [['droit', droit], ['attaque', attaque]]){
+                        let off = null;
+                        for(const c of ['F', 'C']){ rentrer();
+                          const b = c === 'F' ? fantomeLocal(T1.id) : T2;
+                          if(!b){ R[k + c] = {err:'souvenir absent'}; continue; }
+                          for(const u of G9){ u.ordre = null; u.cible = null; u.chemin = null; }
+                          selectionner(G9); R3D.pick = () => b.id; window.versMonde = () => ({x:b.x, y:b.y});
+                          try { f({x:b.x, y:b.y}); } finally { R3D.pick = oP; window.versMonde = oVM; }
+                          if(c === 'F'){ let m = -1; for(const u of G9) if(u.ordre && u.ordre.x != null){ const d = Math.hypot(u.ordre.x - b.x, u.ordre.y - b.y); if(d > m){ m = d; off = {x:u.ordre.x - b.x, y:u.ordre.y - b.y, u}; } } }
+                          if(!off || Math.hypot(off.x, off.y) < 30){ R[k + c] = {err:'décalage absent', off:off && Math.hypot(off.x, off.y)}; continue; }
+                          placer(b, off);
+                          R[k + c] = {pointVu:c === 'F' ? pointVuLocal(off.u.ordre.x, off.u.ordre.y) : null, fantome:c === 'F' ? !!fantomeLocal(T1.id) : !vueLocale(T2),
+                            fiches:[...new Set(G9.map(u => etatUnite(u)))].join(' / ')};
+                        }
+                        if(k === 'droit' && off){ rentrer(); const F = fantomeLocal(T1.id);
+                          av.phase = 'vol'; av.munitions = av.def.munitions; av.base = null; av.cible = null; av.ordre = {type:'aller', x:F.x + off.x, y:F.y + off.y}; marquerCombat([av], 'aller', F);
+                          placer(F, off); R.avion = {pointVu:pointVuLocal(av.ordre.x, av.ordre.y), fantome:!!fantomeLocal(T1.id), fiche:etatUnite(av)}; }
+                      }
+                    } catch(e){ R.err = e.message; }
+                    finally { rentrer(); for(const u of G9.concat([av, T2])){ u.mort = true; const i = ents.indexOf(u); if(i >= 0) ents.splice(i, 1); }
+                      delete Mq[T1.id]; delete Mq[T2.id]; calculerVueLocale(); }
+                    return R; };
+                  const okG = r => !r.err && ['droit', 'attaque'].every(k => r[k + 'F'] && r[k + 'C'] && r[k + 'F'].pointVu === true && r[k + 'F'].fantome === true && r[k + 'C'].fantome === true
+                    && r[k + 'F'].fiches === 'Au combat' && r[k + 'C'].fiches === 'Au combat') && !!r.avion && r.avion.pointVu === true && r.avion.fantome === true && r.avion.fiche === 'Passe d’attaque';
+                  const RG = groupe();
+                  verdict('brouillard (phase D, point 1, relecture Fable) : groupe de 9 unités armées envoyé sur le souvenir d’une tourelle (clic droit et attaque-déplacement), point d’une unité du rang avant vu mais pas le souvenir (fantôme affiché) : « Au combat » pour les 9, comme sur une tourelle cachée debout ; avion au même point : « Passe d’attaque »', okG(RG), RG);
+                  const mutG = (nom, rempl) => { const o = window[nom]; try { window[nom] = fonctionModifiee(nom, rempl); return groupe(); } catch(e){ return {err:e.message}; } finally { window[nom] = o; } };
+                  const mG1 = mutG('etatUnite', [['!pointVuLocal(u.ordre.cx, u.ordre.cy, u.ordre.cr)', '!pointVuLocal(u.ordre.x, u.ordre.y)']]);
+                  const mG2 = mutG('etatAvion', [['!pointVuLocal(u.ordre.cx, u.ordre.cy, u.ordre.cr)', '!pointVuLocal(u.ordre.x, u.ordre.y)']]);
+                  verdict('brouillard (phase D, relecture Fable), mutations « fiche jugée sur le point de l’unité » (unités au sol, puis avion) : chaque fois le contrôle échoue',
+                    !mG1.err && !okG(mG1) && !mG2.err && !okG(mG2) && mG2.avion && mG2.avion.fiche !== 'Passe d’attaque', {mG1, mG2});
+                  // Avion armé : « Passe d'attaque » sur le bâtiment caché debout ; sur le souvenir (ordre « aller » marqué par
+                  // marquerCombat), même fiche ; sans la marque, « En route » ; point vu, « En route ».
+                  const ficheAvion = () => { const tA = Object.keys(UNITES).find(t => UNITES[t].avion && UNITES[t].arme), av = unite(tA, 'J', lJ.x + 80, lJ.y + 80, true);
+                    try { av.phase = 'vol'; av.munitions = av.def.munitions; av.base = null; calculerVueLocale();
+                      av.ordre = {type:'attaquer', cible:cache}; av.cible = cache; const debout = etatUnite(av);
+                      av.ordre = {type:'aller', x:vieux.x, y:vieux.y}; av.cible = null; const sans = etatUnite(av); marquerCombat([av], 'aller', fantome()); const souv = etatUnite(av);
+                      const sv0 = Mq[vieux.id], ecl0 = {x:ecl.x, y:ecl.y}; ecl.x = vieux.x + 20; ecl.y = vieux.y + 20; calculerVueLocale(); const vu = etatUnite(av);
+                      ecl.x = ecl0.x; ecl.y = ecl0.y; Mq[vieux.id] = sv0; calculerVueLocale();
+                      return {tA, debout, sans, souv, vu}; } finally { av.mort = true; ents.splice(ents.indexOf(av), 1); } };
+                  const okA = r => r.debout === 'Passe d’attaque' && r.souv === r.debout && r.sans === 'En route' && r.vu === 'En route';
+                  const RA = ficheAvion();
+                  { const o = window.etatAvion; let m = null; try { window.etatAvion = fonctionModifiee('etatAvion', [["if(u.ordre && u.ordre.combat === true && !pointVuLocal(u.ordre.cx, u.ordre.cy, u.ordre.cr)) return 'Passe d’attaque';", '']]); m = ficheAvion(); } catch(e){ m = {err:e.message}; } finally { window.etatAvion = o; }
+                    verdict('brouillard (phase D, point 1) : avion armé envoyé sur le souvenir (ordre marqué) : « Passe d’attaque », comme sur le bâtiment caché debout ; sans marque ou point vu : « En route » ; mutation « fiche de l’avion oubliée » : le contrôle échoue',
+                      okA(RA) && !!m && !m.err && !okA(m), {RA, m}); }
                   // c) Curseur d'une galerie mémorisée ouverte : refermée hors de vue (debout) ou détruite, même curseur.
                   const og = optionGaleries; optionGaleries = true; let cur = null;
                   try { const tg = FACTIONS[camps.I.faction].galerie, G2 = pose(tg, 'I'), G3 = pose(tg, 'I');
@@ -11357,6 +11511,21 @@ function testerBatimentsIA(){
                       const ok3 = L => L[0] === 'true ; #ff6b4a 0 0 ; false ; aller' && L[1] === 'true ; #ff6b4a 0 0 ; false ; attaquer' && L[2] === L[3] && L[2] === 'true ; #7dff8a 10 -8 ; true ; aller';
                       const ok3a = L => L[0] === 'true ; #ff6b4a 10 -8 ; false ; attaqueDeplacement' && L[1] === 'true ; #ff6b4a 10 -8 ; false ; attaquer' && L[2] === L[3] && L[2] === 'true ; #ff6b4a 10 -8 ; true ; attaqueDeplacement';
                       R3 = {L:galeries(), A:galeries('attaqueDeplacement')}; R3.ok = ok3(R3.L) && ok3a(R3.A);
+                      // (Phase D, point 1) Fiche de l'unité armée : galerie connue ouverte mais refermée (L[0]) comme galerie ouverte (L[1]) :
+                      // « Au combat », en clic droit et en attaque-déplacement ; mutation « marque non posée par appliquerOrdreSurSouvenir ».
+                      const fichesG = () => { calculerVueLocale(); const r = [];
+                        for(const type of ['droit', 'attaqueDeplacement']) for(const g of Gs.slice(0, 2)){ arme.ordre = null; arme.cible = null;
+                          executerOrdre('J', {type, ids:[arme.id], x:g.x + 10, y:g.y - 8, cibleId:g.id}); r.push(etatUnite(arme)); }
+                        return r.join(' | '); };
+                      R3.fG = fichesG();
+                      // (Relecture Fable du 18 décembre 2026) La marque garde le disque du souvenir (centre et rayon de la galerie).
+                      const disqueG = () => { const g = Gs[0], r = []; calculerVueLocale();
+                        for(const type of ['droit', 'attaqueDeplacement']){ arme.ordre = null; arme.cible = null; executerOrdre('J', {type, ids:[arme.id], x:g.x + 10, y:g.y - 8, cibleId:g.id});
+                          const o = arme.ordre; r.push(!!o && o.combat === true && o.cx === g.x && o.cy === g.y && o.cr === g.rayon); }
+                        return r.join(' '); };
+                      R3.dG = disqueG();
+                      { const o5 = window.appliquerOrdreSurSouvenir; try { window.appliquerOrdreSurSouvenir = fonctionModifiee('appliquerOrdreSurSouvenir', [["marquerCombat(att, 'attaqueDeplacement', s);", "marquerCombat(att, 'attaqueDeplacement', o);"], ["marquerCombat(att, 'aller', s);", "marquerCombat(att, 'aller', o);"]]); R3.mdG = disqueG(); } catch(e){ R3.mdG = 'erreur : ' + e.message; } finally { window.appliquerOrdreSurSouvenir = o5; } }
+                      { const o4 = window.appliquerOrdreSurSouvenir; try { window.appliquerOrdreSurSouvenir = fonctionModifiee('appliquerOrdreSurSouvenir', [["marquerCombat(att, 'attaqueDeplacement', s);", ''], ["marquerCombat(att, 'aller', s);", '']]); R3.mfG = fichesG(); } catch(e){ R3.mfG = 'erreur : ' + e.message; } finally { window.appliquerOrdreSurSouvenir = o4; } }
                       const o = window.vueOrdre; try { window.vueOrdre = fonctionModifiee('vueOrdre', [['return souvenirDans(memoireVue[q], e.id) || e;', 'return e;']]); R3m = {L:galeries()}; R3m.ok = ok3(R3m.L); } catch(e){ R3m = {err:e.message}; } finally { window.vueOrdre = o; }
                       { const o2 = window.appliquerOrdreSurSouvenir; try { window.appliquerOrdreSurSouvenir = fonctionModifiee('appliquerOrdreSurSouvenir', [["if(o.type === 'attaqueDeplacement'){", 'if(false){']]); R3.mA = {A:galeries('attaqueDeplacement')}; R3.mA.ok = ok3a(R3.mA.A); } catch(e){ R3.mA = {err:e.message}; } finally { window.appliquerOrdreSurSouvenir = o2; } }
                       // Galerie mémorisée FERMÉE détruite hors de vue (relecture Fable) : clic droit, attaque-déplacement et minicarte
@@ -11380,6 +11549,10 @@ function testerBatimentsIA(){
                       !!R3 && R3.ok && !!R3.mA && R3.mA.ok === false && !R3.mA.err, R3 && {A:R3.A, mA:R3.mA});
                     verdict('brouillard (phase C, point 3, relecture Fable) : galerie mémorisée fermée détruite hors de vue : clic droit, attaque-déplacement et minicarte donnent la même réponse que sur une galerie mémorisée fermée encore debout (avis « Galerie fermée », mêmes marques, mêmes ordres) ; mutation « souvenir fermé ignoré » : le contrôle échoue',
                       !!R3 && R3.okD && !!R3.mD && R3.mD.ok === false && !R3.mD.err, R3 && {D:R3.D, mD:R3.mD});
+                    verdict('brouillard (phase D, point 1) : galerie connue ouverte mais refermée hors de vue : fiche de l’unité armée « Au combat », comme sur une galerie ouverte (clic droit et attaque-déplacement) ; mutation « marque non posée par appliquerOrdreSurSouvenir » : le contrôle échoue',
+                      !!R3 && R3.fG === 'Au combat | Au combat | Au combat | Au combat' && typeof R3.mfG === 'string' && !/^erreur/.test(R3.mfG) && R3.mfG !== R3.fG, R3 && {fG:R3.fG, mfG:R3.mfG});
+                    verdict('brouillard (phase D, relecture Fable) : galerie connue ouverte mais refermée : la marque garde le centre et le rayon de la galerie (clic droit et attaque-déplacement) ; mutation « point cliqué gardé au lieu du souvenir » : le contrôle échoue',
+                      !!R3 && R3.dG === 'true true' && typeof R3.mdG === 'string' && !/^erreur/.test(R3.mdG) && R3.mdG !== R3.dG, R3 && {dG:R3.dG, mdG:R3.mdG});
                     for(const u of [col]){ u.mort = true; ents.splice(ents.indexOf(u), 1); } delete Mq[pv.id]; delete Mq[pc.id]; }
                   // Mutations : chaque câblage ôté tour à tour.
                   const muter = (nom, remplacements) => { const o = window[nom]; try { window[nom] = fonctionModifiee(nom, remplacements); return comparer(); } catch(x){ return {erreur:x.message}; } finally { window[nom] = o; } };
@@ -11716,6 +11889,8 @@ function testerBatimentsIA(){
           ctrlSauvegardeCoupe() === true, ctrlSauvegardeCoupe.r);
         verdict('brouillard (phase C, point 1, relecture Fable) : sauvegarde de l’ordre « aller » marqué « capture » d’un ouvrier relue avec sa marque (fiche « Capture : en route vers la pompe ») ; marque autre que true, sur un autre ordre ou sur une unité armée, refusée (« ordre illisible »)',
           ctrlSauvegardeCapture() === true, ctrlSauvegardeCapture.r);
+        verdict('brouillard (phase D, point 1) : sauvegarde des ordres « aller » et « attaqueDeplacement » marqués « combat » d’unités armées relue avec leur marque et le disque du souvenir ; marque autre que true, sur un autre ordre ou sur un ouvrier, refusée ; disque absent, illisible, hors de la carte, rayon hors bornes, ou sans la marque : refusé (« ordre illisible »)',
+          ctrlSauvegardeCombat() === true, ctrlSauvegardeCombat.r);
         // (Phase C, 18 décembre 2026, point 11) Ordre « chemin » (mission) d'un avion aux armes coupées : suivi point par
         // point sans combat, comme « aller ».
         verdict('aéroport à l’arrêt (phase C) : avion en vol à qui l’on donne un « chemin » de deux points : il passe le premier, prend son point d’attente au dernier (sans marque) et ne tire pas',
@@ -11758,6 +11933,10 @@ function testerBatimentsIA(){
           mut11('cible sur une galerie refermée gardée hors du vol (relecture Fable)', 'majAvion', [['if(u.cible && galerieFermee(u.cible)){ u.cible = null; u.passe = null; }', '']], ctrlGalerieAvion);
           { let p = null; try { const M = sauvegardeModifiee([["if(o.capture !== true || o.type !== 'aller' || e.est !== 'unite' || !e.def.ouvrier) throw", 'if(false) throw']]); p = ctrlSauvegardeCapture(M); } catch(x){ p = 'erreur : ' + x.message; }
             verdict('mutation « marque « capture » d’un ordre non contrôlée » (copie de sauvegarde.js modifiée) : le contrôle échoue, témoin intact', p === false && ctrlSauvegardeCapture() === true, {p}); }
+          { let p = null; try { const M = sauvegardeModifiee([["if(o.combat !== true || (o.type !== 'aller' && o.type !== 'attaqueDeplacement') || e.est !== 'unite' || !e.def.arme || e.def.ouvrier) throw", 'if(false) throw']]); p = ctrlSauvegardeCombat(M); } catch(x){ p = 'erreur : ' + x.message; }
+            verdict('mutation « marque « combat » d’un ordre non contrôlée » (copie de sauvegarde.js modifiée) : le contrôle échoue, témoin intact', p === false && ctrlSauvegardeCombat() === true, {p}); }
+          { let p = null; try { const M = sauvegardeModifiee([['if(!fini(o.cx) || !fini(o.cy) || !fini(o.cr) || o.cx < 0 || o.cy < 0 || o.cx > LARG || o.cy > HAUT || o.cr < 0 || o.cr > rayonMax) throw', 'if(false) throw']]); p = ctrlSauvegardeCombat(M); } catch(x){ p = 'erreur : ' + x.message; }
+            verdict('mutation « disque du souvenir d’un ordre marqué « combat » non contrôlé » (relecture Fable, copie de sauvegarde.js modifiée) : le contrôle échoue, témoin intact', p === false && ctrlSauvegardeCombat() === true, {p}); }
           { let p = null; try { const M = sauvegardeModifiee([['if(!obj(a) || !fini(a.x) || !fini(a.y) || !(a.coupe === undefined || (a.coupe === true && e.est === \'unite\' && e.def.avion))) throw', 'if(false) throw']]); p = ctrlSauvegardeCoupe(M); } catch(x){ p = 'erreur : ' + x.message; }
             verdict('mutation « marque de point d’attente non contrôlée » (copie de sauvegarde.js modifiée) : le contrôle échoue, témoin intact', p === false && ctrlSauvegardeCoupe() === true, {p}); } }
       } catch(e){ verdict('section 12 (lot IA 3) sans erreur', false, e.message + ' | ' + String(e.stack || '').split('\n').slice(1, 3).join(' | ')); }
@@ -11940,6 +12119,25 @@ function testerBatimentsIA(){
         const mauvais = [lire(x => { ordreDe(x, ids.w).capture = 1; }), lire(x => { ordreDe(x, ids.w).capture = 'oui'; }), lire(x => { ordreDe(x, ids.w).type = 'reparer'; }), lire(x => { ordreDe(x, ids.a).capture = true; })];
         for(const id of campsEnJeu()) if(camps[id].ia) etatIA(id).active = false;
         ctrlSauvegardeCapture.r = {f0, bon, relue, mauvais}; return f0 === 'Capture : en route vers la pompe' && relue && mauvais.every(m => /\(ordre illisible\)/.test(m)); }
+      // (Phase D, 18 décembre 2026, point 1) Marque « combat » de l'ordre d'une unité armée envoyée sur le souvenir d'un
+      // bâtiment hostile (« aller » au centre, ou attaque-déplacement) : relue avec sa marque ; autre valeur que true, sur
+      // un autre ordre, ou sur un ouvrier : refusée (« ordre illisible »).
+      function ctrlSauvegardeCombat(S){ S = S || Sauvegarde; sc11(); const q = qgDe('J'), a = unite(typeUnite, 'J', q.x + 120, q.y + 60, true), b = unite(typeUnite, 'J', q.x + 150, q.y + 60, true), w = unite(typeOuv, 'J', q.x + 120, q.y + 90, true);
+        a.ordre = {type:'aller', x:q.x + 400, y:q.y + 60, combat:true, cx:q.x + 400, cy:q.y + 60, cr:20}; b.ordre = {type:'attaqueDeplacement', x:q.x + 400, y:q.y + 90, combat:true, cx:q.x + 420, cy:q.y + 60, cr:60}; w.ordre = {type:'aller', x:q.x + 400, y:q.y + 120};
+        const ids = {a:a.id, b:b.id, w:w.id}, sv = JSON.stringify(S.capturer('combat'));
+        const lire = modif => { const x = JSON.parse(sv); if(modif) modif(x); try { S.restaurer(x); enJeu = true; return 'acceptée'; } catch(e){ return e.message; } };
+        const ordreDe = (x, id) => { let r = null; const voir = o => { if(!o || typeof o !== 'object' || r) return; if(o.est === 'unite' && o.id === id){ r = o.ordre && o.ordre.$ != null ? x.etat[o.ordre.$] : o.ordre; return; }
+          for(const k of Object.keys(o)) voir(o[k]); }; voir(x.etat); if(!r) throw new Error('ordre introuvable'); return r; };
+        const bon = lire(null), E = id => ents.find(e => e.id === id), a2 = E(ids.a), b2 = E(ids.b);
+        const relue = bon === 'acceptée' && !!a2 && !!b2 && a2.ordre && a2.ordre.combat === true && a2.ordre.type === 'aller' && b2.ordre && b2.ordre.combat === true && b2.ordre.type === 'attaqueDeplacement'
+          && a2.ordre.cx === q.x + 400 && a2.ordre.cy === q.y + 60 && a2.ordre.cr === 20 && b2.ordre.cx === q.x + 420 && b2.ordre.cr === 60;
+        const mauvais = [lire(x => { ordreDe(x, ids.a).combat = 1; }), lire(x => { ordreDe(x, ids.a).combat = 'oui'; }), lire(x => { ordreDe(x, ids.a).type = 'reparer'; }), lire(x => { ordreDe(x, ids.w).combat = true; })];
+        // (Relecture Fable du 18 décembre 2026) Disque du souvenir : absent, illisible, hors de la carte, rayon hors bornes, ou
+        // sans la marque : refusé.
+        const disque = [lire(x => { delete ordreDe(x, ids.a).cx; }), lire(x => { ordreDe(x, ids.a).cr = 'x'; }), lire(x => { ordreDe(x, ids.a).cy = -5; }),
+          lire(x => { ordreDe(x, ids.a).cx = LARG + 1; }), lire(x => { ordreDe(x, ids.a).cr = -1; }), lire(x => { ordreDe(x, ids.b).cr = 500; }), lire(x => { ordreDe(x, ids.w).cx = 10; })];
+        for(const id of campsEnJeu()) if(camps[id].ia) etatIA(id).active = false;
+        ctrlSauvegardeCombat.r = {bon, relue, mauvais, disque}; return relue && mauvais.every(m => /\(ordre illisible\)/.test(m)) && disque.every(m => /\(ordre illisible\)/.test(m)); }
       function ctrlAtterrit(){ const K = sc11(), v = K.enVol(K.av(K.aJ, 0), 600); v.ordre = {type:'rentrer'}; K.aJ.arret = {reste:30, par:'I'}; avancer(0.2); const ph = v.phase; libre(K.aJ);
         ctrlAtterrit.r = {ph}; return ph === 'approche'; }
       function ctrlSauvegardeAeroport(){ const K = sc11(), v = K.enVol(K.av(K.aJ, 0), 600), s = K.av(K.aJ, 1); s.munitions = 0; s.rearmeT = 4; v.attente = {x:v.x, y:v.y};
@@ -12078,10 +12276,18 @@ function testerBatimentsIA(){
           G.arret = {reste:20, par:'I'}; const m2 = empechementTirGalerie(G, x, y); delete G.arret; optionGaleries = og;
           verdict('lot IA 4, galerie ouverte : l’incident peut l’arrêter ; refermée, son refus de tir dit « incident du modèle » (un black-out reste « black-out »)',
             m0 === null && ouverte && cand && m1 === 'La galerie est à l’arrêt (incident du modèle).' && m2 === 'La galerie est à l’arrêt (black-out).', {m0, ouverte, cand, m1, m2}); }
-        { const S = scene(3, null), C = camps.J, cas = pose('caserne', 'I'); C.derive = 95;
+        // (Phase D, 18 décembre 2026, point 4 a : resserré) Coupée par l'incident qu'elle a déclenché, elle ne laisse aucune
+        // protection à sa cible (décision du propriétaire du 11 décembre 2026, point 5, proposition B) ; mutation : la ligne
+        // de majAttaques qui retire la protection ôtée, la cible garde ses 90 s.
+        const jauge100 = () => { const S = scene(3, null), C = camps.J, cas = pose('caserne', 'I'); C.derive = 95;
           const r = att('J', S.lJ, 'blackout', cas), posee = !!cas.arret, d = C.derive, res = C.reserves; avancer(0.1);
-          verdict('lot IA 4, une attaque qui porte la dérive à 100 part quand même (prix payé, effet posé, jauge à 100 et pas au-delà) ; l’incident se déclenche au pas suivant et l’attaque s’arrête avec lui',
-            r.ok === true && posee && d === 100 && res === 9000 - ATTAQUES.blackout.cout && C.incident > 39.8 && !cas.arret, {r, posee, d, res, inc:C.incident}); }
+          return {ok:r.ok === true && posee && d === 100 && res === 9000 - ATTAQUES.blackout.cout && C.incident > 39.8 && !cas.arret && !('protege' in cas), r, posee, d, res, inc:C.incident, protege:cas.protege}; };
+        { const R = jauge100();
+          verdict('lot IA 4, une attaque qui porte la dérive à 100 part quand même (prix payé, effet posé, jauge à 100 et pas au-delà) ; l’incident se déclenche au pas suivant et l’attaque s’arrête avec lui, sans protection pour sa cible',
+            R.ok, R); }
+        { const o = window.majAttaques; let R = null;
+          try { window.majAttaques = fonctionModifiee('majAttaques', [['if(coupe && incidentEnCours(E.par)) delete b.protege;', '']]); R = jauge100(); } catch(e){ R = {err:e.message}; } finally { window.majAttaques = o; }
+          verdict('lot IA 4 (phase D, point 4 a), mutation « protection laissée après l’incident » : le contrôle échoue (cible protégée)', !!R && !R.err && R.ok === false && R.protege > 89, R); }
         // Décisions du propriétaire du 11 décembre 2026. Point 5 (choix B) : une attaque coupée par l'incident de
         // l'attaquant ne donne aucune protection à sa cible (black-out, vol, brouillage) ; témoin : coupée parce que le
         // laboratoire de l'attaquant est détruit (pas d'incident), elle en donne une, comme au lot 3.
