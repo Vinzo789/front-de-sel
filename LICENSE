@@ -1,0 +1,35 @@
+Ordre and Command : IA RISE (anciennement « Front de Sel »)
+
+Copyright (c) 2026 Vinzo789. Tous droits réservés.
+
+Ce jeu, son code, ses textes, ses cartes, ses campagnes, sa musique, ses modèles
+et ses images sont la propriété de leur auteur.
+
+Il est permis de jouer au jeu, gratuitement, à l'adresse où son auteur le publie,
+et de télécharger le guide du jeu pour son usage personnel.
+
+Sauf autorisation écrite préalable de l'auteur, il est interdit de :
+
+  - copier, reproduire ou héberger ailleurs tout ou partie du jeu ;
+  - le modifier, l'adapter, le traduire ou en tirer une œuvre dérivée ;
+  - le redistribuer, le vendre, le louer ou l'exploiter commercialement ;
+  - en extraire le code ou les contenus pour les réutiliser, y compris pour
+    entraîner ou alimenter un système d'intelligence artificielle.
+
+La présence de ces fichiers sur un site public (GitHub, GitHub Pages) ne donne
+aucun droit autre que celui de les consulter et de jouer en ligne, dans les
+limites prévues par les conditions d'utilisation de ce site.
+
+Le jeu est fourni « tel quel », sans garantie d'aucune sorte.
+
+Bibliothèques tierces chargées par le jeu, qui restent sous leur propre licence :
+three.js (licence MIT) et, pour le jeu en ligne, la bibliothèque MQTT.js (licence MIT).
+
+Pour toute demande d'autorisation : ouvrir une demande (« issue ») sur le dépôt
+GitHub public du jeu.
+
+---
+
+All rights reserved. No part of this game or its source code may be copied,
+modified, redistributed or reused without the prior written permission of the
+author.
